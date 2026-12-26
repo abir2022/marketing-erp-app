@@ -252,8 +252,87 @@
       action: { go: 'kpi', label: { en: 'Open My KPIs', bn: 'My KPIs খুলুন' } }
     };
   }
-  async function ruleTeam() { return null; }
-  async function ruleFigures() { return null; }
+  /* Weekly team note: for anyone named as Supervisor in Users & Roles, about Sunday–Saturday of last week */
+  const normN = v => (typeof normName === 'function' ? normName(v) : String(v || '').toLowerCase().replace(/\s+/g, ' ').trim());
+  const working = ds => (typeof isWorkingDay === 'function' && typeof parseLocalDate === 'function' ? isWorkingDay(parseLocalDate(ds)) : [5, 6].indexOf(new Date(ds + 'T00:00').getDay()) === -1);
+  async function ruleTeam(ctx) {
+    const m = ctx.me;
+    if (!m || !normN(m.name)) return null;
+    const team = (cloud.roster || []).filter(e => e && e.active !== false && e.enroll !== m.enroll && String(e.enroll).indexOf('guest:') !== 0 && normN(e.supervisor) === normN(m.name));
+    if (!team.length) return null;
+    const dow = new Date(ctx.today + 'T00:00').getDay();
+    const from = addDaysIso(ctx.today, -dow - 7), to = addDaysIso(from, 6);
+    const ids = team.map(e => e.enroll);
+    const [cs, ls] = await Promise.all([cloud.sb.from('employee_state').select('enroll,data').in('enroll', ids),
+      cloud.sb.from('leave_requests').select('enroll,from_date,to_date,status').eq('status', 'approved').lte('from_date', to).gte('to_date', from)]);
+    if (cs.error) return null;
+    const calOf = {}; (cs.data || []).forEach(x => { calOf[x.enroll] = (x.data && x.data.calendar) || []; });
+    const leave = (!ls.error && ls.data) || [];
+    const onLeave = (en, ds) => leave.some(l => l.enroll === en && l.from_date <= ds && l.to_date >= ds);
+    const days = []; for (let i = 0; i < 7; i++) days.push(addDaysIso(from, i));
+    let tDone = 0, tLate = 0;
+    const en = [], bn = [];
+    team.sort((a, b) => String(a.name).localeCompare(String(b.name))).forEach(e => {
+      const nm = escA(String(e.name || e.enroll));
+      if (!calOf[e.enroll]) { en.push(`<b>${nm}</b> — can't see their calendar`); bn.push(`<b>${nm}</b> — ক্যালেন্ডার দেখা যাচ্ছে না`); return; }
+      let done = 0, late = 0, noEv = 0;
+      days.forEach(ds => {
+        if (!working(ds) || onLeave(e.enroll, ds)) return;
+        calOf[e.enroll].filter(c => typeof calOccursOn === 'function' && calOccursOn(c, ds)).forEach(c => {
+          const st = typeof calStatusOn === 'function' ? calStatusOn(c, ds) : c.status;
+          if (st === 'done') { done++; if (!String(c.evidence || '').trim()) noEv++; } else late++;
+        });
+      });
+      tDone += done; tLate += late;
+      en.push(`<b>${nm}</b> — ${done} done, ${late} late, ${noEv} without evidence`);
+      bn.push(`<b>${nm}</b> — ${bnN(done)}টি শেষ, ${bnN(late)}টি বাকি, ${bnN(noEv)}টিতে evidence নেই`);
+    });
+    const span = +from.slice(8) + '–' + dayEn(to), spanB = bnN(+from.slice(8)) + '–' + dayBn(to);
+    return {
+      key: 'team:' + from, kind: 'team',
+      title: { en: `Your team last week (${span}): ${tDone} done, ${tLate} late`, bn: `গত সপ্তাহে আপনার টিম (${spanB}): ${bnN(tDone)}টি শেষ, ${bnN(tLate)}টি বাকি` },
+      body: { en: en.join('<br>'), bn: bn.join('<br>') },
+      action: null
+    };
+  }
+
+  /* Figure alerts: Strategic Planning, the CBDO and the System Admin, from the 6th, about the month just reported */
+  const GATE_LBL = { offline: 'Brand', pr: 'PR', digital: 'Digital' };
+  const lakh = v => (Math.round(+v / 1e3) / 100).toFixed(2) + ' lakh';
+  async function ruleFigures(ctx) {
+    const m = ctx.me;
+    if (!m || +ctx.today.slice(8, 10) < 6 || !(m.function_key === 'sp' || m.function_key === 'cbdo' || m.role === 'admin')) return null;
+    const month = ymAdd(ctx.today.slice(0, 7), -1), prev = ymAdd(month, -1);
+    const [cN, cP, sN] = await Promise.all([cloud.sb.rpc('mlr_offline_calc', { p_month: month + '-01' }), cloud.sb.rpc('mlr_offline_calc', { p_month: prev + '-01' }),
+      cloud.sb.rpc('mlr_status', { p_month: month + '-01' })]);
+    if (cN.error || cP.error || sN.error) return null;
+    const before = {}; (cP.data || []).forEach(x => { before[x.sbu] = x; });
+    const moves = [];
+    (cN.data || []).forEach(x => {
+      const p = before[x.sbu]; if (!p) return;
+      const bits = [];
+      if (+p.revenue > 0 && x.revenue != null) {
+        const pc = Math.round((+x.revenue - +p.revenue) / +p.revenue * 100);
+        if (Math.abs(pc) > 25) bits.push(`revenue ${pc > 0 ? '+' : ''}${pc}% (${lakh(p.revenue)} → ${lakh(x.revenue)})`);
+      }
+      if (p.romi != null && x.romi != null && Math.abs(+x.romi - +p.romi) >= 25) bits.push(`ROMI ${Math.round(+p.romi)}% → ${Math.round(+x.romi)}%`);
+      if (bits.length) moves.push(`<b>${escA(x.label || x.sbu)}</b>: ${bits.join(', ')}`);
+    });
+    const missing = [];
+    (sN.data || []).filter(x => x.status === 'missing').forEach(x => { const t = escA(x.label || x.sbu) + ' (' + (GATE_LBL[x.gate] || x.gate) + ')'; if (missing.indexOf(t) === -1) missing.push(t); });
+    if (!moves.length && !missing.length) return null;
+    const en = [], bn = [];
+    if (moves.length) { en.push('Moved more than 25% from ' + monEn(prev) + ':<br>' + moves.join('<br>')); bn.push(monBn(prev) + ' থেকে ২৫%-এর বেশি পরিবর্তন:<br>' + moves.join('<br>')); }
+    if (missing.length) { en.push('Not submitted: ' + missing.join(', ')); bn.push('জমা হয়নি: ' + missing.join(', ')); }
+    const tEn = [moves.length ? plEn(moves.length, 'big change') : '', missing.length ? plEn(missing.length, 'report') + ' not submitted' : ''].filter(Boolean).join(', ');
+    const tBn = [moves.length ? bnN(moves.length) + 'টি বড় পরিবর্তন' : '', missing.length ? bnN(missing.length) + 'টি রিপোর্ট জমা হয়নি' : ''].filter(Boolean).join(', ');
+    return {
+      key: 'fig:' + month + '-01', kind: 'figures',
+      title: { en: `${monEn(month)} figures: ${tEn}`, bn: `${monBn(month)} মাসের হিসাব: ${tBn}` },
+      body: { en: en.join('<br><br>'), bn: bn.join('<br><br>') },
+      action: { go: 'mlr', label: { en: 'Open the reports', bn: 'রিপোর্ট খুলুন' } }
+    };
+  }
 
   const RULES = { brief: ruleBrief, mlr: ruleMlr, kpi: ruleKpi, team: ruleTeam, figures: ruleFigures };
   const todayIso = () => (typeof todayISO === 'function' ? todayISO() : new Date().toISOString().slice(0, 10));
