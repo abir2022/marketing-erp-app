@@ -166,12 +166,15 @@
     });
     if (sbuCol === -1) return fail('no_sbu');
     const nums = cols.map((c, i) => (c.type === 'number' ? i : -1)).filter(i => i !== -1);
+    /* a month in a header or cell; a bare "November" / "নভেম্বর" is read in the target month's year */
+    const ty = +String(month).slice(0, 4), tm = +String(month).slice(5, 7);
+    const mo = x => monthOf(x) || (ty ? (() => { const k = monthOf(x, new Date(ty, 11, 31)); return k && +k.slice(5, 7) > tm + 6 ? (ty - 1) + k.slice(4) : k; })() : '');
     /* months across the top */
-    const monthCols = nums.filter(i => monthOf(cols[i].name));
+    const monthCols = nums.filter(i => mo(cols[i].name));
     let measure = -1, monthFrom = 'assumed', kind = 'sales', rowOk = () => true;
     if (monthCols.length >= 2) {
-      measure = monthCols.find(i => monthOf(cols[i].name) === month);
-      if (measure === undefined) return Object.assign(fail('no_month'), { sbuCol: cols[sbuCol].name, months: monthCols.map(i => monthOf(cols[i].name)) });
+      measure = monthCols.find(i => mo(cols[i].name) === month);
+      if (measure === undefined) return Object.assign(fail('no_month'), { sbuCol: cols[sbuCol].name, months: monthCols.map(i => mo(cols[i].name)) });
       monthFrom = 'column';
     } else {
       const rest = nums.filter(i => !MEAS.gp.test(cols[i].name) && !MEAS.nc.test(cols[i].name) && !cols[i].pc);
@@ -185,25 +188,36 @@
       }
       if (measure === undefined) return fail('no_figure');
       const dc = cols.findIndex(c => c.type === 'date');
-      const mc = dc === -1 ? cols.findIndex((c, i) => i !== sbuCol && (c.type === 'category' || c.type === 'text') && c.values.filter(v => v != null).length && c.values.filter(v => v != null).every(v => monthOf(v))) : -1;
+      const mc = dc === -1 ? cols.findIndex((c, i) => i !== sbuCol && (c.type === 'category' || c.type === 'text') && c.values.filter(v => v != null).length && c.values.filter(v => v != null).every(v => mo(v))) : -1;
       if (dc !== -1) { rowOk = i => isDate(cols[dc].values[i]) && ym(cols[dc].values[i]) === month; monthFrom = 'rows'; }
-      else if (mc !== -1) { rowOk = i => monthOf(cols[mc].values[i]) === month; monthFrom = 'rows'; }
+      else if (mc !== -1) { rowOk = i => mo(cols[mc].values[i]) === month; monthFrom = 'rows'; }
     }
     const unit = unitOf(cols[measure].name, (sh.title || '') + ' ' + (model.name || ''));
-    const gpCol = nums.find(i => MEAS.gp.test(cols[i].name)), ncCol = nums.find(i => MEAS.nc.test(cols[i].name));
-    const per = {}, gp = {}, nc = {}, unknown = [];
-    let used = 0;
+    /* GP % only from a percent column (or one whose values all sit in 0–100), never gross profit in taka */
+    const pctLike = i => cols[i].pc || (!cols[i].money && cols[i].values.every(v => typeof v !== 'number' || (v >= 0 && v <= 100)));
+    const gpCol = nums.find(i => MEAS.gp.test(cols[i].name) && pctLike(i)), ncCol = nums.find(i => MEAS.nc.test(cols[i].name));
+    const per = {}, gp = {}, nc = {}, unknown = [], gpW = {}, gpV = {};
+    let used = 0, last = '';
     for (let i = 0; i < n; i++) {
-      const cell = cols[sbuCol].values[i];
-      if (cell == null || TOTAL.test(String(cell).trim())) continue;
-      if (!rowOk(i)) continue;
-      const s = sbuOf(cell, sbus);
+      const cell = cols[sbuCol].values[i], blankCell = cell == null || !String(cell).trim();
+      if (!blankCell && TOTAL.test(String(cell).trim())) { last = ''; continue; }
+      /* zone layouts leave the SBU cell blank under its first row: carry the SBU above down */
+      if (blankCell && !(last && typeof cols[measure].values[i] === 'number')) continue;
+      if (!rowOk(i)) { if (!blankCell) last = sbuOf(cell, sbus); continue; }
+      const s = blankCell ? last : sbuOf(cell, sbus);
+      if (!blankCell) last = s;
       if (!s) { const t = String(cell).trim(); if (t && unknown.indexOf(t) === -1) unknown.push(t); continue; }
       const v = cols[measure].values[i];
       if (typeof v === 'number') { per[s] = (per[s] || 0) + v * unit.mult; used++; }
-      if (gpCol !== undefined && typeof cols[gpCol].values[i] === 'number' && gp[s] == null) gp[s] = cols[gpCol].values[i];
+      const g = gpCol !== undefined ? cols[gpCol].values[i] : null;
+      if (typeof g === 'number') {
+        if (gp[s] == null) gp[s] = g;
+        if (typeof v === 'number' && v > 0) { gpW[s] = (gpW[s] || 0) + g * v; gpV[s] = (gpV[s] || 0) + v; }
+      }
       if (ncCol !== undefined && typeof cols[ncCol].values[i] === 'number') nc[s] = (nc[s] || 0) + cols[ncCol].values[i];
     }
+    /* several zone rows: GP % weighted by their sales */
+    Object.keys(gpV).forEach(k => { if (gpV[k]) gp[k] = Math.round(gpW[k] / gpV[k] * 100) / 100; });
     if (!used) return Object.assign(fail(monthFrom === 'rows' ? 'no_rows_for_month' : 'no_figure'), { sbuCol: cols[sbuCol].name });
     Object.keys(per).forEach(k => { per[k] = Math.round(per[k] * 100) / 100; });
     return { ok: true, reason: '', sheet: sh.name, sbuCol: cols[sbuCol].name, measure: { name: cols[measure].name, kind }, unit, month, monthFrom, per, extra: { gp, nc }, unknown, matched: Object.keys(per).length };

@@ -68,7 +68,7 @@
   function parseDate(v) {
     if (v instanceof Date) return isNaN(v) ? null : v;
     if (typeof v !== 'string') return null;
-    const s = enDigits(v).trim().toLowerCase();
+    const s = bnMonths(enDigits(v).trim().toLowerCase());
     let m;
     if ((m = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/.exec(s))) return new Date(+m[1], +m[2] - 1, m[3] ? +m[3] : 1);
     if ((m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4}|\d{2})$/.exec(s)) && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31) return new Date(yr(m[3]), +m[2] - 1, +m[1]);   /* day/month/year, as written in Bangladesh */
@@ -76,6 +76,9 @@
     if ((m = /^([a-z]{3})[a-z]*[\s\-/,']+(\d{2,4})$/.exec(s)) && MON.indexOf(m[1]) !== -1) return new Date(yr(m[2]), MON.indexOf(m[1]), 1);
     return null;
   }
+  /* "১৫ নভেম্বর ২০২৬" → "15 nov 2026" (digits are already English here) */
+  const BN_MON = [['জানুয়ারি', 'jan'], ['জানুয়ারী', 'jan'], ['ফেব্রুয়ারি', 'feb'], ['ফেব্রুয়ারী', 'feb'], ['মার্চ', 'mar'], ['এপ্রিল', 'apr'], ['জুলাই', 'jul'], ['জুন', 'jun'], ['আগস্ট', 'aug'], ['আগষ্ট', 'aug'], ['সেপ্টেম্বর', 'sep'], ['অক্টোবর', 'oct'], ['নভেম্বর', 'nov'], ['ডিসেম্বর', 'dec'], ['মে', 'may']];
+  const bnMonths = s => (/[\u0980-\u09FF]/.test(s) ? BN_MON.reduce((a, [b, e]) => a.split(b).join(e), s) : s);
   const yr = y => (y.length === 2 ? 2000 + +y : +y);
   const monthKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
   const monthLabel = k => MON_L[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4);

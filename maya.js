@@ -3542,11 +3542,18 @@
   function kbFeed(t, orig) {
     if (!FEED() || !S.file) return null;
     const o = String(orig || '');
-    if (/\b(add|put|turn|make|import|load|copy|move)\b.*\b(calendar)\b|\bmake (calendar )?activities from\b|\b(plan|rows|these|this) (in)?to (my |the )?calendar\b/.test(t) || /ক্যালেন্ডারে.*(যোগ|বসাও|বসান|তোলো|তুলুন|দাও|দিন)/.test(o)) return () => planConfirm();
+    /* only phrases that point at the open file — "add client visit tomorrow to my calendar" stays the single add */
+    const calQ = /\b(add|put|turn|import|load|copy|move)\b.*\b(calendar)\b/.test(t) && (/\b(this|these|that|those|the|my) (plan|file|sheet|excel|rows|activities|list|table|schedule)\b|\b(this|these|them|it|all( of them)?) (in)?to (my |the )?calendar\b/.test(t))
+      || /\bmake (calendar )?activities from\b|\bplan (in)?to (my |the )?calendar\b/.test(t);
+    if ((calQ && planSheet()) || /(এটা|এগুলো|এগুলা|এই|সব|প্ল্যান|পরিকল্পনা|ফাইল|শিট|তালিকা).*ক্যালেন্ডারে.*(যোগ|বসাও|বসান|তোলো|তুলুন|দাও|দিন)/.test(o)) return () => planConfirm();
     /* an order, not a question: "fill my report from this", "please fill the report", "রিপোর্টে বসাও" */
-    const fillQ = /\b(fill|prefill|pre fill)\b.*\b(report|mlr|draft)\b/.test(t) && (/^ (please |pls |maya,? |can you |could you |kindly )?(fill|prefill|pre fill)\b/.test(t) || /\b(from|with|using) (this|the|my|that) ?(sheet|file|excel|data|summary)?\b/.test(t));
+    const src = /\b(from|with|using) (this|that|the|my) (sheet|file|excel|data|summary)\b|\bfrom (this|that|it)\b/;
+    const fillQ = /\b(fill|prefill|pre fill)\b.*\b(report|mlr|draft)\b/.test(t) && (/^ (please |pls |maya,? |can you |could you |kindly )?(fill|prefill|pre fill)\b/.test(t) || src.test(t)) && !/^ (how|what|why|when|where|who|can i|should i|do i)\b/.test(t);
     if (fillQ || /রিপোর্টে\s*(বসাও|বসান|বসিয়ে দাও|বসিয়ে দিন|ভরো|ভরাও)|রিপোর্ট\S*\s*(পূরণ|ভর্তি)\s*(করো|করুন|করে দাও|করে দিন)/.test(o)) return () => prefillReport();
-    if ((/\b(check|compare|match|reconcile|verify|cross ?check|tally)\b/.test(t) && /\b(reports?|mms|mlr|system|against)\b/.test(t)) || /(রিপোর্ট|এমএমএস|mms).*(মিলাও|মেলাও|মিলিয়ে|যাচাই|তুলনা|মেলান|মিলান)/i.test(o)) return () => checkReports(orig);
+    /* "check this against the reports / against November", not "check which SBUs have not submitted reports" */
+    const chk = /\b(check|compare|match|reconcile|verify|cross ?check|tally)\b/.test(t)
+      && (/\b(against|with|to) (the )?(mms|mlr|reports?|monthly( leadership)? reports?|submitted reports?)\b/.test(t) || /\b(this|it|these|the sheet|the file|my sheet|this sheet|this file)\b.*\b(against|with)\b/.test(t));
+    if (chk || /(রিপোর্ট|এমএমএস|mms).*(মিলাও|মেলাও|মিলিয়ে|যাচাই|তুলনা|মেলান|মিলান)/i.test(o)) return () => checkReports(orig);
     return null;
   }
   /* a 📊 button after every Google Sheet link on the page (ROMI links, evidence links…) */
