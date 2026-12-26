@@ -803,7 +803,7 @@
       <li><b>রিপোর্ট</b> — “নভেম্বরে সবচেয়ে বেশি ROMI কোন SBU”, “কারা রিপোর্ট জমা দেয়নি”</li>
       <li><b>ফাইল পড়া</b> — 📎 চেপে বা টেনে এনে Excel, CSV, Word, PDF বা ছবি দিন, অথবা Google Sheet-এর লিংক পেস্ট করুন (“Anyone with the link”) — তারপর “মোট revenue”, “SBU অনুযায়ী গড়”, “budget সম্পর্কে কী বলে”। ফাইল এই কম্পিউটারেই থাকে</li>
       <li><b>অ্যালার্ট</b> — সকালের ব্রিফ, রিপোর্ট ও KPI-র শেষ তারিখ, টিমের সাপ্তাহিক নোট আর হিসাবের বড় পরিবর্তন 🔔 বেলের “MAYA” ট্যাবে দিই; বলুন “আমার অ্যালার্ট” বা “সকালের ব্রিফ বন্ধ করো”</li>
-      <li><b>ফাইল থেকে MMS-এ</b> — কাজ আর তারিখসহ প্ল্যান দিয়ে বলুন “এটা ক্যালেন্ডারে যোগ করো”; আগে তালিকা দেখাব</li>
+      <li><b>ফাইল থেকে MMS-এ</b> — কাজ আর তারিখসহ প্ল্যান দিয়ে বলুন “এটা ক্যালেন্ডারে যোগ করো”; আগে তালিকা দেখাব। SBU-ভিত্তিক বিক্রির শিট দিয়ে বলুন “রিপোর্টের সাথে মিলাও”</li>
       <li><b>ভয়েস</b> — 🎙 চেপে বলুন, 🔈 চাপলে আমি পড়ে শোনাবো</li>
       <li><b>সমস্যা</b> — “সমস্যা জানাবো”, “আমার রিপোর্টের কী হলো”</li></ul>
       <p class="m-muted">উপরের <b>বাং</b> বোতাম চেপে বাংলা / English বদলান।</p>`, { chips: mainChips(), pose: 'point' });
@@ -821,7 +821,7 @@
       <li><b>Monthly reports</b> — “highest ROMI SBU in November”, “which SBUs have not submitted”, “total marketing led revenue this quarter”, “ROMI of &lt;SBU&gt;”</li>
       <li><b>Read a file</b> — tap 📎 or drop an Excel, CSV, Word, PDF or image (scans too), or paste a Google Sheet link shared as “Anyone with the link”; then ask “total revenue”, “average ROMI by SBU”, “top 5”, “what does it say about budget”. The file never leaves this computer</li>
       <li><b>Alerts</b> — I put your morning brief, report and KPI deadlines, your team's weekly note and big changes in the figures in the 🔔 bell under “MAYA”; say “my alerts”, or “stop the morning brief”</li>
-      <li><b>Files into the MMS</b> — give me a plan with activities and dates and say “add this to my calendar”; you see the list first</li>
+      <li><b>Files into the MMS</b> — give me a plan with activities and dates and say “add this to my calendar”; you see the list first. Give me a sales sheet by SBU and say “check this against the reports”</li>
       <li><b>Evidence breakdown</b> — “evidence breakdown this month”, “my evidence breakdown”</li>
       <li><b>General questions</b> — “what is inflation?” — if nothing in the MMS answers, I look it up on Wikipedia (people, SBUs and your work are never sent out)</li>
       <li><b>বাংলা</b> — tap <b>বাং</b> at the top and I'll answer in Bangla</li>
@@ -3278,11 +3278,12 @@
   function fileChips(list) {
     return (list || []).map(c => ({ label: c.label, run: () => respond(c.q) }));
   }
-  function showFile(idx) {
+  async function showFile(idx) {
     const F = FILES(); if (!F || !S.file) return;
     const s = F.summary(S.file.model, bn() ? 'bn' : 'en', idx);
     if (s.sheet != null) S.file.sheet = s.sheet;
-    return ans(s.html, { pose: 'point', chips: feedChips().concat(fileChips(s.chips)) });
+    let extra = []; try { extra = await feedChips(); } catch (e) { extra = []; }
+    return ans(s.html, { pose: 'point', chips: extra.concat(fileChips(s.chips)) });
   }
   async function openFile(file, fromUrl) {
     const F = FILES();
@@ -3342,10 +3343,88 @@
     if (cur && F.planCols(cur)) return cur;
     return (m.sheets || []).find(x => F.planCols(x)) || null;
   }
-  function feedChips() {
+  async function feedChips() {
     const out = [];
     if (planSheet()) out.push({ label: T('📅 Add these to my calendar', '📅 আমার ক্যালেন্ডারে যোগ করুন'), run: planConfirm, cls: 'solid' });
+    if (signedIn() && cloudObj().sb && !guest()) {
+      const sbus = await loadSbus();
+      if (sbus.length && sbuSheet(sbus, 2)) out.push({ label: T('🔎 Check against the reports', '🔎 রিপোর্টের সাথে মিলিয়ে দেখুন'), run: () => checkReports(), cls: out.length ? '' : 'solid' });
+    }
     return out;
+  }
+  /* ---- a sales sheet against the Monthly Leadership Reports ---- */
+  async function loadSbus() {
+    if (window.MLR && Array.isArray(MLR.sbus) && MLR.sbus.length) return MLR.sbus;
+    try { const r = await cloudObj().sb.from('mlr_sbus').select('*'); return (r.data || []).filter(x => x.active !== false).sort((a, b) => (a.sort || 0) - (b.sort || 0)); } catch (e) { return []; }
+  }
+  /* the open file's sheet (or Word table) that names at least `min` SBUs: { idx, sheet } */
+  function sbuSheet(sbus, min) {
+    const F = FEED(), m = S.file && S.file.model;
+    if (!F || !m) return null;
+    const list = m.kind === 'doc' ? m.tables || [] : m.sheets || [];
+    const cur = m.kind === 'doc' ? -1 : S.file.sheet || 0;
+    const ok = i => list[i] && F.sbuColumn(list[i], sbus).n >= (min || 1);
+    if (cur !== -1 && ok(cur)) return { idx: cur, sheet: list[cur] };
+    const i = list.findIndex((x, j) => ok(j));
+    return i === -1 ? null : { idx: i, sheet: list[i] };
+  }
+  const MON_EN_L = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const MON_BN_L = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+  const monLabel = m => { const [y, mo] = m.split('-').map(Number); return T(MON_EN_L[mo - 1] + ' ' + y, MON_BN_L[mo - 1] + ' ' + y); };
+  const prevMonth = () => { const d = parseD(today()); const p = new Date(d.getFullYear(), d.getMonth() - 1, 1); return p.getFullYear() + '-' + String(p.getMonth() + 1).padStart(2, '0'); };
+  const GATE_NAME = g => ({ offline: 'Brand', pr: 'PR', digital: 'Digital' })[g] || g;
+  /* the month a question names, else the file's, else the last report month */
+  function feedMonth(orig, sh) {
+    const F = FEED(), q = String(orig || '');
+    if (/\blast month\b|গত মাস/i.test(q)) return { m: prevMonth(), from: 'question' };
+    const a = q ? F.monthOf(q, parseD(today())) : '';
+    if (a) return { m: a, from: 'question' };
+    const b = F.monthOf((S.file && S.file.model && S.file.model.name) || '') || F.monthOf((sh && sh.name) || '');
+    if (b) return { m: b, from: 'file' };
+    return { m: prevMonth(), from: 'default' };
+  }
+  async function checkReports(orig) {
+    const F = FEED();
+    if (!F || !S.file) return say(T('Open a sales sheet first — drop it here or tap 📎.', 'আগে বিক্রির শিটটা দিন — এখানে ছেড়ে দিন বা 📎 চাপুন।'), { pose: 'concern' });
+    if (needsSignIn()) return say(T('Please sign in first — I need the reports in the MMS to compare with. 🔐', 'আগে সাইন ইন করুন — মেলাতে MMS-এর রিপোর্ট লাগবে। 🔐'), { pose: 'concern' });
+    const sbus = await loadSbus();
+    const ss = sbus.length ? sbuSheet(sbus, 1) : null;
+    if (!ss) return say(T('I couldn\'t find a column of SBU names in this file, so I can\'t match it to the reports.', 'এই ফাইলে SBU-র নামের কলাম পাইনি, তাই রিপোর্টের সাথে মেলাতে পারছি না।'), { pose: 'concern' });
+    const mo = feedMonth(orig, ss.sheet), month = mo.m, ml = monLabel(month);
+    const fig = F.figures(S.file.model, ss.idx, sbus, month);
+    if (!fig.ok) {
+      const why = fig.reason === 'no_month' ? T(`This sheet has a column for each month, but none for <b>${ml}</b>.`, `শিটে প্রতি মাসের কলাম আছে, কিন্তু <b>${ml}</b>-এর নেই।`)
+        : fig.reason === 'no_rows_for_month' ? T(`This sheet has no rows for <b>${ml}</b>.`, `শিটে <b>${ml}</b>-এর কোনো সারি নেই।`)
+        : T('I couldn\'t find a sales or revenue column to compare.', 'মেলানোর মতো বিক্রি বা আয়ের কলাম পাইনি।');
+      return say(why, { pose: 'concern' });
+    }
+    const sb = cloudObj().sb;
+    let reports = [], status = [];
+    try { const r = await sb.from('mlr_reports').select('*').eq('month', month + '-01'); if (r.error) throw r.error; reports = r.data || []; }
+    catch (e) { return say(T('I couldn\'t load the reports: ', 'রিপোর্ট লোড করতে পারিনি: ') + escH((e && e.message) || e), { pose: 'concern' }); }
+    try { const r = await sb.rpc('mlr_status', { p_month: month + '-01' }); status = (r && r.data) || []; } catch (e) { status = []; }
+    const c = F.compare(fig, reports, status, sbus);
+    const isMlr = fig.measure.kind === 'mlr';
+    const what = isMlr ? T('Marketing Led Revenue', 'মার্কেটিং-লেড রেভিনিউ') : T('SBU total sales', 'SBU-র মোট বিক্রি');
+    const bad = c.rows.filter(x => x.flag === 'diff').map(x => escH(x.label));
+    const head = T(`🔎 <b>${ml}</b> · ${what} (sheet column “${escH(fig.measure.name)}”): <b>${c.nDiff} of ${c.n} SBUs differ</b> by more than 1%${bad.length ? ': ' + bad.join(', ') : ''}.`,
+      `🔎 <b>${ml}</b> · ${what} (শিটের “${escH(fig.measure.name)}” কলাম): <b>${c.n}টির মধ্যে ${c.nDiff}টি SBU-তে ১%-এর বেশি পার্থক্য</b>${bad.length ? ': ' + bad.join(', ') : ''}।`);
+    const notes = [];
+    if (fig.unit.mult !== 1) notes.push(T(`Figures read as ${fig.unit.name} taka.`, `অঙ্কগুলো ${({ lakh: 'লাখ', crore: 'কোটি', thousand: 'হাজার', million: 'মিলিয়ন' })[fig.unit.name] || fig.unit.name} টাকা ধরে পড়েছি।`));
+    if (fig.monthFrom === 'assumed') notes.push(T(`The sheet doesn't say which month it is, so I took it as ${ml}.`, `শিটে মাসের উল্লেখ নেই, তাই ${ml} ধরে নিয়েছি।`));
+    if (fig.monthFrom === 'column') notes.push(T(`Used the sheet's ${ml} column.`, `শিটের ${ml} কলাম ধরেছি।`));
+    const cell = x => {
+      const mark = x.flag === 'diff' ? '⚠️ ' : x.flag === 'ok' ? '✅ ' : '';
+      const miss = x.missing.length ? ' ' + T(`(${x.missing.map(GATE_NAME).join(', ')} report not in the MMS)`, `(${x.missing.map(GATE_NAME).join(', ')} রিপোর্ট MMS-এ নেই)`) : '';
+      const sent = x.sentBack ? ' ' + T('(sent back)', '(ফেরত পাঠানো)') : '';
+      if (x.flag === 'none') return `<li>${escH(x.label)}: ${T('sheet', 'শিট')} ${escH(money(x.sheet))} — <b>${T('no report in the MMS', 'MMS-এ রিপোর্ট নেই')}</b>${miss}</li>`;
+      const d = x.diff === 0 ? T('same', 'একই') : (x.diff > 0 ? '+' : '−') + money(Math.abs(x.diff)) + (x.pct != null ? ` (${x.pct > 0 ? '+' : ''}${x.pct.toFixed(1)}%)` : '');
+      const inc = x.flag === 'incomplete' ? ' ' + T('— <b>incomplete</b>', '— <b>অসম্পূর্ণ</b>') : '';
+      return `<li>${mark}<b>${escH(x.label)}</b>: ${T('sheet', 'শিট')} ${escH(money(x.sheet))} · MMS ${escH(money(x.mms))}${sent}${miss} · ${escH(d)}${inc}</li>`;
+    };
+    const unk = fig.unknown.length ? `<p class="m-muted">${T('Not an SBU I know: ', 'চিনি না এমন নাম (SBU নয়): ')}${fig.unknown.slice(0, 8).map(escH).join(', ')}${fig.unknown.length > 8 ? '…' : ''}</p>` : '';
+    return ans(`<p>${head}</p>${notes.length ? `<p class="m-muted">${notes.join(' ')}</p>` : ''}<ul>${c.rows.map(cell).join('')}</ul>${unk}<p class="m-muted">${T('Only reports you are allowed to see are compared.', 'শুধু আপনার দেখার অনুমতি আছে এমন রিপোর্টের সাথে মেলানো হয়েছে।')}</p>`,
+      { pose: c.nDiff ? 'concern' : 'happy', chips: window.MLR ? [{ label: T('📊 Open the reports', '📊 রিপোর্ট খুলুন'), run: () => go('mlr') }] : [] });
   }
   const actsWord = n => T(n === 1 ? 'activity' : 'activities', 'টি কাজ');
   const addLabel = n => T(`➕ Add ${n} ${actsWord(n)}`, `➕ ${n}${actsWord(n)} যোগ করুন`);
@@ -3408,6 +3487,7 @@
     if (!FEED() || !S.file) return null;
     const o = String(orig || '');
     if (/\b(add|put|turn|make|import|load|copy|move)\b.*\b(calendar)\b|\bmake (calendar )?activities from\b|\b(plan|rows|these|this) (in)?to (my |the )?calendar\b/.test(t) || /ক্যালেন্ডারে.*(যোগ|বসাও|বসান|তোলো|তুলুন|দাও|দিন)/.test(o)) return () => planConfirm();
+    if ((/\b(check|compare|match|reconcile|verify|cross ?check|tally)\b/.test(t) && /\b(reports?|mms|mlr|system|against)\b/.test(t)) || /(রিপোর্ট|এমএমএস|mms).*(মিলাও|মেলাও|মিলিয়ে|যাচাই|তুলনা|মেলান|মিলান)/i.test(o)) return () => checkReports(orig);
     return null;
   }
   /* a 📊 button after every Google Sheet link on the page (ROMI links, evidence links…) */

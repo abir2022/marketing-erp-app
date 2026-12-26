@@ -207,5 +207,46 @@
     return { ok: true, reason: '', sheet: sh.name, sbuCol: cols[sbuCol].name, measure: { name: cols[measure].name, kind }, unit, month, monthFrom, per, extra: { gp, nc }, unknown, matched: Object.keys(per).length };
   }
 
-  window.MAYAFEED = { planCols, planRows, sbuOf, unitOf, monthOf, figures, sheetOf, iso, _nrm: nrm };
+  /* the text column naming the most SBUs: { idx, n } (n distinct SBUs) */
+  function sbuColumn(sheet, sbus) {
+    let idx = -1, n = 0;
+    ((sheet && sheet.cols) || []).forEach((c, i) => {
+      if (c.type !== 'text' && c.type !== 'category') return;
+      const k = new Set(c.values.map(v => sbuOf(v, sbus)).filter(Boolean)).size;
+      if (k > n) { n = k; idx = i; }
+    });
+    return { idx, n };
+  }
+
+  /* ---------- a sheet's figures against the reports ----------
+     reports: mlr_reports rows for the month (what the person may read); status: mlr_status rows (sbu, gate, status).
+     Each row: { sbu, label, sheet, mms, diff, pct, flag:'ok'|'diff'|'none'|'incomplete', missing:[gate], sentBack } */
+  function compare(fig, reports, status, sbus) {
+    const lab = s => { const o = (sbus || []).find(x => x.sbu === s); return o ? o.label || s : s; };
+    const order = s => { const i = (sbus || []).findIndex(x => x.sbu === s); return i === -1 ? 999 : i; };
+    const live = (reports || []).filter(x => x.status !== 'rejected');
+    const rows = Object.keys(fig.per || {}).sort((a, b) => order(a) - order(b)).map(sbu => {
+      const sheet = fig.per[sbu], mine = live.filter(x => x.sbu === sbu);
+      let mms = null, missing = [], sentBack = false;
+      if (fig.measure && fig.measure.kind === 'mlr') {
+        if (mine.length) mms = mine.reduce((a, x) => a + (+x.revenue || 0), 0);
+        const need = (status || []).filter(x => x.sbu === sbu).map(x => x.gate);
+        missing = need.filter((g, i) => need.indexOf(g) === i && !mine.some(x => x.gate === g));
+        sentBack = mine.some(x => x.status === 'revision');
+      } else {
+        const r = mine.find(x => x.gate === 'offline');
+        if (r && r.total_sales != null && r.total_sales !== '') mms = +r.total_sales;
+        sentBack = !!(r && r.status === 'revision');
+      }
+      if (mms == null) return { sbu, label: lab(sbu), sheet, mms: null, diff: null, pct: null, flag: 'none', missing, sentBack };
+      const diff = Math.round((sheet - mms) * 100) / 100, tol = Math.max(Math.abs(mms) * 0.01, 1);
+      const pct = mms ? diff / mms * 100 : null;
+      let flag = Math.abs(diff) > tol ? 'diff' : 'ok';
+      if (missing.length) flag = mms - sheet > tol ? 'diff' : 'incomplete';
+      return { sbu, label: lab(sbu), sheet, mms, diff, pct, flag, missing, sentBack };
+    });
+    return { rows, nDiff: rows.filter(x => x.flag === 'diff').length, n: rows.length };
+  }
+
+  window.MAYAFEED = { planCols, planRows, sbuOf, sbuColumn, unitOf, monthOf, figures, compare, sheetOf, iso, _nrm: nrm };
 })();
