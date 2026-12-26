@@ -821,7 +821,7 @@
       <li><b>Brands & status</b> — “custodian for AAFL”, “open risks”, “our objectives”, “who owns Power BI”</li>
       <li><b>Rules & dates</b> — “can I use currency?”, “level 2 crisis”, “is 16 Dec a holiday?”, “working days left”</li>
       ${teamOK() ? '<li><b>Team performance</b> (Strategic Planning & CBDO) — “team performance”, “who needs attention”, “brand team progress today”, “how is Rasel doing”, “activities without evidence this week” → ↩ Ask for evidence, “evidence requests”</li>' : '<li><b>Your score</b> — “my performance”, “my work without evidence”, “evidence requests for me”</li>'}
-      <li><b>Monthly reports</b> — “highest ROMI SBU in November”, “which SBUs have not submitted”, “total marketing led revenue this quarter”, “ROMI of &lt;SBU&gt;”</li>
+      <li><b>Monthly reports</b> — “highest ROMI SBU in November”, “which SBUs have not submitted”, “total marketing led revenue this quarter”, “ROMI of &lt;SBU&gt;”, “are we on track”, “why did ROMI drop”, “compare &lt;SBU&gt; with &lt;SBU&gt;”</li>
       <li><b>Read a file</b> — tap 📎 or drop an Excel, CSV, Word, PDF or image (scans too), or paste a Google Sheet link shared as “Anyone with the link”; then ask “total revenue”, “average ROMI by SBU”, “top 5”, “what does it say about budget”. The file never leaves this computer</li>
       <li><b>Alerts</b> — I put your morning brief, report and KPI deadlines, your team's weekly note and big changes in the figures in the 🔔 bell under “MAYA”; say “my alerts”, or “stop the morning brief”</li>
       <li><b>Files into the MMS</b> — give me a plan with activities and dates and say “add this to my calendar”; you see the list first. Give me a sales sheet by SBU and say “check this against the reports”. Brand: say “fill my report from this” to put total sales, GP % and new customers into your draft</li>
@@ -2181,6 +2181,7 @@
   const nfc = s => (s.normalize ? s.normalize('NFC') : s);
   /* whole phrases first (longest wins), then single words */
   const BN_PHRASES = [
+    ['টার্গেট পূরণ|লক্ষ্য পূরণ|লক্ষ্যমাত্রা পূরণ|target puron|target puron hobe|target fill', 'hit target'],
     ['kaj korche na|kaj kore na|kaj korena|kaj korchena|cholche na|cholchena|কাজ করছে না|কাজ করে না|চলছে না', 'is not working problem'],
     ['amar report er ki holo|report er ki holo|report ki holo|report er khobor|report er update|রিপোর্টের কী হলো|রিপোর্টের কি হলো|রিপোর্ট কী হলো', 'what happened to my report'],
     ['ami ki korlam|ami ki korechi|ki ki korlam|ki kaj korlam|ki kaj korechi|আমি কী করলাম|আমি কি করলাম|কী কাজ করলাম|কি কাজ করেছি', 'what did i do'],
@@ -2217,7 +2218,9 @@
     'বাকি': 'overdue', 'ছুটি': 'holiday', 'সপ্তাহ': 'week', 'মাস': 'month', 'এই': 'this', 'এবং': 'and', 'আর': 'and', 'এখন': 'now', 'কত': 'how many',
     'ক্যালেন্ডার': 'calendar', 'মিটিং': 'meeting', 'রিপোর্ট': 'report', 'টাস্ক': 'task', 'এভিডেন্স': 'evidence', 'প্রমাণ': 'evidence', 'নোটিফিকেশন': 'notifications',
     'স্কোরকার্ড': 'scorecard', 'ড্যাশবোর্ড': 'dashboard', 'ব্র্যান্ড': 'brand', 'ক্রিয়েটিভ': 'creative', 'ডিজিটাল': 'digital', 'দল': 'team', 'টিম': 'team',
-    'অ্যাক্টিভিটি': 'activity', 'কর্মসূচি': 'activity', 'পেজ': 'page', 'গ্লসারি': 'glossary', 'ছুটির': 'holiday', 'ঘণ্টা': 'hours', 'ঘন্টা': 'hours'
+    'অ্যাক্টিভিটি': 'activity', 'কর্মসূচি': 'activity', 'পেজ': 'page', 'গ্লসারি': 'glossary', 'ছুটির': 'holiday', 'ঘণ্টা': 'hours', 'ঘন্টা': 'hours',
+    'কেন': 'why', 'কমলো': 'dropped', 'কমেছে': 'dropped', 'কমল': 'dropped', 'বাড়লো': 'rose', 'বেড়েছে': 'rose', 'বাড়ল': 'rose', 'তুলনা': 'compare',
+    'টার্গেট': 'target', 'লক্ষ্য': 'target', 'লক্ষ্যমাত্রা': 'target', 'রাজস্ব': 'revenue', 'খরচ': 'spend'
   };
   Object.keys(BN_WORDS).forEach(k => { const n = nfc(k); if (n !== k) BN_WORDS[n] = BN_WORDS[k]; });
   const BN_SUFFIX = ['গুলো', 'গুলি', 'টায়', 'টার', 'টা', 'টি', 'কে', 'তে', 'ের', 'এর', 'র', 'ে', 'য়'].map(nfc);
@@ -3129,6 +3132,10 @@
   }
   const GATE = g => ({ offline: T('Brand', 'ব্র্যান্ড'), pr: 'PR' }[g] || g);
   const STL = s => ({ approved: T('approved', 'অনুমোদিত'), pending: T('pending', 'অপেক্ষমাণ'), revision: T('in revision', 'সংশোধনে'), rejected: T('rejected', 'বাতিল'), missing: T('not submitted', 'জমা হয়নি') }[s] || s);
+  /* "why did ROMI drop", "compare Alpha with Beta": the figure answer with What this means first */
+  const WHY_RE = /\b(why|drop(ped|s)?|fell|fall(en|ing)?|rose|rise|risen|rising|increase\w*|decrease\w*|went (up|down)|gone (up|down)|change\w*|compare\w*|comparison|vs|versus)\b/;
+  /* "are we on track", "will we hit target": revenue against the Monthly Reports targets */
+  const TRACK_RE = /\b(on track|on target|hit (the |our |my )?targets?|meet (the |our |my )?targets?|reach (the |our )?targets?|against targets?|target achievement|forecast)\b/;
   function kbReports(q) {
     const t = q.t;
     if (/\b(open|go to|take me|navigate|where is|where are|how do i|how to|how can|how should)\b/.test(t)) return null;
@@ -3142,14 +3149,16 @@
     const rank = /\b(highest|lowest|top|best|worst|most|least|total|sum|average|avg|how much|how many|compare|trend|rank|ranking|by sbu)\b/.test(t);
     const when = /\b(quarter|q[1-4]|month|year)\b/.test(t) || !!periodOf(t);
     const sbu = /\bsbus?\b/.test(t), rep = /\breports?\b/.test(t), fig = /\b(revenue|spend)\b/.test(t);
-    const ok = (strong && (stat || rank || when || sbu || /\b(of|for)\b/.test(t)))
+    if (TRACK_RE.test(t)) return () => trackAnswer(t);
+    const ok = ((strong || fig) && WHY_RE.test(t))
+      || (strong && (stat || rank || when || sbu || /\b(of|for)\b/.test(t)))
       || ((sbu || rep) && stat && !/\b(my|i)\b/.test(t))
       || (fig && (sbu || rank) && /\b(marketing|sbus?|total)\b/.test(t));
     return ok ? () => reportAnswer(t) : null;
   }
   async function reportAnswer(t) {
     if (!signedIn() || guest()) return say(T('Please sign in — Monthly Leadership Reports come from the database. 🔐', 'সাইন ইন করুন — মাসিক লিডারশিপ রিপোর্ট ডাটাবেস থেকে আসে। 🔐'), { pose: 'concern' });
-    const asked = reportMonths(t);
+    const asked = reportMonths(t), whyQ = WHY_RE.test(t);
     let months = owedMonths(asked);
     const spanOf = ms => ms.length === 1 ? MLABEL(ym(ms[0])) : MLABEL(ym(ms[0])) + ' – ' + MLABEL(ym(ms[ms.length - 1]));
     if (!months.length) return ans(T(`No Monthly Leadership Reports are due for ${escH(spanOf(asked))} yet — each month's report is sent on the 1st–5th of the next month, and reporting started with November 2026.`,
@@ -3198,7 +3207,8 @@
       const list = one ? rows.slice().sort((a, b) => a.month.localeCompare(b.month)) : rows.slice().sort((a, b) => low ? num(a.romi) - num(b.romi) : num(b.romi) - num(a.romi));
       const items = list.map(x => `<b>${escH(x.label || x.sbu)}</b>${months.length > 1 ? ' · ' + escH(MLABEL(ym(x.month))) : ''} — ROMI <b>${Math.round(num(x.romi))}%</b> · ${escH(x.verdict || '')} <span class="m-muted">(${T('revenue', 'রাজস্ব')} ${money(x.revenue)}, ${T('cost', 'খরচ')} ${money(x.cost_month)}${x.status !== 'approved' ? ' · ' + escH(STL(x.status)) : ''})</span>`);
       const lead = one ? T(`ROMI month by month:`, 'মাস অনুযায়ী ROMI:') : low ? T('Lowest ROMI first:', 'সবচেয়ে কম ROMI আগে:') : T('Highest ROMI first:', 'সবচেয়ে বেশি ROMI আগে:');
-      return ans(head + `<p>${lead}</p>` + listHtml(items, 10) + `<p class="m-muted">${T('ROMI = (gross profit − marketing cost) ÷ cost, from the Brand reports.', 'ROMI = (মোট লাভ − মার্কেটিং খরচ) ÷ খরচ, ব্র্যান্ড রিপোর্ট থেকে।')}</p>` + await insightFor(R, months, { field: 'romi', one }), { pose: 'point', chips: moreChip(items, 'ROMI').concat(chips) });
+      const ins = await insightFor(R, months, { field: 'romi', one });
+      return ans(head + (whyQ ? ins : '') + `<p>${lead}</p>` + listHtml(items, 10) + `<p class="m-muted">${T('ROMI = (gross profit − marketing cost) ÷ cost, from the Brand reports.', 'ROMI = (মোট লাভ − মার্কেটিং খরচ) ÷ খরচ, ব্র্যান্ড রিপোর্ট থেকে।')}</p>` + (whyQ ? '' : ins), { pose: 'point', chips: moreChip(items, 'ROMI').concat(chips) });
     }
     /* revenue and spend totals */
     if (!anyFig) return hiddenFigs();
@@ -3212,9 +3222,10 @@
     const keys = Object.keys(by).sort((a, b) => low ? by[a][field] - by[b][field] : by[b][field] - by[a][field]);
     const items = keys.map(k => `<b>${escH(k)}</b> — ${T('revenue', 'রাজস্ব')} ${money(by[k].rev)} · ${T('spend', 'খরচ')} ${money(by[k].sp)}`);
     const perMonth = months.length > 1 ? `<p class="m-muted">${months.map(mo => `${escH(MLABEL(ym(mo)))}: ${money(sum(ok.filter(x => x.month === mo), 'revenue'))}`).join(' · ')}</p>` : '';
-    return ans(head + `<p>${T('Marketing Led Revenue (approved)', 'মার্কেটিং লেড রাজস্ব (অনুমোদিত)')}: <b>${money(sum(ok, 'revenue'))}</b> · ${T('spend', 'খরচ')} <b>${money(sum(ok, 'spend'))}</b></p>`
+    const ins = await insightFor(R, months, { field, one, low });
+    return ans(head + (whyQ ? ins : '') + `<p>${T('Marketing Led Revenue (approved)', 'মার্কেটিং লেড রাজস্ব (অনুমোদিত)')}: <b>${money(sum(ok, 'revenue'))}</b> · ${T('spend', 'খরচ')} <b>${money(sum(ok, 'spend'))}</b></p>`
       + (wait.length ? `<p>⏳ ${T('Still waiting for approval', 'অনুমোদনের অপেক্ষায়')}: ${money(sum(wait, 'revenue'))} (${wait.length})</p>` : '') + perMonth
-      + (items.length > 1 || !one ? `<p>${T('By SBU', 'SBU অনুযায়ী')}${low ? T(' (lowest first)', ' (কম থেকে বেশি)') : ''}:</p>` + listHtml(items, 10) : '') + await insightFor(R, months, { field, one, low }),
+      + (items.length > 1 || !one ? `<p>${T('By SBU', 'SBU অনুযায়ী')}${low ? T(' (lowest first)', ' (কম থেকে বেশি)') : ''}:</p>` + listHtml(items, 10) : '') + (whyQ ? '' : ins),
     { pose: 'point', chips: moreChip(items, T('By SBU', 'SBU অনুযায়ী')).concat(chips) });
   }
 
@@ -3304,6 +3315,44 @@
     } catch (e) { return ''; }
     const ls = lines.filter(Boolean).slice(0, 3);
     return ls.length ? `<div class="m-insight"><p><b>${T('What this means', 'এর মানে')}</b></p><ul>${ls.map(x => `<li>${x}</li>`).join('')}</ul></div>` : '';
+  }
+  /* "are we on track": each function's and person's approved revenue against their Monthly Reports target, and the quarter at this pace */
+  async function trackAnswer(t) {
+    if (!signedIn() || guest()) return say(T('Please sign in — revenue targets come from the database. 🔐', 'সাইন ইন করুন — রাজস্বের টার্গেট ডাটাবেস থেকে আসে। 🔐'), { pose: 'concern' });
+    const M = INS();
+    const asked = owedMonths(reportMonths(t)), chips = [{ label: T('📊 Open Monthly Reports', '📊 মাসিক রিপোর্ট খুলুন'), run: () => go('mlr') }];
+    if (!M) return say(T('I couldn\'t load the insight helper. Please reload the page.', 'হিসাবের অংশটি লোড হয়নি। পেজটি রিলোড করুন।'), { pose: 'concern' });
+    if (!asked.length) return ans(T('No Monthly Leadership Reports are due yet, so there is nothing to check against target.', 'এখনো কোনো মাসিক রিপোর্ট জমার সময় হয়নি, তাই টার্গেটের সাথে মেলানোর কিছু নেই।'), { pose: 'talk', chips });
+    const last = asked[asked.length - 1], mon = escH(MLABEL(ym(last)));
+    const d = parseD(last), qStart = iso(new Date(d.getFullYear(), Math.floor(d.getMonth() / 3) * 3, 1));
+    const qMonths = [0, 1, 2].map(k => M.monthAdd(qStart, k)), hist = monthsBack(last, 6);
+    const all = hist.concat(qMonths.filter(m => hist.indexOf(m) === -1));
+    say(T('🎯 Checking revenue against target…', '🎯 টার্গেটের সাথে রাজস্ব মিলিয়ে দেখছি…'), { fast: true, pose: 'think', noFb: true, quiet: true });
+    const by = {};
+    try {
+      for (const mo of all) { const r = await cloud.sb.rpc('mlr_kpi', { p_month: mo }); if (r.error) throw new Error(r.error.message || 'error'); by[mo] = r.data || []; }
+    } catch (e) { return say(T('I couldn\'t read the targets: ', 'টার্গেট পড়তে পারিনি: ') + escH(e.message || e), { pose: 'concern' }); }
+    const kt = M.kpiTargets(by[last] || []);
+    if (!kt.people.length) return ans(T(`No revenue targets are set for ${mon} yet.`, `${mon}-এর জন্য এখনো কোনো রাজস্ব টার্গেট দেওয়া নেই।`), { pose: 'talk', chips });
+    const of = (a, b) => T(`(${money(a)} of ${money(b)})`, `(${money(b)}-এর মধ্যে ${money(a)})`);
+    const fnLines = kt.fns.map(f => `<b>${escH(fnLabel(f.fn))}</b>: ${Math.round(f.pct)}% ${T('of target', 'টার্গেটের')} ${of(f.actual, f.target)}`);
+    const people = kt.people.map(p => `${escH(p.name)} — ${Math.round(p.pct)}% ${of(p.actual, p.target)}${p.waiting ? T(` · ${money(p.waiting)} waiting for approval`, ` · ${money(p.waiting)} অনুমোদনের অপেক্ষায়`) : ''}`);
+    /* the quarter at this pace, per function; the target counts only when every month of the quarter has one */
+    const fc = kt.fns.map(f => {
+      const tot = {};
+      hist.forEach(mo => { const rows = M.kpiTargets(by[mo] || []).people.filter(p => (p.fn || 'other') === f.fn); if (rows.length) tot[mo] = rows.reduce((s, p) => s + p.actual, 0); });
+      const qt = qMonths.map(mo => M.kpiTargets(by[mo] || []).fns.find(x => x.fn === f.fn));
+      const target = qt.every(Boolean) ? qt.reduce((s, x) => s + x.target, 0) : undefined;
+      return { f, r: M.forecast(tot, { span: 'quarter', last, target }) };
+    });
+    const ahead = fc.every(x => x.r.early) ? (fc[0] && fc[0].r.months ? [insForecast(fc[0].r)] : [])
+      : fc.filter(x => !x.r.early).map(x => T(`At this pace, ${escH(fnLabel(x.f.fn))} lands near ${money(x.r.projected)} for ${x.r.label}`, `এই গতিতে ${x.r.label}-এ ${escH(fnLabel(x.f.fn))} পৌঁছাবে প্রায় ${money(x.r.projected)}-এ`)
+        + (x.r.gapPct != null ? (Math.abs(x.r.gapPct) < 1 ? T(', on target', ', টার্গেট বরাবর') : T(`, ${insN(x.r.gapPct)}% ${x.r.gapPct < 0 ? 'under' : 'over'} target`, `, টার্গেটের চেয়ে ${insN(x.r.gapPct)}% ${x.r.gapPct < 0 ? 'কম' : 'বেশি'}`)) : '') + '.');
+    return ans(`<p>🎯 <b>${T('Revenue against target', 'টার্গেটের সাথে রাজস্ব')}</b> — ${mon}</p>` + listHtml(fnLines, 10)
+      + `<p>${T('Lowest first:', 'সবচেয়ে কম আগে:')}</p>` + listHtml(people, 5)
+      + (ahead.length ? `<div class="m-insight"><p><b>${T('What this means', 'এর মানে')}</b></p><ul>${ahead.slice(0, 3).map(x => `<li>${x}</li>`).join('')}</ul></div>` : '')
+      + `<p class="m-muted">${T('Approved Monthly Leadership Report revenue against each person\'s Monthly Reports target.', 'অনুমোদিত মাসিক রিপোর্টের রাজস্ব, প্রত্যেকের মাসিক রিপোর্ট টার্গেটের সাথে।')}</p>`,
+    { pose: kt.fns.some(f => f.pct < 80) ? 'concern' : 'point', chips: moreChip(people, T('Everyone against target', 'সবার টার্গেট')).concat(chips) });
   }
 
   /* =====================================================================
