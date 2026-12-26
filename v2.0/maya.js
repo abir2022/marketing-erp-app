@@ -803,7 +803,7 @@
       <li><b>রিপোর্ট</b> — “নভেম্বরে সবচেয়ে বেশি ROMI কোন SBU”, “কারা রিপোর্ট জমা দেয়নি”</li>
       <li><b>ফাইল পড়া</b> — 📎 চেপে বা টেনে এনে Excel, CSV, Word, PDF বা ছবি দিন, অথবা Google Sheet-এর লিংক পেস্ট করুন (“Anyone with the link”) — তারপর “মোট revenue”, “SBU অনুযায়ী গড়”, “budget সম্পর্কে কী বলে”। ফাইল এই কম্পিউটারেই থাকে</li>
       <li><b>অ্যালার্ট</b> — সকালের ব্রিফ, রিপোর্ট ও KPI-র শেষ তারিখ, টিমের সাপ্তাহিক নোট আর হিসাবের বড় পরিবর্তন 🔔 বেলের “MAYA” ট্যাবে দিই; বলুন “আমার অ্যালার্ট” বা “সকালের ব্রিফ বন্ধ করো”</li>
-      <li><b>ফাইল থেকে MMS-এ</b> — কাজ আর তারিখসহ প্ল্যান দিয়ে বলুন “এটা ক্যালেন্ডারে যোগ করো”; আগে তালিকা দেখাব। SBU-ভিত্তিক বিক্রির শিট দিয়ে বলুন “রিপোর্টের সাথে মিলাও”</li>
+      <li><b>ফাইল থেকে MMS-এ</b> — কাজ আর তারিখসহ প্ল্যান দিয়ে বলুন “এটা ক্যালেন্ডারে যোগ করো”; আগে তালিকা দেখাব। SBU-ভিত্তিক বিক্রির শিট দিয়ে বলুন “রিপোর্টের সাথে মিলাও”। Brand: “রিপোর্টে বসাও” বললে মোট বিক্রি, GP % আর নতুন গ্রাহক খসড়ায় বসাব</li>
       <li><b>ভয়েস</b> — 🎙 চেপে বলুন, 🔈 চাপলে আমি পড়ে শোনাবো</li>
       <li><b>সমস্যা</b> — “সমস্যা জানাবো”, “আমার রিপোর্টের কী হলো”</li></ul>
       <p class="m-muted">উপরের <b>বাং</b> বোতাম চেপে বাংলা / English বদলান।</p>`, { chips: mainChips(), pose: 'point' });
@@ -821,7 +821,7 @@
       <li><b>Monthly reports</b> — “highest ROMI SBU in November”, “which SBUs have not submitted”, “total marketing led revenue this quarter”, “ROMI of &lt;SBU&gt;”</li>
       <li><b>Read a file</b> — tap 📎 or drop an Excel, CSV, Word, PDF or image (scans too), or paste a Google Sheet link shared as “Anyone with the link”; then ask “total revenue”, “average ROMI by SBU”, “top 5”, “what does it say about budget”. The file never leaves this computer</li>
       <li><b>Alerts</b> — I put your morning brief, report and KPI deadlines, your team's weekly note and big changes in the figures in the 🔔 bell under “MAYA”; say “my alerts”, or “stop the morning brief”</li>
-      <li><b>Files into the MMS</b> — give me a plan with activities and dates and say “add this to my calendar”; you see the list first. Give me a sales sheet by SBU and say “check this against the reports”</li>
+      <li><b>Files into the MMS</b> — give me a plan with activities and dates and say “add this to my calendar”; you see the list first. Give me a sales sheet by SBU and say “check this against the reports”. Brand: say “fill my report from this” to put total sales, GP % and new customers into your draft</li>
       <li><b>Evidence breakdown</b> — “evidence breakdown this month”, “my evidence breakdown”</li>
       <li><b>General questions</b> — “what is inflation?” — if nothing in the MMS answers, I look it up on Wikipedia (people, SBUs and your work are never sent out)</li>
       <li><b>বাংলা</b> — tap <b>বাং</b> at the top and I'll answer in Bangla</li>
@@ -3349,8 +3349,64 @@
     if (signedIn() && cloudObj().sb && !guest()) {
       const sbus = await loadSbus();
       if (sbus.length && sbuSheet(sbus, 2)) out.push({ label: T('🔎 Check against the reports', '🔎 রিপোর্টের সাথে মিলিয়ে দেখুন'), run: () => checkReports(), cls: out.length ? '' : 'solid' });
+      if (sbus.length && brandGate()) {
+        const mine = await mySbusFor();
+        const ss = sbuSheet(sbus, 1), F = FEED();
+        if (ss && mine.length && F.sbuColumn(ss.sheet, sbus).idx !== -1 && ss.sheet.cols[F.sbuColumn(ss.sheet, sbus).idx].values.some(v => mine.indexOf(F.sbuOf(v, sbus)) !== -1))
+          out.push({ label: T('📝 Fill my report from this', '📝 এটা দিয়ে আমার রিপোর্ট পূরণ করুন'), run: () => prefillReport() });
+      }
     }
     return out;
+  }
+  /* ---- a Brand person's summary sheet → their unsent report draft (never submitted) ---- */
+  const brandGate = () => !!(window.MLR && MLR.myGate && MLR.myGate() === 'offline');
+  async function mySbusFor() {
+    try { await MLR.loadBase(); } catch (e) { return []; }
+    return (MLR.cover || []).filter(c => c.enroll === (cloudObj().me || {}).enroll).map(c => c.sbu);
+  }
+  async function prefillReport(force) {
+    const F = FEED();
+    if (!F || !S.file) return say(T('Open your summary sheet first — drop it here or tap 📎.', 'আগে আপনার সারাংশ শিটটা দিন — এখানে ছেড়ে দিন বা 📎 চাপুন।'), { pose: 'concern' });
+    if (needsSignIn()) return say(T('Please sign in first. 🔐', 'আগে সাইন ইন করুন। 🔐'), { pose: 'concern' });
+    if (!window.MLR || !MLR.openForm) return say(T('The report isn\'t available on this page.', 'এই পেজে রিপোর্ট পাওয়া যাচ্ছে না।'), { pose: 'concern' });
+    if (!brandGate()) return say(T('Only Brand fills total sales, gross profit and new customers in the Monthly Leadership Report, so there is nothing for me to fill for you. You can still ask me to check this sheet against the reports.', 'Monthly Leadership Report-এ মোট বিক্রি, গ্রস প্রফিট আর নতুন গ্রাহক শুধু Brand পূরণ করে, তাই আপনার জন্য পূরণ করার কিছু নেই। চাইলে শিটটা রিপোর্টের সাথে মিলিয়ে দেখতে বলুন।'), { pose: 'concern' });
+    const sbus = await loadSbus();
+    const ss = sbus.length ? sbuSheet(sbus, 1) : null;
+    if (!ss) return say(T('I couldn\'t find a column of SBU names in this file.', 'এই ফাইলে SBU-র নামের কলাম পাইনি।'), { pose: 'concern' });
+    let month, open;
+    try { await MLR.loadBase(); month = MLR.reportMonth(); await MLR.loadMonth(month); open = MLR.openSbus(); }
+    catch (e) { return say(T('I couldn\'t load your report: ', 'রিপোর্ট লোড করতে পারিনি: ') + escH((e && e.message) || e), { pose: 'concern' }); }
+    const rm = month.slice(0, 7), ml = monLabel(rm);
+    if (!open.length) return say(T(`Every SBU you cover is already sent for ${ml}, so there is no draft to fill.`, `${ml}-এর জন্য আপনার সব SBU আগেই পাঠানো হয়েছে, তাই পূরণ করার মতো খসড়া নেই।`), { pose: 'happy' });
+    const fm = F.monthOf((S.file.model && S.file.model.name) || '') || F.monthOf((ss.sheet && ss.sheet.name) || '');
+    if (fm && fm !== rm && !force) {
+      return say(T(`This looks like <b>${monLabel(fm)}</b>'s sheet — your open report is <b>${ml}</b>. Fill ${ml} with it anyway?`, `এটা <b>${monLabel(fm)}</b>-এর শিট মনে হচ্ছে — আপনার খোলা রিপোর্ট <b>${ml}</b>-এর। তবুও এটা দিয়ে ${ml} পূরণ করব?`),
+        { pose: 'think', noFb: true, chips: [{ label: T(`✅ Yes, fill ${ml}`, `✅ হ্যাঁ, ${ml} পূরণ করুন`), run: () => prefillReport(true), cls: 'solid' }, { label: T('No', 'না'), run: () => say(T('Okay, I left your report as it was. 👍', 'ঠিক আছে, রিপোর্ট যেমন ছিল তেমনই রাখলাম। 👍')) }] });
+    }
+    const fig = F.figures(S.file.model, ss.idx, sbus, fm || rm, { want: 'sales' });
+    if (!fig.ok) return say(fig.reason === 'no_month' ? T(`This sheet has a column for each month, but none for <b>${monLabel(fm || rm)}</b>.`, `শিটে প্রতি মাসের কলাম আছে, কিন্তু <b>${monLabel(fm || rm)}</b>-এর নেই।`) : T('I couldn\'t find a total sales column in this sheet.', 'এই শিটে মোট বিক্রির কলাম পাইনি।'), { pose: 'concern' });
+    let draft = {};
+    try { draft = JSON.parse(localStorage.getItem(MLR.draftKey(month)) || '{}'); } catch (e) { draft = {}; }
+    const m = F.mergeDraft(draft, fig, open);
+    if (!m.filled.length) {
+      const why = m.skipped.some(x => x.why === 'method') ? T('Those SBUs use direct entry or recruitment, which don\'t take these figures.', 'ওই SBU-গুলো ডাইরেক্ট এন্ট্রি বা রিক্রুটমেন্ট ব্যবহার করে, সেখানে এই অঙ্ক লাগে না।')
+        : m.kept.length ? T('You had already typed every figure, so I kept yours.', 'সব অঙ্ক আপনি আগেই লিখেছেন, তাই আপনারটাই রাখলাম।')
+        : T(`None of your open SBUs for ${ml} is in this sheet.`, `${ml}-এর আপনার খোলা কোনো SBU এই শিটে নেই।`);
+      return say(why, { pose: 'concern' });
+    }
+    try { localStorage.setItem(MLR.draftKey(month), JSON.stringify(m.draft)); }
+    catch (e) { return say(T('I couldn\'t save the draft in this browser.', 'এই ব্রাউজারে খসড়া রাখতে পারিনি।'), { pose: 'concern' }); }
+    const lab = s => { const o = sbus.find(x => x.sbu === s); return escH(o ? o.label : s); };
+    const FN = { total_sales: T('total sales', 'মোট বিক্রি'), gp_pct: T('gross profit %', 'গ্রস প্রফিট %'), new_customers: T('new customers', 'নতুন গ্রাহক') };
+    const it = s => m.draft.items.find(x => x.sbu === s) || {};
+    const shown = (k, v) => k === 'total_sales' ? money(+v) : k === 'gp_pct' ? v + '%' : String(v);
+    const lines = m.filled.map(f => `<li><b>${lab(f.sbu)}</b>: ${f.fields.map(k => FN[k] + ' ' + escH(shown(k, it(f.sbu)[k]))).join(', ')}</li>`).join('');
+    const kept = m.kept.length ? `<p>${T('Kept your figure', 'আপনার লেখা অঙ্ক রেখেছি')}: ${m.kept.map(k => lab(k.sbu) + ' ' + FN[k.field] + ' ' + escH(shown(k.field, k.value))).join('; ')}.</p>` : '';
+    const skip = m.skipped.filter(x => x.why === 'method').length ? `<p class="m-muted">${T('Not filled (direct entry or recruitment)', 'পূরণ করিনি (ডাইরেক্ট এন্ট্রি বা রিক্রুটমেন্ট)')}: ${m.skipped.filter(x => x.why === 'method').map(x => lab(x.sbu)).join(', ')}.</p>` : '';
+    const notes = [];
+    if (fig.unit.mult !== 1) notes.push(T(`Figures read as ${fig.unit.name} taka.`, `অঙ্কগুলো ${({ lakh: 'লাখ', crore: 'কোটি', thousand: 'হাজার', million: 'মিলিয়ন' })[fig.unit.name] || fig.unit.name} টাকা ধরে পড়েছি।`));
+    await say(`<p>${T(`📝 I filled your <b>${ml}</b> report draft:`, `📝 আপনার <b>${ml}</b> রিপোর্টের খসড়ায় বসিয়েছি:`)}</p><ul>${lines}</ul>${kept}${skip}${notes.length ? `<p class="m-muted">${notes.join(' ')}</p>` : ''}<p>${T('Opening the form — check the figures and submit it yourself. I never submit for you.', 'ফর্মটা খুলছি — অঙ্কগুলো দেখে নিজে জমা দিন। আমি কখনো আপনার হয়ে জমা দিই না।')}</p>`, { pose: 'happy' });
+    try { await MLR.openForm(); } catch (e) { /* the form shows its own errors */ }
   }
   /* ---- a sales sheet against the Monthly Leadership Reports ---- */
   async function loadSbus() {
@@ -3487,6 +3543,9 @@
     if (!FEED() || !S.file) return null;
     const o = String(orig || '');
     if (/\b(add|put|turn|make|import|load|copy|move)\b.*\b(calendar)\b|\bmake (calendar )?activities from\b|\b(plan|rows|these|this) (in)?to (my |the )?calendar\b/.test(t) || /ক্যালেন্ডারে.*(যোগ|বসাও|বসান|তোলো|তুলুন|দাও|দিন)/.test(o)) return () => planConfirm();
+    /* an order, not a question: "fill my report from this", "please fill the report", "রিপোর্টে বসাও" */
+    const fillQ = /\b(fill|prefill|pre fill)\b.*\b(report|mlr|draft)\b/.test(t) && (/^ (please |pls |maya,? |can you |could you |kindly )?(fill|prefill|pre fill)\b/.test(t) || /\b(from|with|using) (this|the|my|that) ?(sheet|file|excel|data|summary)?\b/.test(t));
+    if (fillQ || /রিপোর্টে\s*(বসাও|বসান|বসিয়ে দাও|বসিয়ে দিন|ভরো|ভরাও)|রিপোর্ট\S*\s*(পূরণ|ভর্তি)\s*(করো|করুন|করে দাও|করে দিন)/.test(o)) return () => prefillReport();
     if ((/\b(check|compare|match|reconcile|verify|cross ?check|tally)\b/.test(t) && /\b(reports?|mms|mlr|system|against)\b/.test(t)) || /(রিপোর্ট|এমএমএস|mms).*(মিলাও|মেলাও|মিলিয়ে|যাচাই|তুলনা|মেলান|মিলান)/i.test(o)) return () => checkReports(orig);
     return null;
   }

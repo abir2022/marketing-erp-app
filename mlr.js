@@ -1239,5 +1239,7 @@
     if (rev.length) { M.shownPopup = true; openForm({ prev: rev[0] }); return; }
     if (inWindow() && openSbus().length) { M.shownPopup = true; openForm(); }
   };
+  /* for MAYA (maya.js): fill the unsent draft from a sheet, then open the form */
+  Object.assign(M, { openForm, draftKey, openSbus, myGate, reportMonth, loadBase, loadMonth });
   if (typeof buildNav === 'function' && document.getElementById('nav') && document.getElementById('nav').children.length) buildNav();
 })();

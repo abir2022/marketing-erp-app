@@ -152,7 +152,8 @@
     const list = model.kind === 'doc' ? model.tables || [] : model.sheets || [];
     return list[idx || 0] || null;
   }
-  function figures(model, sheetIdx, sbus, month) {
+  function figures(model, sheetIdx, sbus, month, opts) {
+    const want = (opts && opts.want) || '';   /* 'sales': never take a marketing-led column */
     const sh = sheetOf(model, sheetIdx), fail = reason => ({ ok: false, reason, month, per: {}, extra: { gp: {}, nc: {} }, unknown: [] });
     if (!sh) return fail('no_sheet');
     const cols = sh.cols, n = sh.nRows || (cols[0] ? cols[0].values.length : 0);
@@ -174,12 +175,13 @@
       monthFrom = 'column';
     } else {
       const rest = nums.filter(i => !MEAS.gp.test(cols[i].name) && !MEAS.nc.test(cols[i].name) && !cols[i].pc);
-      measure = rest.find(i => MEAS.mlr.test(cols[i].name));
+      measure = want === 'sales' ? undefined : rest.find(i => MEAS.mlr.test(cols[i].name));
       if (measure !== undefined) kind = 'mlr';
       else {
-        measure = rest.find(i => MEAS.sales.test(cols[i].name));
-        if (measure === undefined) measure = rest.find(i => cols[i].money);
-        if (measure === undefined) measure = rest[0];
+        const plain = want === 'sales' ? rest.filter(i => !MEAS.mlr.test(cols[i].name)) : rest;
+        measure = plain.find(i => MEAS.sales.test(cols[i].name));
+        if (measure === undefined) measure = plain.find(i => cols[i].money);
+        if (measure === undefined) measure = plain[0];
       }
       if (measure === undefined) return fail('no_figure');
       const dc = cols.findIndex(c => c.type === 'date');
@@ -248,5 +250,33 @@
     return { rows, nDiff: rows.filter(x => x.flag === 'diff').length, n: rows.length };
   }
 
-  window.MAYAFEED = { planCols, planRows, sbuOf, sbuColumn, unitOf, monthOf, figures, compare, sheetOf, iso, _nrm: nrm };
+  /* ---------- a sheet's figures into a Brand report draft ----------
+     draft: { picked:[], items:[{ sbu, total_sales, gp_pct, new_customers, method, lines }] } (mlr.js's unsent draft).
+     Only the person's open SBUs; a field already typed is kept; direct-entry and recruitment SBUs are skipped. */
+  const FIELDS = [['total_sales', f => f.per], ['gp_pct', f => f.extra.gp], ['new_customers', f => f.extra.nc]];
+  const empty = v => v == null || String(v).trim() === '';
+  function mergeDraft(draft, fig, openSbus) {
+    const d = JSON.parse(JSON.stringify(draft && typeof draft === 'object' ? draft : {}));
+    if (!Array.isArray(d.items)) d.items = [];
+    if (!Array.isArray(d.picked)) d.picked = [];
+    const filled = [], kept = [], skipped = [];
+    Object.keys(fig.per || {}).forEach(sbu => {
+      if ((openSbus || []).indexOf(sbu) === -1) { skipped.push({ sbu, why: 'not open' }); return; }
+      let it = d.items.find(x => x.sbu === sbu);
+      if (it && (it.method === 'direct' || it.method === 'recruit')) { skipped.push({ sbu, why: 'method', method: it.method }); return; }
+      if (!it) { it = { sbu, lines: [] }; d.items.push(it); }
+      const got = [];
+      FIELDS.forEach(([k, src]) => {
+        const v = src(fig)[sbu];
+        if (v == null) return;
+        if (!empty(it[k])) { if (String(it[k]) !== String(v)) kept.push({ sbu, field: k, value: it[k] }); return; }
+        it[k] = k === 'total_sales' ? Math.round(v) : v; got.push(k);
+      });
+      if (got.length) filled.push({ sbu, fields: got });
+      if (d.picked.indexOf(sbu) === -1) d.picked.push(sbu);
+    });
+    return { draft: d, filled, kept, skipped };
+  }
+
+  window.MAYAFEED = { planCols, planRows, sbuOf, sbuColumn, unitOf, monthOf, figures, compare, mergeDraft, sheetOf, iso, _nrm: nrm };
 })();
