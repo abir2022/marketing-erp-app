@@ -150,7 +150,8 @@
     keys.forEach(k => { if (seen.has(k)) dups++; else seen.add(k); });
     const dateCol = cols.find(c => c.type === 'date');
     if (dateCol) dateCol.monthly = dateCol.values.every(d => !d || d.getDate() === 1);
-    return { name, cols, nRows: data.length, cut, dups, totals };
+    const title = aoa.slice(0, Math.max(h, 0)).reduce((a, row) => a.concat(row), []).filter(v => typeof v === 'string' && v.trim()).join(' ').slice(0, 300);   /* rows above the header: a title, units */
+    return { name, cols, nRows: data.length, cut, dups, totals, title };
   }
   async function readSheet(buf, name) {
     await loadScript('xlsx.full.min.js');
@@ -567,7 +568,17 @@
       blocks.push({ h, level: h ? +el.tagName[1] : 0, text: el.textContent, page: null });
     });
     if (!blocks.some(b => b.text.trim())) throw fail('empty');
-    return finishDoc(name, blocks, null);
+    /* tables are also kept as sheets, so a plan or a sales table in Word can be used like a spreadsheet */
+    const tables = [];
+    dom.body.querySelectorAll('table').forEach(tb => {
+      if (tb.parentElement && tb.parentElement.closest('table')) return;
+      const aoa = Array.from(tb.querySelectorAll('tr')).filter(tr => tr.closest('table') === tb)
+        .map(tr => Array.from(tr.children).filter(c => /^T[DH]$/.test(c.tagName)).map(c => c.textContent.replace(/\s+/g, ' ').trim()));
+      if (aoa.length < 2) return;
+      const sh = buildSheet('Table ' + (tables.length + 1), aoa);
+      if (sh.cols.length) tables.push(sh);
+    });
+    return finishDoc(name, blocks, null, { tables });
   }
   /* ---------- OCR (scans and images): Tesseract, English + Bangla, all files from maya/vendor/ ---------- */
   const OCR_PAGES = 10;
@@ -857,5 +868,5 @@
     return model;
   }
 
-  window.MAYAFILES = { ACCEPT, read, summary, answer, mentions, sheetIdOf, readSheetUrl, isDriveUrl: u => DRIVE_URL.test(String(u || '')), cancel, _t: { parseNum, parseDate, buildSheet, fmt } };
+  window.MAYAFILES = { ACCEPT, read, summary, answer, mentions, sheetIdOf, buildSheet, readSheetUrl, isDriveUrl: u => DRIVE_URL.test(String(u || '')), cancel, _t: { parseNum, parseDate, buildSheet, fmt } };
 })();
