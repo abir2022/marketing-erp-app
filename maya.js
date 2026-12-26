@@ -3566,14 +3566,19 @@
          database function, and only after the person taps confirm.
      ===================================================================== */
   const ACT_Q = /^ (how|what|whats|who|whom|where|when|why|which|can i|could i|should i|do i|does|is|are|will|tell me|explain|show me how)\b/;
-  const BN_Q = /(কিভাবে|কীভাবে|কি করে|কী করে|কোথায়|কেন|কে |কারা|নিয়ম|\?)/;
+  const BN_Q = /(কিভাবে|কীভাবে|কি করে|কী করে|কোথায়|কেন|কারা|কাকে|কার |নিয়ম|মানে|অবস্থা|স্ট্যাটাস|(?:^|\s)(?:কী|কি|কে)(?=\s|$|\?|।)|\?)/;
+  /* teach-me / how-to wording anywhere in the message: an answer, not an action */
+  const ACT_HOWTO = /\b(how (do|can|should|would) (i|we|you)|how to|walk me through|teach me|guide me|steps (to|for)|show me (how|the steps)|what are the steps|explain|i want to know)\b/;
   const BN_MON_A = [['জানুয়ারি', 'jan'], ['জানুয়ারী', 'jan'], ['ফেব্রুয়ারি', 'feb'], ['ফেব্রুয়ারী', 'feb'], ['মার্চ', 'mar'], ['এপ্রিল', 'apr'], ['জুলাই', 'jul'], ['জুন', 'jun'], ['আগস্ট', 'aug'], ['আগষ্ট', 'aug'],
     ['সেপ্টেম্বর', 'sep'], ['অক্টোবর', 'oct'], ['নভেম্বর', 'nov'], ['ডিসেম্বর', 'dec'], ['মে', 'may'], ['আগামীকাল', 'tomorrow'], ['আগামী কাল', 'tomorrow'], ['আজকে', 'today'], ['আজ', 'today'], ['পরশু', 'day after tomorrow'],
     ['রবিবার', 'sunday'], ['সোমবার', 'monday'], ['মঙ্গলবার', 'tuesday'], ['বুধবার', 'wednesday'], ['বৃহস্পতিবার', 'thursday'], ['শুক্রবার', 'friday'], ['শনিবার', 'saturday']];
   /* English, lower case, Bangla digits, months and day words turned into English */
   function actText(raw) {
     let s = nfc(String(raw || '')).toLowerCase().replace(/[০-৯]/g, d => String(BN_DIG.indexOf(d)));
-    if (hasBn(s)) BN_MON_A.forEach(([b, e]) => { s = s.split(b).join(' ' + e + ' '); });
+    if (hasBn(s)) {
+      s = s.replace(/(^|\s)(ও|এবং)(?=\s)/g, ' and ').replace(/(^|\s)থেকে(?=\s)/g, ' to ').replace(/(^|\s)পর্যন্ত(?=\s|$)/g, ' ');
+      BN_MON_A.forEach(([b, e]) => { s = s.split(b).join(' ' + e + ' '); });
+    }
     return ' ' + s.replace(/[’']/g, '').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim() + ' ';
   }
   const MON3 = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
@@ -3637,9 +3642,10 @@
     const bnLeave = /ছুটি/.test(o) && /(চাই|নেব|নিব|নিতে|দরকার|লাগবে|দিন|দাও|আবেদন|চাচ্ছি)/.test(o) && !BN_Q.test(o);
     if (!bnLeave) {
       if (!/\b(leave|day off|days off|off day)\b/.test(t) || ACT_Q.test(t)) return null;
-      if (/\b(policy|balance|rules?|status|approved|pending|history|list|who|everyone|team)\b/.test(t)) return null;
-      const r0 = parseRange(s);
-      if (!r0 && !/\b(i need|i want|i d like|i would like|apply|apply for|request|take|taking|book|ask for|want|need)\b/.test(t)) return null;
+      if (/\b(policy|balance|rules?|status|approved?|approval|reject\w*|pending|history|list|who|whos|everyone|anyone|anybody|someone|somebody|team)\b/.test(t)) return null;
+      const ask = /\b(i need|i want|i d like|i would like|apply|apply for|request|take|taking|book|ask for|want|need)\b/.test(t);
+      const lead = /^ (please |pls )?(leave|day off|days off|off day|on leave|i ?ll be on leave|i will be on leave|i ?m on leave|i am on leave)\b/.test(t);
+      if (!ask && !lead) return null;
     }
     const r = parseRange(s);
     return { from: r ? r.from : '', to: r ? r.to : '', reason: reasonOf(o) };
@@ -3685,11 +3691,12 @@
   const MV_KIND = { official_tour: ['Official Tour', 'অফিসিয়াল ট্যুর'], out_station: ['Out Station Duty', 'আউট স্টেশন ডিউটি'] };
   function parseMovement(t, orig) {
     const o = String(orig || ''), s = actText(orig);
-    const bn = /(অফিসিয়াল ট্যুর|অফিশিয়াল ট্যুর|ট্যুর|আউট ?স্টেশন|মুভমেন্ট)/.test(o) && !BN_Q.test(o);
+    const bn = /(অফিসিয়াল ট্যুর|অফিশিয়াল ট্যুর|ট্যুর|আউট ?স্টেশন|মুভমেন্ট)/.test(o) && !BN_Q.test(o) && (/(চাই|নেব|নিব|যাব|যাচ্ছি|দরকার|লাগবে|আবেদন|দিন|দাও)/.test(o) || !!parseRange(s));
     if (!bn) {
       if (!/\b(official tour|out ?station|outstation|movement|tour duty|field tour)\b/.test(t) || ACT_Q.test(t)) return null;
       if (/\b(meeting|policy|rules?|status|approved|pending|history|list|who|team)\b/.test(t)) return null;
-      if (!parseRange(s) && !/\b(i need|i want|apply|apply for|request|ask for|going|go on|want|need|new)\b/.test(t)) return null;
+      if (/\b(anyone|anybody|someone|somebody|everyone|approve|approved|reject\w*|whos)\b/.test(t)) return null;
+      if (!/\b(i need|i want|apply|apply for|request|ask for|going|go on|want|need|new)\b/.test(t) && !/^ (please |pls )?(official tour|out ?station|outstation|movement|tour duty|field tour|i ?m going|i am going)\b/.test(t)) return null;
     }
     const kind = /out ?station|outstation|আউট ?স্টেশন/.test(s) ? 'out_station' : /official tour|tour|ট্যুর/.test(s) ? 'official_tour' : '';
     const r = parseRange(s), tm = parseTimes(s);
@@ -3893,8 +3900,8 @@
   }
   function parseRate(t, orig) {
     const o = String(orig || '').trim();
-    if (!/^ (please |pls )?(rate|score)\b/.test(t) && !/^(রেট|রেটিং)/.test(o)) return null;
-    if (/^ (please |pls )?(rate|score)( (my )?(team|staff|people))? $/.test(t) || /^(রেটিং|রেট)( দাও| করো)?$/.test(o)) return { team: true };
+    if (!/^ (please |pls )?rate\b/.test(t) && !/^(রেট|রেটিং)/.test(o)) return null;
+    if (/^ (please |pls )?rate( (my )?(team|staff|people))? $/.test(t) || /^(রেটিং|রেট)( দাও| করো)?$/.test(o)) return { team: true };
     let body = o.replace(/^(please\s+|pls\s+)?(rate|score)\s+/i, '').replace(/^(রেটিং দাও|রেটিং|রেট করো|রেট)\s*/, '');
     let note = '';
     const nm = /\bnote[:\s]+(.+)$/i.exec(body); if (nm) { note = nm[1].trim().slice(0, 1000); body = body.slice(0, nm.index); }
@@ -3979,17 +3986,18 @@
   }
   /* ---- bulk: mark done / start / move many calendar items at once ---- */
   const BULK_FILL = new Set(['all', 'every', 'everything', 'my', 'the', 'of', 'todays', 'today', 'tasks', 'task', 'activities', 'activity', 'items', 'overdue', 'late', 'pending', 'open',
-    'as', 'done', 'complete', 'completed', 'for', 'to', 'in', 'progress', 'remaining', 'rest', 'left', 'from', 'that', 'are', 'still', 'and']);
+    'as', 'done', 'complete', 'completed', 'for', 'to', 'in', 'progress', 'remaining', 'rest', 'left', 'from', 'that', 'are', 'still', 'and', 'work', 'stuff', 'things', 'on']);
+  const BULK_DAY = /\b(day after tomorrow|today|tomorrow|yesterday|sunday|monday|tuesday|wednesday|thursday|friday|saturday)s?\b/;
   const isOnce = c => (c.frequency || 'once') === 'once' && c.timeline !== 'range';
   const ownCal = () => { const cl = cloudObj(); return !!(cl && cl.me && cl.viewing === cl.me.name); };
   const soOf = c => (ownCal() && has('signoffPerson')) ? signoffPerson(c) : null;
   const hasEv = c => (has('evidLink') ? evidLink(c.evidence) : /https?:\/\/\S+/i.test(String(c.evidence || ''))) || !!c.noEvidence;
-  /* scope: 'today' | 'overdue'; words: what is left of the message after the filler words */
-  function bulkPool(scope, words, action) {
-    let pool = scope === 'overdue' ? overduePool() : todayPool();
+  /* scope: 'today' | 'overdue' | 'day' (with day); words: what is left of the message after the filler words */
+  function bulkPool(scope, words, action, day) {
+    let pool = scope === 'overdue' ? overduePool() : scope === 'day' ? occ(day).map(c => ({ c, ds: day })) : todayPool();
     const w = String(words || '').trim();
     if (w) { const hits = findTasks(w, pool); pool = hits.map(h => ({ c: h.c, ds: h.ds })); }
-    return pool.filter(o => action === 'move' || st(o.c, o.ds) !== 'done').filter(o => action !== 'start' || st(o.c, o.ds) !== 'in_progress').map(o => {
+    return pool.filter(o => st(o.c, o.ds) !== 'done').filter(o => action !== 'start' || st(o.c, o.ds) !== 'in_progress').map(o => {
       const so = soOf(o.c), ev = hasEv(o.c);
       let why = '';
       if (o.c.mlr) why = 'mlr';
@@ -3999,6 +4007,8 @@
     });
   }
   function parseBulk(t) {
+    /* "move Friday's work to Sunday" = "move all of Friday's work to Sunday" */
+    t = t.replace(/^( (?:please |pls )?(?:mark|set|tick off|tick|check off|close|complete|finish|start|begin|move|reschedule|shift|postpone|push) )(?:the )?((?:today|tomorrow|yesterday|sunday|monday|tuesday|wednesday|thursday|friday|saturday)s )/, '$1all $2');
     let m = /^ (?:please |pls )?(?:mark|set|tick off|tick|check off|close|complete|finish) (?:all|every|everything)\b(.*?)(?: as)?(?: done| complete| completed| finished)? $/.exec(t);
     let action = m ? 'done' : '';
     if (!m) { m = /^ (?:please |pls )?(?:start|begin) (?:all|every|everything)\b(.*?) $/.exec(t); if (m) action = 'start'; }
@@ -4010,18 +4020,27 @@
     if (!m || ACT_Q.test(t)) return null;
     if (action === 'done' && !/\b(done|complete|completed|finished)\b/.test(t) && !/^ (please |pls )?(complete|finish)\b/.test(t)) return null;
     const rest = m[1];
-    const scope = /\b(overdue|late|missed|past)\b/.test(rest) ? 'overdue' : 'today';
-    const words = rest.split(' ').filter(x => x && !BULK_FILL.has(x) && !/^(overdue|late|missed|past|s)$/.test(x)).join(' ');
-    return { action, scope, words, when };
+    let scope = /\b(overdue|late|missed|past)\b/.test(rest) ? 'overdue' : 'today', day = '';
+    const dm = BULK_DAY.exec(rest);
+    if (scope === 'today' && dm && dm[1] !== 'today') {
+      day = dm[1] === 'day after tomorrow' ? addDays(today(), 2) : parseDateQ(' ' + dm[1] + ' ');
+      if (day) scope = 'day';
+    }
+    const words = rest.replace(/\bday after tomorrow\b/g, ' ').split(' ').filter(x => x && !BULK_FILL.has(x) && !/^(overdue|late|missed|past|s)$/.test(x) && !BULK_DAY.test(x)).join(' ');
+    return { action, scope, words, when, day };
   }
   function startBulk(p) {
     if (!writable()) return;
     let to = '';
-    if (p.action === 'move') { to = parseDateQ(' ' + p.when + ' '); if (!to) return say(T(`Which day should they move to? I couldn't read “${escH(p.when)}”. Try <i>tomorrow</i> or <i>next Monday</i>.`, `কোন দিনে সরাব? “${escH(p.when)}” বুঝিনি। যেমন <i>tomorrow</i>।`), { pose: 'concern' }); }
-    const rows = bulkPool(p.scope, p.words, p.action);
-    const where = p.scope === 'overdue' ? T('overdue', 'বাকি পড়া') : T('today', 'আজকের');
+    if (p.action === 'move') {
+      to = parseDateQ(' ' + p.when + ' ');
+      if (to) to = futureYear(to, /\d{4}/.test(p.when) || !/\d/.test(p.when));
+      if (to && to < today()) return say(T(`${escH(fmtD(to))} is already past — choose today or a later day.`, `${escH(fmtD(to))} পেরিয়ে গেছে — আজ বা পরের কোনো দিন বলুন।`), { pose: 'concern' });
+      if (!to) return say(T(`Which day should they move to? I couldn't read “${escH(p.when)}”. Try <i>tomorrow</i> or <i>next Monday</i>.`, `কোন দিনে সরাব? “${escH(p.when)}” বুঝিনি। যেমন <i>tomorrow</i>।`), { pose: 'concern' }); }
+    const rows = bulkPool(p.scope, p.words, p.action, p.day);
+    const where = p.scope === 'overdue' ? T('overdue', 'বাকি পড়া') : p.scope === 'day' ? T('on ' + fmtD(p.day), fmtD(p.day) + '-এর') : T('today', 'আজকের');
     if (!rows.length) return say(p.words ? T(`I found nothing ${where} matching “${escH(p.words)}”.`, `“${escH(p.words)}”-এর সাথে মেলে এমন ${where} কোনো কাজ পাইনি।`)
-      : T(`There's nothing ${p.scope === 'overdue' ? 'overdue' : 'open today'} to ${p.action === 'move' ? 'move' : p.action === 'start' ? 'start' : 'mark done'}. 🙂`, `${where} এমন কোনো কাজ নেই। 🙂`), { pose: 'happy' });
+      : T(`There's nothing ${p.scope === 'overdue' ? 'overdue' : p.scope === 'day' ? 'open on ' + escH(fmtD(p.day)) : 'open today'} to ${p.action === 'move' ? 'move' : p.action === 'start' ? 'start' : 'mark done'}. 🙂`, `${where} এমন কোনো কাজ নেই। 🙂`), { pose: 'happy' });
     const id = 'b' + Date.now().toString(36);
     const WHY = { mlr: T('Marketing Led Revenue — use its own page', 'মার্কেটিং লেড রেভিনিউ — নিজস্ব পেজে করুন'), repeats: T('repeats — move one day of it in the Calendar', 'নিয়মিত কাজ — ক্যালেন্ডারে একদিন সরান'), 'needs evidence': T('needs evidence first — mark it done on its own', 'আগে এভিডেন্স লাগবে — আলাদা করে ডান করুন') };
     const shown = rows.slice(0, 30);
@@ -4034,13 +4053,13 @@
     actCard(`<p>${head}</p><ul data-act-list="${id}" style="list-style:none;padding-left:0">${li}</ul>${rows.length > 30 ? `<p class="m-muted">${T(`…and ${rows.length - 30} more — do the first 30, then ask again.`, `…আরও ${rows.length - 30}টি — প্রথম ৩০টি করে আবার বলুন।`)}</p>` : ''}${p.action === 'move' && !workingDay(to) ? `<p class="m-muted">${T('That isn\'t a working day.', 'ওই দিন কর্মদিবস নয়।')}</p>` : ''}${soNote}`,
       can ? [{ label: verb(can), cls: 'solid', run: () => runBulk(p, id, shown, to) }, { label: T('Cancel', 'বাতিল'), run: () => say(T('Okay, nothing changed. 👍', 'ঠিক আছে, কিছু বদলাইনি। 👍'), { fast: true }) }] : []);
   }
-  function runBulk(p, id, shown, to) {
+  async function runBulk(p, id, shown, to) {
     if (!writable()) return;
     const box = document.querySelectorAll(`[data-act-list="${id}"]`);
     const el = box[box.length - 1];
     const pick = el ? [...el.querySelectorAll('input[data-act-i]')].filter(i => i.checked && !i.disabled).map(i => shown[+i.dataset.actI]).filter(Boolean) : shown.filter(r => !r.why);
     if (!pick.length) return say(T('Nothing is ticked, so nothing changed.', 'কিছু টিক দেওয়া নেই, তাই কিছু বদলায়নি।'), { fast: true });
-    const undo = [], sent = [];
+    const undo = [], sent = [], sends = [];
     try {
       pick.forEach(r => {
         const c = r.c;
@@ -4051,39 +4070,61 @@
         calSetStatus(c, r.ds, val);
         const date = isOnce(c) ? null : r.ds;
         if (r.so && has('signoffSend')) {
-          sent.push(r);
-          if (val === 'done') signoffSend(c, 'done', { status: 'done', date, evidence: c.evidence || '', note: c.noEvidence && !(has('evidLink') && evidLink(c.evidence)) ? 'No evidence to link.' : '' });
-          else signoffSend(c, 'status', { status: val, date });
+          const x = val === 'done' ? { status: 'done', date, evidence: c.evidence || '', note: c.noEvidence && !(has('evidLink') && evidLink(c.evidence)) ? 'No evidence to link.' : '' } : { status: val, date };
+          sends.push(() => Promise.resolve(signoffSend(c, val === 'done' ? 'done' : 'status', x)).catch(() => false).then(ok => ({ r, prev, ok: !!ok })));
         } else undo.push({ c, ds: r.ds, prev });
       });
       persist();
     } catch (e) { return say(T('Sorry, I couldn\'t update all of them: ', 'দুঃখিত, সবগুলো বদলাতে পারিনি: ') + escH(e.message || e), { pose: 'concern' }); }
+    const results = await Promise.all(sends.map(f => f()));
+    const failed = results.filter(x => !x.ok);
+    results.filter(x => x.ok).forEach(x => sent.push(x.r));
+    if (failed.length) { failed.forEach(x => calSetStatus(x.r.c, x.r.ds, x.prev)); persist(); }
+    const failTxt = failed.length ? `<p>⚠️ ${T(`Couldn't send ${failed.map(x => escH(x.r.c.activity)).join(', ')} for sign-off, so I put ${failed.length === 1 ? 'it' : 'them'} back as before. Try again, or mark ${failed.length === 1 ? 'it' : 'them'} in the Calendar.`, `${failed.map(x => escH(x.r.c.activity)).join(', ')} সাইন-অফে পাঠানো যায়নি, তাই আগের মতো রেখে দিয়েছি। আবার চেষ্টা করুন বা ক্যালেন্ডারে করুন।`)}</p>` : '';
     const n = undo.length + sent.length;
     const word = p.action === 'move' ? T(`📆 Moved ${plural(n, 'activity', 'activities')} to ${escH(fmtD(to))}.`, `📆 ${n}টি কাজ ${escH(fmtD(to))}-এ সরানো হয়েছে।`)
       : p.action === 'start' ? T(`🟡 Started ${plural(n, 'activity', 'activities')}.`, `🟡 ${n}টি কাজ শুরু হয়েছে।`) : T(`✅ Marked ${plural(n, 'activity', 'activities')} done.`, `✅ ${n}টি কাজ ডান হয়েছে।`);
     const byWho = {}; sent.forEach(r => { (byWho[r.so.name] = byWho[r.so.name] || []).push(r.c.activity); });
     const sentTxt = Object.keys(byWho).map(nm => T(`${byWho[nm].map(escH).join(', ')} — sent to <b>${escH(nm)}</b> for sign-off; this can't be undone here.`, `${byWho[nm].map(escH).join(', ')} — সাইন-অফের জন্য <b>${escH(nm)}</b>-এর কাছে গেছে; এটা এখান থেকে ফেরানো যাবে না।`)).join('<br>');
-    say(`<p>${word}</p>${sentTxt ? `<p>${sentTxt}</p>` : ''}`, { pose: 'happy', chips: undo.length ? [{ label: T(`↩️ Undo${sent.length ? ' the other ' + undo.length : ''}`, '↩️ ফিরিয়ে দিন'), run: () => {
+    say(`${n ? `<p>${word}</p>` : ''}${sentTxt ? `<p>${sentTxt}</p>` : ''}${failTxt}`, { pose: failed.length ? 'concern' : 'happy', chips: undo.length ? [{ label: T(`↩️ Undo${sent.length ? ' the other ' + undo.length : ''}`, '↩️ ফিরিয়ে দিন'), run: () => {
       if (!writable()) return;
       undo.forEach(u => { if (p.action === 'move') u.c.date = u.date; else calSetStatus(u.c, u.ds, u.prev); });
       persist();
       say(T(`↩️ Put back ${plural(undo.length, 'activity', 'activities')}.`, `↩️ ${undo.length}টি কাজ আগের মতো করা হয়েছে।`), { fast: true });
     } }] : [] });
   }
+  /* "আজকের সব কাজ শেষ", "শুক্রবারের কাজ রবিবারে নাও" → the English bulk command, or '' */
+  const BN_DAY_POS = { 'আজকের': 'todays', 'আগামীকালের': 'tomorrows', 'কালকের': 'tomorrows', 'গতকালের': 'yesterdays', 'রবিবারের': 'sundays', 'সোমবারের': 'mondays', 'মঙ্গলবারের': 'tuesdays',
+    'বুধবারের': 'wednesdays', 'বৃহস্পতিবারের': 'thursdays', 'শুক্রবারের': 'fridays', 'শনিবারের': 'saturdays', 'বকেয়া': 'overdue', 'বাকি পড়া': 'overdue' };
+  const BN_DAY_TO = { 'আগামীকাল': 'tomorrow', 'রবিবার': 'sunday', 'সোমবার': 'monday', 'মঙ্গলবার': 'tuesday', 'বুধবার': 'wednesday', 'বৃহস্পতিবার': 'thursday', 'শুক্রবার': 'friday', 'শনিবার': 'saturday' };
+  function bnBulk(o) {
+    if (!hasBn(o) || BN_Q.test(o)) return '';
+    const m = /(আজকের|আগামীকালের|কালকের|গতকালের|(?:রবি|সোম|মঙ্গল|বুধ|বৃহস্পতি|শুক্র|শনি)বারের|বকেয়া|বাকি পড়া)?\s*(সব)?\s*কাজ/.exec(o);
+    if (!m || (!m[1] && !m[2])) return '';
+    const src = m[1] ? BN_DAY_POS[m[1]] : 'todays';
+    const after = o.slice(m.index + m[0].length);
+    const mv = /((?:রবি|সোম|মঙ্গল|বুধ|বৃহস্পতি|শুক্র|শনি)বার|আগামীকাল)(?:ে|এ)?\s*(?:নাও|নিয়ে যাও|সরাও|সরিয়ে দাও|সরিয়ে নাও|দাও|শিফট করো|পিছিয়ে দাও)/.exec(after);
+    if (mv) return ` move all ${src} tasks to ${BN_DAY_TO[mv[1]]} `;
+    if (/(শেষ|ডান|সম্পন্ন|হয়ে গেছে|হয়েছে)/.test(after)) return ` mark all ${src} tasks done `;
+    if (/শুরু/.test(after)) return ` start all ${src} tasks `;
+    return '';
+  }
   function kbAct(q, orig) {
-    const t = q.t, o = String(orig || q.text || '');
+    const t = q.t, o = nfc(String(orig || q.text || ''));
     if (/^ (please |pls )?(cancel|withdraw|take back)\b.*\b(leave|ছুটি)\b/.test(t) || /ছুটি.*(বাতিল|ফিরিয়ে)/.test(o)) return () => cancelMine('lv');
     if (/^ (please |pls )?(cancel|withdraw|take back)\b.*\b(movement|tour|out ?station)\b/.test(t) || /(মুভমেন্ট|ট্যুর).*(বাতিল|ফিরিয়ে)/.test(o)) return () => cancelMine('mv');
-    const bk = parseBulk(t);
+    if (!hasBn(o) && ACT_HOWTO.test(t)) return null;   /* Bangla is checked on its own words (BN_Q): its translation turns "ছুটি চাই" into "how do i ask for leave" */
+    const bk = parseBulk(t) || parseBulk(bnBulk(o));
     if (bk) return () => startBulk(bk);
-    if (/\bkpi\b/.test(t) && /\b(approv\w*|queue|to review|waiting|pending)\b/.test(t) && !ACT_Q.test(t) && !/\b(my kpi report|submit)\b/.test(t)) return () => showKpiQueue();
+    if (/\bkpi\b/.test(t) && /\b(approv\w*|queue|to review|waiting|pending)\b/.test(t) && !ACT_Q.test(t) && !/\b(my kpi report|submit)\b/.test(t) && !/\bmy kpis?\b(?! approvals)/.test(t)) return () => showKpiQueue();
     if (/kpi/i.test(o) && /অনুমোদন/.test(o) && !BN_Q.test(o)) return () => showKpiQueue();
     const rt = parseRate(t, o);
     if (rt && !ACT_Q.test(t)) return () => startRate(rt);
     const SO = /\b(sign ?-?offs?|signoffs?)\b/;
-    if (SO.test(t) && !ACT_Q.test(t) && /^ (please |pls )?(approve|accept) (all|every)\b/.test(t)) return () => showSignoffs(true);
-    if (SO.test(t) && !ACT_Q.test(t) && /^ (please |pls )?(my|show( me)?( my)?|review( my)?|open( my)?|list( my)?|any|pending|waiting)\b|\b(waiting|pending|to review|for me)\b/.test(t) && !/\b(send|ask|request)\b/.test(t)) return () => showSignoffs(false);
-    if (/সাইন ?-?অফ/.test(o) && !BN_Q.test(o)) return () => showSignoffs(/সব.*(অনুমোদন|approve)/.test(o));
+    const soWhoQ = /\b(person|people|who|whom|signs? off for)\b/.test(t);
+    if (SO.test(t) && !ACT_Q.test(t) && !soWhoQ && /^ (please |pls )?(approve|accept) (all|every)\b/.test(t)) return () => showSignoffs(true);
+    if (SO.test(t) && !ACT_Q.test(t) && !soWhoQ && /^ (please |pls )?(my|show( me)?( my)?|review( my)?|open( my)?|list( my)?|any|pending|waiting)\b|\b(waiting|pending|to review|for me)\b/.test(t) && !/\b(send|ask|request)\b/.test(t)) return () => showSignoffs(false);
+    if (/সাইন ?-?অফ/.test(o) && !BN_Q.test(o) && !/(পারসন|ব্যক্তি|কারা)/.test(o)) return () => showSignoffs(/সব.*(অনুমোদন|approve)/.test(o));
     const mv = parseMovement(t, o);
     if (mv) return () => startMovement(mv);
     const lv = parseLeave(t, o);
