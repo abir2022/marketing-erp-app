@@ -806,7 +806,7 @@
       <li><b>ফাইল পড়া</b> — 📎 চেপে বা টেনে এনে Excel, CSV, Word, PDF বা ছবি দিন, অথবা Google Sheet-এর লিংক পেস্ট করুন (“Anyone with the link”) — তারপর “মোট revenue”, “SBU অনুযায়ী গড়”, “budget সম্পর্কে কী বলে”। ফাইল এই কম্পিউটারেই থাকে</li>
       <li><b>অ্যালার্ট</b> — সকালের ব্রিফ, রিপোর্ট ও KPI-র শেষ তারিখ, টিমের সাপ্তাহিক নোট আর হিসাবের বড় পরিবর্তন 🔔 বেলের “MAYA” ট্যাবে দিই; বলুন “আমার অ্যালার্ট” বা “সকালের ব্রিফ বন্ধ করো”</li>
       <li><b>ফাইল থেকে MMS-এ</b> — কাজ আর তারিখসহ প্ল্যান দিয়ে বলুন “এটা ক্যালেন্ডারে যোগ করো”; আগে তালিকা দেখাব। SBU-ভিত্তিক বিক্রির শিট দিয়ে বলুন “রিপোর্টের সাথে মিলাও”। Brand: “রিপোর্টে বসাও” বললে মোট বিক্রি, GP % আর নতুন গ্রাহক খসড়ায় বসাব</li>
-      <li><b>আমার হয়ে করে দাও</b> — KPI অনুমোদন: “KPI অনুমোদন”; রেটিং: “rate Rahim 4 4 5 3 4”; সাইন-অফ: “আমার সাইন-অফ”, “my sign-offs”; ছুটি ও মুভমেন্ট: “৫ ও ৬ জানুয়ারি ছুটি চাই”, “আগামীকাল আউট স্টেশন গাজীপুর”, “cancel my leave”; আগে দেখাব, আপনি পাঠান চাপলে পাঠাব</li>
+      <li><b>আমার হয়ে করে দাও</b> — একসাথে অনেক: “mark all today's tasks done”, “move all overdue to tomorrow”; KPI অনুমোদন: “KPI অনুমোদন”; রেটিং: “rate Rahim 4 4 5 3 4”; সাইন-অফ: “আমার সাইন-অফ”, “my sign-offs”; ছুটি ও মুভমেন্ট: “৫ ও ৬ জানুয়ারি ছুটি চাই”, “আগামীকাল আউট স্টেশন গাজীপুর”, “cancel my leave”; আগে দেখাব, আপনি পাঠান চাপলে পাঠাব</li>
       <li><b>ভয়েস</b> — 🎙 চেপে বলুন, 🔈 চাপলে আমি পড়ে শোনাবো</li>
       <li><b>সমস্যা</b> — “সমস্যা জানাবো”, “আমার রিপোর্টের কী হলো”</li></ul>
       <p class="m-muted">উপরের <b>বাং</b> বোতাম চেপে বাংলা / English বদলান।</p>`, { chips: mainChips(), pose: 'point' });
@@ -825,7 +825,7 @@
       <li><b>Read a file</b> — tap 📎 or drop an Excel, CSV, Word, PDF or image (scans too), or paste a Google Sheet link shared as “Anyone with the link”; then ask “total revenue”, “average ROMI by SBU”, “top 5”, “what does it say about budget”. The file never leaves this computer</li>
       <li><b>Alerts</b> — I put your morning brief, report and KPI deadlines, your team's weekly note and big changes in the figures in the 🔔 bell under “MAYA”; say “my alerts”, or “stop the morning brief”</li>
       <li><b>Files into the MMS</b> — give me a plan with activities and dates and say “add this to my calendar”; you see the list first. Give me a sales sheet by SBU and say “check this against the reports”. Brand: say “fill my report from this” to put total sales, GP % and new customers into your draft</li>
-      <li><b>Do it for me</b> — KPI approvals: “KPI approvals”; rate a team member: “rate Rahim 4 4 5 3 4”; sign-offs: “my sign-offs”, “approve all sign-offs”; leave and movement: “leave on 5 and 6 Jan for a family event”, “official tour to Chattogram on Monday 9am to 6pm”, “cancel my leave”; I show it first and send it when you tap Send</li>
+      <li><b>Do it for me</b> — many at once: “mark all today's tasks done”, “start all today's tasks”, “move all overdue to tomorrow”; KPI approvals: “KPI approvals”; rate a team member: “rate Rahim 4 4 5 3 4”; sign-offs: “my sign-offs”, “approve all sign-offs”; leave and movement: “leave on 5 and 6 Jan for a family event”, “official tour to Chattogram on Monday 9am to 6pm”, “cancel my leave”; I show it first and send it when you tap Send</li>
       <li><b>Evidence breakdown</b> — “evidence breakdown this month”, “my evidence breakdown”</li>
       <li><b>General questions</b> — “what is inflation?” — if nothing in the MMS answers, I look it up on Wikipedia (people, SBUs and your work are never sent out)</li>
       <li><b>বাংলা</b> — tap <b>বাং</b> at the top and I'll answer in Bangla</li>
@@ -3977,10 +3977,105 @@
     kpiReload();
     say(T(`✅ Saved: <b>${escH(d.e.name)}</b> rated ${(d.scores.reduce((a, b) => a + b, 0) / 5).toFixed(1)} of 5 for ${escH(monLabel(d.month))}. You can change it until the month is locked.`, `✅ সেভ হয়েছে: ${escH(monLabel(d.month))}-এ <b>${escH(d.e.name)}</b>-এর রেটিং ${(d.scores.reduce((a, b) => a + b, 0) / 5).toFixed(1)} / ৫। মাস লক হওয়া পর্যন্ত বদলাতে পারবেন।`), { pose: 'happy' });
   }
+  /* ---- bulk: mark done / start / move many calendar items at once ---- */
+  const BULK_FILL = new Set(['all', 'every', 'everything', 'my', 'the', 'of', 'todays', 'today', 'tasks', 'task', 'activities', 'activity', 'items', 'overdue', 'late', 'pending', 'open',
+    'as', 'done', 'complete', 'completed', 'for', 'to', 'in', 'progress', 'remaining', 'rest', 'left', 'from', 'that', 'are', 'still', 'and']);
+  const isOnce = c => (c.frequency || 'once') === 'once' && c.timeline !== 'range';
+  const ownCal = () => { const cl = cloudObj(); return !!(cl && cl.me && cl.viewing === cl.me.name); };
+  const soOf = c => (ownCal() && has('signoffPerson')) ? signoffPerson(c) : null;
+  const hasEv = c => (has('evidLink') ? evidLink(c.evidence) : /https?:\/\/\S+/i.test(String(c.evidence || ''))) || !!c.noEvidence;
+  /* scope: 'today' | 'overdue'; words: what is left of the message after the filler words */
+  function bulkPool(scope, words, action) {
+    let pool = scope === 'overdue' ? overduePool() : todayPool();
+    const w = String(words || '').trim();
+    if (w) { const hits = findTasks(w, pool); pool = hits.map(h => ({ c: h.c, ds: h.ds })); }
+    return pool.filter(o => action === 'move' || st(o.c, o.ds) !== 'done').filter(o => action !== 'start' || st(o.c, o.ds) !== 'in_progress').map(o => {
+      const so = soOf(o.c), ev = hasEv(o.c);
+      let why = '';
+      if (o.c.mlr) why = 'mlr';
+      else if (action === 'move' && !isOnce(o.c)) why = 'repeats';
+      else if (action === 'done' && so && !ev) why = 'needs evidence';
+      return { c: o.c, ds: o.ds, so, ev, why };
+    });
+  }
+  function parseBulk(t) {
+    let m = /^ (?:please |pls )?(?:mark|set|tick off|tick|check off|close|complete|finish) (?:all|every|everything)\b(.*?)(?: as)?(?: done| complete| completed| finished)? $/.exec(t);
+    let action = m ? 'done' : '';
+    if (!m) { m = /^ (?:please |pls )?(?:start|begin) (?:all|every|everything)\b(.*?) $/.exec(t); if (m) action = 'start'; }
+    let when = '';
+    if (!m) {
+      m = /^ (?:please |pls )?(?:move|reschedule|shift|postpone|push) (?:all|every|everything)\b(.*?) (?:to|till|until|on) (.+?) $/.exec(t);
+      if (m) { action = 'move'; when = m[2]; }
+    }
+    if (!m || ACT_Q.test(t)) return null;
+    if (action === 'done' && !/\b(done|complete|completed|finished)\b/.test(t) && !/^ (please |pls )?(complete|finish)\b/.test(t)) return null;
+    const rest = m[1];
+    const scope = /\b(overdue|late|missed|past)\b/.test(rest) ? 'overdue' : 'today';
+    const words = rest.split(' ').filter(x => x && !BULK_FILL.has(x) && !/^(overdue|late|missed|past|s)$/.test(x)).join(' ');
+    return { action, scope, words, when };
+  }
+  function startBulk(p) {
+    if (!writable()) return;
+    let to = '';
+    if (p.action === 'move') { to = parseDateQ(' ' + p.when + ' '); if (!to) return say(T(`Which day should they move to? I couldn't read “${escH(p.when)}”. Try <i>tomorrow</i> or <i>next Monday</i>.`, `কোন দিনে সরাব? “${escH(p.when)}” বুঝিনি। যেমন <i>tomorrow</i>।`), { pose: 'concern' }); }
+    const rows = bulkPool(p.scope, p.words, p.action);
+    const where = p.scope === 'overdue' ? T('overdue', 'বাকি পড়া') : T('today', 'আজকের');
+    if (!rows.length) return say(p.words ? T(`I found nothing ${where} matching “${escH(p.words)}”.`, `“${escH(p.words)}”-এর সাথে মেলে এমন ${where} কোনো কাজ পাইনি।`)
+      : T(`There's nothing ${p.scope === 'overdue' ? 'overdue' : 'open today'} to ${p.action === 'move' ? 'move' : p.action === 'start' ? 'start' : 'mark done'}. 🙂`, `${where} এমন কোনো কাজ নেই। 🙂`), { pose: 'happy' });
+    const id = 'b' + Date.now().toString(36);
+    const WHY = { mlr: T('Marketing Led Revenue — use its own page', 'মার্কেটিং লেড রেভিনিউ — নিজস্ব পেজে করুন'), repeats: T('repeats — move one day of it in the Calendar', 'নিয়মিত কাজ — ক্যালেন্ডারে একদিন সরান'), 'needs evidence': T('needs evidence first — mark it done on its own', 'আগে এভিডেন্স লাগবে — আলাদা করে ডান করুন') };
+    const shown = rows.slice(0, 30);
+    const li = shown.map((r, i) => `<li><label><input type="checkbox" data-act-i="${i}"${r.why ? ' disabled' : ' checked'}> ${escH(r.c.activity)}${r.ds !== today() || p.scope === 'overdue' ? ' · ' + escH(fmtD(r.ds)) : ''}${r.so && !r.why ? ` <span class="m-muted">· ${T('sign-off', 'সাইন-অফ')}: ${escH(r.so.name)}</span>` : ''}${r.why ? ` <span class="m-muted">— ${WHY[r.why]}</span>` : ''}</label></li>`).join('');
+    const can = shown.filter(r => !r.why).length;
+    const head = p.action === 'move' ? T(`Move these to <b>${escH(dayName(to))}, ${escH(fmtD(to))}</b>?`, `এগুলো <b>${escH(fmtD(to))}</b>-এ সরাব?`)
+      : p.action === 'start' ? T('Start these (in progress)?', 'এগুলো শুরু (চলমান) করব?') : T('Mark these done?', 'এগুলো ডান করব?');
+    const verb = n => p.action === 'move' ? T(`📆 Move ${n}`, `📆 ${n}টি সরান`) : p.action === 'start' ? T(`🟡 Start ${n}`, `🟡 ${n}টি শুরু`) : T(`✅ Mark ${n} done`, `✅ ${n}টি ডান`);
+    const soNote = shown.some(r => r.so && !r.why) ? `<p class="m-muted">${T('Items with a sign-off person are sent to them; that part can\'t be undone here.', 'সাইন-অফ ব্যক্তি থাকা কাজ তাঁর কাছে যাবে; সেটা এখান থেকে ফেরানো যাবে না।')}</p>` : '';
+    actCard(`<p>${head}</p><ul data-act-list="${id}" style="list-style:none;padding-left:0">${li}</ul>${rows.length > 30 ? `<p class="m-muted">${T(`…and ${rows.length - 30} more — do the first 30, then ask again.`, `…আরও ${rows.length - 30}টি — প্রথম ৩০টি করে আবার বলুন।`)}</p>` : ''}${p.action === 'move' && !workingDay(to) ? `<p class="m-muted">${T('That isn\'t a working day.', 'ওই দিন কর্মদিবস নয়।')}</p>` : ''}${soNote}`,
+      can ? [{ label: verb(can), cls: 'solid', run: () => runBulk(p, id, shown, to) }, { label: T('Cancel', 'বাতিল'), run: () => say(T('Okay, nothing changed. 👍', 'ঠিক আছে, কিছু বদলাইনি। 👍'), { fast: true }) }] : []);
+  }
+  function runBulk(p, id, shown, to) {
+    if (!writable()) return;
+    const box = document.querySelectorAll(`[data-act-list="${id}"]`);
+    const el = box[box.length - 1];
+    const pick = el ? [...el.querySelectorAll('input[data-act-i]')].filter(i => i.checked && !i.disabled).map(i => shown[+i.dataset.actI]).filter(Boolean) : shown.filter(r => !r.why);
+    if (!pick.length) return say(T('Nothing is ticked, so nothing changed.', 'কিছু টিক দেওয়া নেই, তাই কিছু বদলায়নি।'), { fast: true });
+    const undo = [], sent = [];
+    try {
+      pick.forEach(r => {
+        const c = r.c;
+        if (p.action === 'move') { if (c.mlr || !isOnce(c)) return; undo.push({ c, date: c.date }); c.date = to; return; }
+        const val = p.action === 'start' ? 'in_progress' : 'done', prev = st(c, r.ds);
+        if (prev === val || c.mlr) return;
+        if (val === 'done' && r.so && !hasEv(c)) return;
+        calSetStatus(c, r.ds, val);
+        const date = isOnce(c) ? null : r.ds;
+        if (r.so && has('signoffSend')) {
+          sent.push(r);
+          if (val === 'done') signoffSend(c, 'done', { status: 'done', date, evidence: c.evidence || '', note: c.noEvidence && !(has('evidLink') && evidLink(c.evidence)) ? 'No evidence to link.' : '' });
+          else signoffSend(c, 'status', { status: val, date });
+        } else undo.push({ c, ds: r.ds, prev });
+      });
+      persist();
+    } catch (e) { return say(T('Sorry, I couldn\'t update all of them: ', 'দুঃখিত, সবগুলো বদলাতে পারিনি: ') + escH(e.message || e), { pose: 'concern' }); }
+    const n = undo.length + sent.length;
+    const word = p.action === 'move' ? T(`📆 Moved ${plural(n, 'activity', 'activities')} to ${escH(fmtD(to))}.`, `📆 ${n}টি কাজ ${escH(fmtD(to))}-এ সরানো হয়েছে।`)
+      : p.action === 'start' ? T(`🟡 Started ${plural(n, 'activity', 'activities')}.`, `🟡 ${n}টি কাজ শুরু হয়েছে।`) : T(`✅ Marked ${plural(n, 'activity', 'activities')} done.`, `✅ ${n}টি কাজ ডান হয়েছে।`);
+    const byWho = {}; sent.forEach(r => { (byWho[r.so.name] = byWho[r.so.name] || []).push(r.c.activity); });
+    const sentTxt = Object.keys(byWho).map(nm => T(`${byWho[nm].map(escH).join(', ')} — sent to <b>${escH(nm)}</b> for sign-off; this can't be undone here.`, `${byWho[nm].map(escH).join(', ')} — সাইন-অফের জন্য <b>${escH(nm)}</b>-এর কাছে গেছে; এটা এখান থেকে ফেরানো যাবে না।`)).join('<br>');
+    say(`<p>${word}</p>${sentTxt ? `<p>${sentTxt}</p>` : ''}`, { pose: 'happy', chips: undo.length ? [{ label: T(`↩️ Undo${sent.length ? ' the other ' + undo.length : ''}`, '↩️ ফিরিয়ে দিন'), run: () => {
+      if (!writable()) return;
+      undo.forEach(u => { if (p.action === 'move') u.c.date = u.date; else calSetStatus(u.c, u.ds, u.prev); });
+      persist();
+      say(T(`↩️ Put back ${plural(undo.length, 'activity', 'activities')}.`, `↩️ ${undo.length}টি কাজ আগের মতো করা হয়েছে।`), { fast: true });
+    } }] : [] });
+  }
   function kbAct(q, orig) {
     const t = q.t, o = String(orig || q.text || '');
     if (/^ (please |pls )?(cancel|withdraw|take back)\b.*\b(leave|ছুটি)\b/.test(t) || /ছুটি.*(বাতিল|ফিরিয়ে)/.test(o)) return () => cancelMine('lv');
     if (/^ (please |pls )?(cancel|withdraw|take back)\b.*\b(movement|tour|out ?station)\b/.test(t) || /(মুভমেন্ট|ট্যুর).*(বাতিল|ফিরিয়ে)/.test(o)) return () => cancelMine('mv');
+    const bk = parseBulk(t);
+    if (bk) return () => startBulk(bk);
     if (/\bkpi\b/.test(t) && /\b(approv\w*|queue|to review|waiting|pending)\b/.test(t) && !ACT_Q.test(t) && !/\b(my kpi report|submit)\b/.test(t)) return () => showKpiQueue();
     if (/kpi/i.test(o) && /অনুমোদন/.test(o) && !BN_Q.test(o)) return () => showKpiQueue();
     const rt = parseRate(t, o);
