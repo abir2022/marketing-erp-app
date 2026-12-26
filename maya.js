@@ -806,7 +806,7 @@
       <li><b>ফাইল পড়া</b> — 📎 চেপে বা টেনে এনে Excel, CSV, Word, PDF বা ছবি দিন, অথবা Google Sheet-এর লিংক পেস্ট করুন (“Anyone with the link”) — তারপর “মোট revenue”, “SBU অনুযায়ী গড়”, “budget সম্পর্কে কী বলে”। ফাইল এই কম্পিউটারেই থাকে</li>
       <li><b>অ্যালার্ট</b> — সকালের ব্রিফ, রিপোর্ট ও KPI-র শেষ তারিখ, টিমের সাপ্তাহিক নোট আর হিসাবের বড় পরিবর্তন 🔔 বেলের “MAYA” ট্যাবে দিই; বলুন “আমার অ্যালার্ট” বা “সকালের ব্রিফ বন্ধ করো”</li>
       <li><b>ফাইল থেকে MMS-এ</b> — কাজ আর তারিখসহ প্ল্যান দিয়ে বলুন “এটা ক্যালেন্ডারে যোগ করো”; আগে তালিকা দেখাব। SBU-ভিত্তিক বিক্রির শিট দিয়ে বলুন “রিপোর্টের সাথে মিলাও”। Brand: “রিপোর্টে বসাও” বললে মোট বিক্রি, GP % আর নতুন গ্রাহক খসড়ায় বসাব</li>
-      <li><b>আমার হয়ে করে দাও</b> — ছুটি ও মুভমেন্ট: “৫ ও ৬ জানুয়ারি ছুটি চাই”, “আগামীকাল আউট স্টেশন গাজীপুর”, “cancel my leave”; আগে দেখাব, আপনি পাঠান চাপলে পাঠাব</li>
+      <li><b>আমার হয়ে করে দাও</b> — সাইন-অফ: “আমার সাইন-অফ”, “my sign-offs”; ছুটি ও মুভমেন্ট: “৫ ও ৬ জানুয়ারি ছুটি চাই”, “আগামীকাল আউট স্টেশন গাজীপুর”, “cancel my leave”; আগে দেখাব, আপনি পাঠান চাপলে পাঠাব</li>
       <li><b>ভয়েস</b> — 🎙 চেপে বলুন, 🔈 চাপলে আমি পড়ে শোনাবো</li>
       <li><b>সমস্যা</b> — “সমস্যা জানাবো”, “আমার রিপোর্টের কী হলো”</li></ul>
       <p class="m-muted">উপরের <b>বাং</b> বোতাম চেপে বাংলা / English বদলান।</p>`, { chips: mainChips(), pose: 'point' });
@@ -825,7 +825,7 @@
       <li><b>Read a file</b> — tap 📎 or drop an Excel, CSV, Word, PDF or image (scans too), or paste a Google Sheet link shared as “Anyone with the link”; then ask “total revenue”, “average ROMI by SBU”, “top 5”, “what does it say about budget”. The file never leaves this computer</li>
       <li><b>Alerts</b> — I put your morning brief, report and KPI deadlines, your team's weekly note and big changes in the figures in the 🔔 bell under “MAYA”; say “my alerts”, or “stop the morning brief”</li>
       <li><b>Files into the MMS</b> — give me a plan with activities and dates and say “add this to my calendar”; you see the list first. Give me a sales sheet by SBU and say “check this against the reports”. Brand: say “fill my report from this” to put total sales, GP % and new customers into your draft</li>
-      <li><b>Do it for me</b> — leave and movement: “leave on 5 and 6 Jan for a family event”, “official tour to Chattogram on Monday 9am to 6pm”, “cancel my leave”; I show it first and send it when you tap Send</li>
+      <li><b>Do it for me</b> — sign-offs: “my sign-offs”, “approve all sign-offs”; leave and movement: “leave on 5 and 6 Jan for a family event”, “official tour to Chattogram on Monday 9am to 6pm”, “cancel my leave”; I show it first and send it when you tap Send</li>
       <li><b>Evidence breakdown</b> — “evidence breakdown this month”, “my evidence breakdown”</li>
       <li><b>General questions</b> — “what is inflation?” — if nothing in the MMS answers, I look it up on Wikipedia (people, SBUs and your work are never sent out)</li>
       <li><b>বাংলা</b> — tap <b>বাং</b> at the top and I'll answer in Bangla</li>
@@ -3764,10 +3764,74 @@
         say(T('✅ Cancelled: ', '✅ বাতিল হয়েছে: ') + escH(rangeTxt(x.from_date, x.to_date)) + '.', { pose: 'happy' });
       } })).concat([{ label: T('Keep them', 'রেখে দিন'), run: () => say(T('Okay, nothing changed. 👍', 'ঠিক আছে, কিছু বদলাইনি। 👍'), { fast: true }) }]));
   }
+  /* ---- sign-off decisions (the same signoff_decide the 🔔 bell uses) ---- */
+  const soPending = () => (typeof orders !== 'undefined' && Array.isArray(orders.so) ? orders.so : [])
+    .filter(x => x.kind === 'done' && x.decision === 'pending' && x.signoff_enroll === (cloudObj().me || {}).enroll);
+  const soWho = x => has('nameOfEnroll') ? nameOfEnroll(x.owner_enroll) : x.owner_enroll;
+  const soAct = x => String(x.activity || T('(untitled)', '(শিরোনামহীন)'));
+  const NO_UNDO = () => `<p class="m-muted">${T('A decision can\'t be undone here once saved.', 'সিদ্ধান্ত একবার সেভ হলে এখান থেকে ফেরানো যাবে না।')}</p>`;
+  function soReady() {
+    if (needsSignIn() || !signedIn()) { say(T('Please sign in first. 🔐', 'আগে সাইন ইন করুন। 🔐'), { pose: 'concern' }); return false; }
+    if (guest()) { say(T('Guests don\'t review sign-offs. 🙂', 'অতিথিরা সাইন-অফ রিভিউ করেন না। 🙂'), { pose: 'concern' }); return false; }
+    return true;
+  }
+  async function showSignoffs(all) {
+    if (!soReady()) return;
+    if (has('ordersLoad')) { try { await ordersLoad(false); } catch (e) { /* show what is loaded */ } }
+    const l = soPending();
+    if (!l.length) return say(T('✅ No sign-offs are waiting for you.', '✅ আপনার জন্য কোনো সাইন-অফ অপেক্ষায় নেই।'), { pose: 'happy' });
+    const row = x => `<li><b>${escH(soWho(x))}</b> — ${escH(soAct(x))}${x.occ_date ? ' · ' + escH(fmtD(x.occ_date)) : ''}${x.evidence && /^https?:\/\//i.test(x.evidence) ? ` · <a href="${escH(x.evidence)}" target="_blank" rel="noopener">${T('evidence', 'এভিডেন্স')}</a>` : ` · <span class="m-muted">${T('no evidence link', 'এভিডেন্স লিংক নেই')}</span>`}${x.note ? `<br><span class="m-muted">“${escH(String(x.note).slice(0, 160))}”</span>` : ''}</li>`;
+    if (all) {
+      return actCard(`<p>✍️ ${T(`Approve all <b>${l.length}</b> sign-offs waiting for you?`, `অপেক্ষায় থাকা <b>${l.length}</b>টি সাইন-অফ সব অনুমোদন করব?`)}</p><ul>${l.slice(0, 30).map(row).join('')}</ul>${l.length > 30 ? `<p class="m-muted">${T(`…and ${l.length - 30} more.`, `…আরও ${l.length - 30}টি।`)}</p>` : ''}${NO_UNDO()}`,
+        [{ label: T(`✅ Approve all ${l.length}`, `✅ সব ${l.length}টি অনুমোদন`), cls: 'solid', run: () => soDecide(l.map(x => x.id), 'approved', null, l) }, { label: T('Cancel', 'বাতিল'), run: () => say(T('Okay, nothing decided. 👍', 'ঠিক আছে, কোনো সিদ্ধান্ত নিইনি। 👍'), { fast: true }) }]);
+    }
+    const shown = l.slice(0, 5), chips = [];
+    shown.forEach(x => {
+      const a = soAct(x).slice(0, 30);
+      chips.push({ label: T('✅ Approve · ', '✅ অনুমোদন · ') + a, run: () => soDecide([x.id], 'approved', null, [x]) });
+      chips.push({ label: T('↩️ Revision · ', '↩️ সংশোধন · ') + a, run: () => soNote(x, 'revision') });
+      chips.push({ label: T('❌ Reject · ', '❌ বাতিল · ') + a, run: () => soNote(x, 'rejected') });
+    });
+    if (l.length > 1) chips.push({ label: T(`✅ Approve all ${l.length}`, `✅ সব ${l.length}টি অনুমোদন`), run: () => showSignoffs(true) });
+    actCard(`<p>✍️ ${T(`<b>${l.length}</b> sign-off${l.length === 1 ? '' : 's'} waiting for you:`, `আপনার জন্য <b>${l.length}</b>টি সাইন-অফ অপেক্ষায়:`)}</p><ul>${shown.map(row).join('')}</ul>${l.length > 5 ? `<p class="m-muted">${T(`${l.length - 5} more — say <i>approve all sign-offs</i> or open the 🔔 bell.`, `আরও ${l.length - 5}টি — বলুন <i>approve all sign-offs</i> বা 🔔 বেল খুলুন।`)}</p>` : ''}${NO_UNDO()}`, chips);
+  }
+  function soNote(x, decision) {
+    if (!soReady()) return;
+    const rev = decision === 'revision';
+    S.flow = { name: 'so-note', data: { x, decision }, step: 'note', handle: soNoteHandle };
+    say((rev ? T(`What needs to change in <b>${escH(soAct(x))}</b>? ${escH(soWho(x))} will see your note and resubmit.`, `<b>${escH(soAct(x))}</b>-এ কী বদলাতে হবে? ${escH(soWho(x))} আপনার নোট দেখে আবার জমা দেবেন।`)
+      : T(`Why reject <b>${escH(soAct(x))}</b>? (a short reason)`, `<b>${escH(soAct(x))}</b> কেন বাতিল? (সংক্ষেপে কারণ)`)) + T(' (Type <i>cancel</i> to stop.)', ' (থামাতে <i>cancel</i> লিখুন।)'), { pose: 'think', noFb: true });
+  }
+  function soNoteHandle(text) {
+    const f = S.flow, d = f.data, note = String(text).trim();
+    if (note.length < 2) return say(T('Please write a short note.', 'ছোট একটা নোট লিখুন।'), { hold: 0 });
+    S.flow = null;
+    const rev = d.decision === 'revision';
+    actCard(`<p>${rev ? T(`↩️ Send <b>${escH(soAct(d.x))}</b> back to ${escH(soWho(d.x))} for revision, with:`, `↩️ <b>${escH(soAct(d.x))}</b> সংশোধনের জন্য ${escH(soWho(d.x))}-কে ফেরত পাঠাব, এই নোটসহ:`) : T(`❌ Reject <b>${escH(soAct(d.x))}</b> from ${escH(soWho(d.x))}, with:`, `❌ ${escH(soWho(d.x))}-এর <b>${escH(soAct(d.x))}</b> বাতিল করব, এই কারণে:`)}</p><p>“${escH(note.slice(0, 1000))}”</p>${NO_UNDO()}`,
+      [{ label: rev ? T('↩️ Send back', '↩️ ফেরত পাঠান') : T('❌ Reject', '❌ বাতিল করুন'), cls: 'solid', run: () => soDecide([d.x.id], d.decision, note.slice(0, 1000), [d.x]) }, { label: T('Cancel', 'বাতিল'), run: () => say(T('Okay, nothing decided. 👍', 'ঠিক আছে, কোনো সিদ্ধান্ত নিইনি। 👍'), { fast: true }) }]);
+  }
+  async function soDecide(ids, decision, note, rows) {
+    if (!soReady()) return;
+    let r;
+    try { r = await cloudObj().sb.rpc('signoff_decide', { p_ids: ids, p_decision: decision, p_note: note || null, p_fields: null }); } catch (e) { r = { error: e }; }
+    if (r.error) return say(T('Not saved: ', 'সেভ হয়নি: ') + escH(r.error.message || r.error), { pose: 'concern' });
+    if (has('ordersLoad')) { try { await ordersLoad(false); } catch (e) { /* the bell reloads later */ } }
+    const n = +r.data || 0;
+    if (!n) return say(T('Nothing changed — it was already decided, or it is no longer yours to review.', 'কিছু বদলায়নি — আগেই সিদ্ধান্ত হয়েছে, অথবা এটা আর আপনার রিভিউয়ের নয়।'), { pose: 'concern' });
+    const word = { approved: T('approved', 'অনুমোদিত'), revision: T('sent back for revision', 'সংশোধনে ফেরত'), rejected: T('rejected', 'বাতিল') }[decision];
+    const one = rows && rows.length === 1 ? ` — <b>${escH(soAct(rows[0]))}</b> (${escH(soWho(rows[0]))})` : '';
+    const left = soPending().length;
+    say(T(`✅ ${n} ${n === 1 ? 'sign-off' : 'sign-offs'} ${word}${one}.`, `✅ ${n}টি সাইন-অফ ${word}${one}।`) + (left ? ' ' + T(`${left} still waiting.`, `আরও ${left}টি অপেক্ষায়।`) : ''),
+      { pose: 'happy', chips: left ? [{ label: T('✍️ Next sign-off', '✍️ পরের সাইন-অফ'), run: () => showSignoffs(false) }] : [] });
+  }
   function kbAct(q, orig) {
     const t = q.t, o = String(orig || q.text || '');
     if (/^ (please |pls )?(cancel|withdraw|take back)\b.*\b(leave|ছুটি)\b/.test(t) || /ছুটি.*(বাতিল|ফিরিয়ে)/.test(o)) return () => cancelMine('lv');
     if (/^ (please |pls )?(cancel|withdraw|take back)\b.*\b(movement|tour|out ?station)\b/.test(t) || /(মুভমেন্ট|ট্যুর).*(বাতিল|ফিরিয়ে)/.test(o)) return () => cancelMine('mv');
+    const SO = /\b(sign ?-?offs?|signoffs?)\b/;
+    if (SO.test(t) && !ACT_Q.test(t) && /^ (please |pls )?(approve|accept) (all|every)\b/.test(t)) return () => showSignoffs(true);
+    if (SO.test(t) && !ACT_Q.test(t) && /^ (please |pls )?(my|show( me)?( my)?|review( my)?|open( my)?|list( my)?|any|pending|waiting)\b|\b(waiting|pending|to review|for me)\b/.test(t) && !/\b(send|ask|request)\b/.test(t)) return () => showSignoffs(false);
+    if (/সাইন ?-?অফ/.test(o) && !BN_Q.test(o)) return () => showSignoffs(/সব.*(অনুমোদন|approve)/.test(o));
     const mv = parseMovement(t, o);
     if (mv) return () => startMovement(mv);
     const lv = parseLeave(t, o);
