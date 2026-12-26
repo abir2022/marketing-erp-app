@@ -720,6 +720,8 @@
     let fileFn = null; try { fileFn = kbFile(text, t, orig); } catch (e) { fileFn = null; }
     if (fileFn && fileFn.sure) { S.fbSrc = 'file'; S.lastText = orig; return fileFn(); }
     const fileLater = fileFn;   /* maybe about the file: MAYA's own answers go first */
+    let alertFn = null; try { alertFn = kbAlerts(t, orig); } catch (e) { alertFn = null; }
+    if (alertFn) { S.fbSrc = 'alerts'; S.lastText = orig; return alertFn(); }
     loadLearned();
     const L = learnedHit(t) || (orig !== text ? learnedHit(norm(orig)) : null);
     if (L && L.s >= .85) { S.lastText = text; return answerLearned(L); }
@@ -798,6 +800,7 @@
       <li><b>সাধারণ প্রশ্ন</b> — “inflation কী?” — উত্তর না জানলে উইকিপিডিয়া থেকে খুঁজে দেবো</li>
       <li><b>রিপোর্ট</b> — “নভেম্বরে সবচেয়ে বেশি ROMI কোন SBU”, “কারা রিপোর্ট জমা দেয়নি”</li>
       <li><b>ফাইল পড়া</b> — 📎 চেপে বা টেনে এনে Excel, CSV, Word, PDF বা ছবি দিন, অথবা Google Sheet-এর লিংক পেস্ট করুন (“Anyone with the link”) — তারপর “মোট revenue”, “SBU অনুযায়ী গড়”, “budget সম্পর্কে কী বলে”। ফাইল এই কম্পিউটারেই থাকে</li>
+      <li><b>অ্যালার্ট</b> — সকালের ব্রিফ, রিপোর্ট ও KPI-র শেষ তারিখ, টিমের সাপ্তাহিক নোট আর হিসাবের বড় পরিবর্তন 🔔 বেলের “MAYA” ট্যাবে দিই; বলুন “আমার অ্যালার্ট” বা “সকালের ব্রিফ বন্ধ করো”</li>
       <li><b>ভয়েস</b> — 🎙 চেপে বলুন, 🔈 চাপলে আমি পড়ে শোনাবো</li>
       <li><b>সমস্যা</b> — “সমস্যা জানাবো”, “আমার রিপোর্টের কী হলো”</li></ul>
       <p class="m-muted">উপরের <b>বাং</b> বোতাম চেপে বাংলা / English বদলান।</p>`, { chips: mainChips(), pose: 'point' });
@@ -814,6 +817,7 @@
       ${teamOK() ? '<li><b>Team performance</b> (Strategic Planning & CBDO) — “team performance”, “who needs attention”, “brand team progress today”, “how is Rasel doing”, “activities without evidence this week” → ↩ Ask for evidence, “evidence requests”</li>' : '<li><b>Your score</b> — “my performance”, “my work without evidence”, “evidence requests for me”</li>'}
       <li><b>Monthly reports</b> — “highest ROMI SBU in November”, “which SBUs have not submitted”, “total marketing led revenue this quarter”, “ROMI of &lt;SBU&gt;”</li>
       <li><b>Read a file</b> — tap 📎 or drop an Excel, CSV, Word, PDF or image (scans too), or paste a Google Sheet link shared as “Anyone with the link”; then ask “total revenue”, “average ROMI by SBU”, “top 5”, “what does it say about budget”. The file never leaves this computer</li>
+      <li><b>Alerts</b> — I put your morning brief, report and KPI deadlines, your team's weekly note and big changes in the figures in the 🔔 bell under “MAYA”; say “my alerts”, or “stop the morning brief”</li>
       <li><b>Evidence breakdown</b> — “evidence breakdown this month”, “my evidence breakdown”</li>
       <li><b>General questions</b> — “what is inflation?” — if nothing in the MMS answers, I look it up on Wikipedia (people, SBUs and your work are never sent out)</li>
       <li><b>বাংলা</b> — tap <b>বাং</b> at the top and I'll answer in Bangla</li>
@@ -3415,9 +3419,57 @@
     if ((ib.so || ib.orders || ib.mine) && has('openOrdersModal')) chips.push({ label: '🔔 Open notifications', run: () => openOrdersModal(), cls: 'solid' });
     if (k) { rows.push(`🛠 <b>${plural(k, 'problem report')}</b> from users (admin)`); chips.push({ label: '🛠 Reports', run: showAdminReports }); }
     if (a.rep) { rows.push('📬 The admin answered ' + (a.rep === 1 ? 'one of your <b>problem reports</b>' : '<b>' + a.rep + ' of your problem reports</b>')); chips.push({ label: '📬 See the reply', run: () => followUp(''), cls: 'solid' }); }
-    const quiet = !a.overdue && !a.soon.length && !ib.so && !ib.orders && !ib.mine && !ib.meet && !ib.evid && !k && !a.todayOpen && !a.rep;
+    const al = AL() && AL().signedIn() ? AL().unseen().length : 0;
+    if (al) { rows.push(T(`🔔 <b>${plural(al, 'alert')} from MAYA</b> you haven't seen`, `🔔 MAYA-র <b>${nB(al, 'অ্যালার্ট')}</b> এখনো দেখেননি`)); chips.unshift({ label: T('🔔 MAYA alerts', '🔔 MAYA-র অ্যালার্ট'), run: openAlertsTab, cls: 'solid' }); }
+    const quiet = !al && !a.overdue && !a.soon.length && !ib.so && !ib.orders && !ib.mine && !ib.meet && !ib.evid && !k && !a.todayOpen && !a.rep;
     return ans(`<p>${greetWord()}${firstName() ? ', <b>' + escH(firstName()) + '</b>' : ''}! ${T('Here\'s what needs your attention:', 'যেগুলোতে আপনার নজর দরকার:')}</p><ul>${rows.map(r => '<li>' + r + '</li>').join('')}</ul>${quiet ? T('<p>Nothing else waiting. Enjoy the calm. 😌</p>', '<p>আর কিছু বাকি নেই। একটু আরাম করুন। 😌</p>') : ''}`,
       { pose: quiet ? 'happy' : 'point', chips: chips.concat(workingDay(ds) && a.todayOpen ? [{ label: '🗓 Plan my day', run: planDay }] : []) });
+  }
+  /* ---------- MAYA's alerts (maya/alerts.js): stop, restart and list them ---------- */
+  const AL = () => window.MAYAALERTS || null;
+  const AL_NAME = { brief: ['Morning brief', 'সকালের ব্রিফ'], deadline: ['Report deadline reminders', 'রিপোর্টের শেষ তারিখের রিমাইন্ডার'], kpi: ['KPI deadline reminders', 'KPI-র শেষ তারিখের রিমাইন্ডার'],
+    team: ['Weekly team note', 'টিমের সাপ্তাহিক নোট'], figures: ['Figure alerts', 'হিসাবের বড় পরিবর্তনের অ্যালার্ট'] };
+  const alName = k => T(AL_NAME[k][0], AL_NAME[k][1]);
+  function alertKind(q, o) {
+    if (/\b(morning|daily) brief(ing)?s?\b|\bbrief(ing)?s?\b/.test(q) || /সকালের ব্রিফ|ব্রিফ/.test(o)) return 'brief';
+    const remind = /\b(reminders?|alerts?|notices?|notifications?|nudges?)\b/.test(q) || /রিমাইন্ডার|অ্যালার্ট/.test(o);
+    if (/\bkpis?\b/.test(q) || /kpi/i.test(o)) return remind ? 'kpi' : '';
+    if (/\b(deadline|due date|leadership report|mlr|report)s?\b/.test(q) || /শেষ তারিখ|রিপোর্ট/.test(o)) return remind ? 'deadline' : '';
+    if (/\b(weekly|team) (team )?(note|summary|report|update)s?\b|\bweekly note\b/.test(q) || /সাপ্তাহিক/.test(o)) return 'team';
+    if (/\b(figures?|numbers?|revenue|romi) (alerts?|changes?|warnings?)\b|\bfigure alerts?\b/.test(q) || /হিসাবের|ফিগার/.test(o)) return 'figures';
+    return '';
+  }
+  function openAlertsTab() {
+    if (!has('openOrdersModal')) return;
+    openOrdersModal(); setTimeout(() => { const b = qs('#ordersModal [data-tab="maya"]'); if (b) b.click(); }, 60);
+  }
+  async function showAlertSettings() {
+    const A = AL(); if (!A) return;
+    if (A.signedIn() && A.loadedFor !== (cloudObj().me || {}).enroll) await A.reload();
+    const rows = A.KINDS.map(k => `${alName(k)} — <b>${A.muted(k) ? T('off', 'বন্ধ') : T('on', 'চালু')}</b>`);
+    const n = A.unseen().length;
+    const chips = A.KINDS.map(k => ({ label: (A.muted(k) ? '🔔 ' + T('Turn on: ', 'চালু: ') : '🔕 ' + T('Turn off: ', 'বন্ধ: ')) + alName(k), run: () => setAlert(k, A.muted(k)) }));
+    if (n || A.list().length) chips.unshift({ label: T('🔔 See my MAYA alerts', '🔔 MAYA-র অ্যালার্ট দেখুন'), run: openAlertsTab, cls: 'solid' });
+    return ans(`<p>${T('Your alerts from MAYA:', 'MAYA-র অ্যালার্ট:')}</p>${listHtml(rows, 5)}${n ? `<p>${T(`${plural(n, 'alert')} you haven't seen yet.`, `${nB(n, 'অ্যালার্ট')} এখনো দেখেননি।`)}</p>` : ''}<p class="m-muted">${T('They appear in the 🔔 bell under “MAYA”.', 'এগুলো 🔔 বেলের “MAYA” ট্যাবে আসে।')}</p>`, { pose: 'point', chips });
+  }
+  async function setAlert(kind, on) {
+    const A = AL(); if (!A) return;
+    if (!A.signedIn()) return say(T('Please sign in first — your alert settings are kept with your account. 🔐', 'আগে সাইন ইন করুন — অ্যালার্টের সেটিং আপনার অ্যাকাউন্টে থাকে। 🔐'), { pose: 'concern' });
+    await A.mute(kind, !on);
+    return ans(on ? T(`🔔 Done — <b>${alName(kind)}</b>: back on.`, `🔔 ঠিক আছে — <b>${alName(kind)}</b> আবার চালু হলো।`)
+      : T(`🔕 Okay — I'll stop the <b>${alName(kind)}</b>. Say “turn the ${AL_NAME[kind][0].toLowerCase()} back on” any time.`, `🔕 ঠিক আছে — <b>${alName(kind)}</b> বন্ধ করলাম। আবার চাইলে বলুন “${AL_NAME[kind][1]} চালু করো”।`),
+      { pose: 'happy', chips: [{ label: T('🔔 My alerts', '🔔 আমার অ্যালার্ট'), run: showAlertSettings }] });
+  }
+  function kbAlerts(t, orig) {
+    if (!AL()) return null;
+    const q = ' ' + String(t || '').trim() + ' ', o = String(orig || '');
+    if (/\b(my alerts|alert settings|which alerts|what alerts|alerts? from maya|maya alerts|my notifications from maya)\b/.test(q) || /আমার অ্যালার্ট|অ্যালার্ট সেটিং/.test(o)) return () => showAlertSettings();
+    const kind = alertKind(q, o);
+    if (!kind) return null;
+    const onV = /\b(turn (it |them )?(back )?on|turn \w+( \w+)? (back )?on|back on|unmute|resume|restart|enable|switch (it )?on|start (sending|showing))\b/.test(q) || /চালু/.test(o);
+    const offV = /\b(stop|mute|turn (it |them )?off|turn \w+( \w+)? off|switch off|pause|disable|silence|no more|don ?t (send|show))\b/.test(q) || /বন্ধ/.test(o);
+    if (onV === offV) return null;
+    return () => setAlert(kind, onV);
   }
   function kbBrief(q) {
     return /\b(brief|briefing|catch me up|needs? my attention|anything (for me|new|i should know|pending)|whats? (new|waiting|pending for me)|my reminders|reminders?|notifications?|what do i need to do)\b/.test(q.t) ? () => { S.fbQ = null; showBrief(); } : null;
