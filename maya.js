@@ -735,6 +735,8 @@
     pose('think', 900);
     S.lastText = orig;
     const q0 = { text, t, toks };
+    let actFn = null; try { actFn = kbAct(q0, orig); } catch (e) { actFn = null; }
+    if (actFn) { S.fbQ = null; return actFn(); }
     let early = null; try { early = kbVoice(q0) || kbWalk(q0) || kbFollowUp(q0) || kbTeam(q0) || kbReports(q0); } catch (e) { early = null; }
     if (early) { S.fbSrc = 'kb'; return early(); }
     let doFn = null; try { doFn = kbDo(q0); } catch (e) { doFn = null; }
@@ -804,6 +806,7 @@
       <li><b>ফাইল পড়া</b> — 📎 চেপে বা টেনে এনে Excel, CSV, Word, PDF বা ছবি দিন, অথবা Google Sheet-এর লিংক পেস্ট করুন (“Anyone with the link”) — তারপর “মোট revenue”, “SBU অনুযায়ী গড়”, “budget সম্পর্কে কী বলে”। ফাইল এই কম্পিউটারেই থাকে</li>
       <li><b>অ্যালার্ট</b> — সকালের ব্রিফ, রিপোর্ট ও KPI-র শেষ তারিখ, টিমের সাপ্তাহিক নোট আর হিসাবের বড় পরিবর্তন 🔔 বেলের “MAYA” ট্যাবে দিই; বলুন “আমার অ্যালার্ট” বা “সকালের ব্রিফ বন্ধ করো”</li>
       <li><b>ফাইল থেকে MMS-এ</b> — কাজ আর তারিখসহ প্ল্যান দিয়ে বলুন “এটা ক্যালেন্ডারে যোগ করো”; আগে তালিকা দেখাব। SBU-ভিত্তিক বিক্রির শিট দিয়ে বলুন “রিপোর্টের সাথে মিলাও”। Brand: “রিপোর্টে বসাও” বললে মোট বিক্রি, GP % আর নতুন গ্রাহক খসড়ায় বসাব</li>
+      <li><b>আমার হয়ে করে দাও</b> — ছুটি ও মুভমেন্ট: “৫ ও ৬ জানুয়ারি ছুটি চাই”, “আগামীকাল আউট স্টেশন গাজীপুর”, “cancel my leave”; আগে দেখাব, আপনি পাঠান চাপলে পাঠাব</li>
       <li><b>ভয়েস</b> — 🎙 চেপে বলুন, 🔈 চাপলে আমি পড়ে শোনাবো</li>
       <li><b>সমস্যা</b> — “সমস্যা জানাবো”, “আমার রিপোর্টের কী হলো”</li></ul>
       <p class="m-muted">উপরের <b>বাং</b> বোতাম চেপে বাংলা / English বদলান।</p>`, { chips: mainChips(), pose: 'point' });
@@ -822,6 +825,7 @@
       <li><b>Read a file</b> — tap 📎 or drop an Excel, CSV, Word, PDF or image (scans too), or paste a Google Sheet link shared as “Anyone with the link”; then ask “total revenue”, “average ROMI by SBU”, “top 5”, “what does it say about budget”. The file never leaves this computer</li>
       <li><b>Alerts</b> — I put your morning brief, report and KPI deadlines, your team's weekly note and big changes in the figures in the 🔔 bell under “MAYA”; say “my alerts”, or “stop the morning brief”</li>
       <li><b>Files into the MMS</b> — give me a plan with activities and dates and say “add this to my calendar”; you see the list first. Give me a sales sheet by SBU and say “check this against the reports”. Brand: say “fill my report from this” to put total sales, GP % and new customers into your draft</li>
+      <li><b>Do it for me</b> — leave and movement: “leave on 5 and 6 Jan for a family event”, “official tour to Chattogram on Monday 9am to 6pm”, “cancel my leave”; I show it first and send it when you tap Send</li>
       <li><b>Evidence breakdown</b> — “evidence breakdown this month”, “my evidence breakdown”</li>
       <li><b>General questions</b> — “what is inflation?” — if nothing in the MMS answers, I look it up on Wikipedia (people, SBUs and your work are never sent out)</li>
       <li><b>বাংলা</b> — tap <b>বাং</b> at the top and I'll answer in Bangla</li>
@@ -3554,6 +3558,220 @@
     const chk = /\b(check|compare|match|reconcile|verify|cross ?check|tally)\b/.test(t)
       && (/\b(against|with|to) (the )?(mms|mlr|reports?|monthly( leadership)? reports?|submitted reports?)\b/.test(t) || /\b(this|it|these|the sheet|the file|my sheet|this sheet|this file)\b.*\b(against|with)\b/.test(t));
     if (chk || /(রিপোর্ট|এমএমএস|mms).*(মিলাও|মেলাও|মিলিয়ে|যাচাই|তুলনা|মেলান|মিলান)/i.test(o)) return () => checkReports(orig);
+    return null;
+  }
+  /* =====================================================================
+     6t. Do it for me — leave, movement, sign-offs, KPI approvals, team
+         rating, bulk calendar changes. Every save is the page's own
+         database function, and only after the person taps confirm.
+     ===================================================================== */
+  const ACT_Q = /^ (how|what|whats|who|whom|where|when|why|which|can i|could i|should i|do i|does|is|are|will|tell me|explain|show me how)\b/;
+  const BN_Q = /(কিভাবে|কীভাবে|কি করে|কী করে|কোথায়|কেন|কে |কারা|নিয়ম|\?)/;
+  const BN_MON_A = [['জানুয়ারি', 'jan'], ['জানুয়ারী', 'jan'], ['ফেব্রুয়ারি', 'feb'], ['ফেব্রুয়ারী', 'feb'], ['মার্চ', 'mar'], ['এপ্রিল', 'apr'], ['জুলাই', 'jul'], ['জুন', 'jun'], ['আগস্ট', 'aug'], ['আগষ্ট', 'aug'],
+    ['সেপ্টেম্বর', 'sep'], ['অক্টোবর', 'oct'], ['নভেম্বর', 'nov'], ['ডিসেম্বর', 'dec'], ['মে', 'may'], ['আগামীকাল', 'tomorrow'], ['আগামী কাল', 'tomorrow'], ['আজকে', 'today'], ['আজ', 'today'], ['পরশু', 'day after tomorrow'],
+    ['রবিবার', 'sunday'], ['সোমবার', 'monday'], ['মঙ্গলবার', 'tuesday'], ['বুধবার', 'wednesday'], ['বৃহস্পতিবার', 'thursday'], ['শুক্রবার', 'friday'], ['শনিবার', 'saturday']];
+  /* English, lower case, Bangla digits, months and day words turned into English */
+  function actText(raw) {
+    let s = nfc(String(raw || '')).toLowerCase().replace(/[০-৯]/g, d => String(BN_DIG.indexOf(d)));
+    if (hasBn(s)) BN_MON_A.forEach(([b, e]) => { s = s.split(b).join(' ' + e + ' '); });
+    return ' ' + s.replace(/[’']/g, '').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim() + ' ';
+  }
+  const MON3 = '(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
+  /* a date with no year that has already passed means next year */
+  function futureYear(ds, hadYear) { return !hadYear && ds && ds < today() ? (+ds.slice(0, 4) + 1) + ds.slice(4) : ds; }
+  /* "5 and 6 jan", "5-7 jan 2027", "from 5 jan to 7 jan", "sunday to tuesday", "tomorrow", "for 3 days" → { from, to } */
+  function parseRange(s) {
+    let m = new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)? ?(?:and|&|to|-|till|until|through) ?(\\d{1,2})(?:st|nd|rd|th)? ' + MON3 + '(?: (\\d{4}))?\\b').exec(s);
+    if (m) {
+      const y = m[4] ? +m[4] : parseD(today()).getFullYear(), mo = MON.indexOf(m[3]);
+      let a = iso(new Date(y, mo, +m[1])), b = iso(new Date(y, mo, +m[2]));
+      if (!m[4] && b < today()) { a = futureYear(a, false); b = futureYear(b, false); }
+      return b >= a ? { from: a, to: b } : null;
+    }
+    const re = new RegExp('\\b\\d{1,2}(?:st|nd|rd|th)? ' + MON3 + '(?: \\d{4})?\\b|\\b' + MON3 + ' \\d{1,2}(?:st|nd|rd|th)?(?: \\d{4})?\\b|\\bday after tomorrow\\b|\\btoday\\b|\\btomorrow\\b|\\b(?:next |this |coming )?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\\b|\\b\\d{4}-\\d{2}-\\d{2}\\b', 'g');
+    const found = [];
+    let x;
+    while ((x = re.exec(s))) {
+      const txt = x[0];
+      let ds = txt === 'day after tomorrow' ? addDays(today(), 2) : parseDateQ(' ' + txt + ' ');
+      ds = futureYear(ds, /\d{4}/.test(txt) || !/\d/.test(txt));
+      if (ds) found.push(ds);
+    }
+    if (!found.length) return null;
+    let from = found[0], to = found[found.length - 1];
+    const n = /\bfor (\d{1,2}) days?\b/.exec(s);
+    if (n && found.length === 1) to = addDays(from, +n[1] - 1);
+    if (to < from) to = from;
+    return { from, to };
+  }
+  /* "from 10am to 4pm", "9am-6pm", "9:30 to 17:00" → { start, end } ('HH:MM') */
+  function parseTimes(s) {
+    const T1 = '(\\d{1,2}(?:[:.]\\d{2})? ?(?:am|pm)?)';
+    const m = new RegExp('\\b(?:from |between )?' + T1 + ' ?(?:-|to|till|until|and) ?' + T1 + '(?= |$)').exec(s);
+    if (!m || !/am|pm|:/.test(m[1] + m[2])) return null;
+    const a = MEET.normTime(m[1].replace(/ /g, '').replace('.', ':')), b = MEET.normTime(m[2].replace(/ /g, '').replace('.', ':'));
+    return a && b ? { start: a, end: b } : null;
+  }
+  const hm12 = t => { const [h, mi] = String(t).split(':').map(Number); return ((h % 12) || 12) + ':' + String(mi || 0).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
+  const rangeTxt = (a, b) => a === b ? fmtD(a) : fmtD(a) + ' – ' + fmtD(b);
+  const nDays = (a, b) => Math.round((parseD(b) - parseD(a)) / 864e5) + 1;
+  /* the reason: "for a family event", "because …", "কারণ …" (not "for 2 days") */
+  function reasonOf(orig) {
+    const o = String(orig || '');
+    let m = /(?:^|\s)(?:because(?: of)?|due to|reason[:\s]|as)\s+(.{2,})$/i.exec(o) || /(?:^|\s)for\s+(?!\d+\s*days?\b)(?!the day\b)(.{2,})$/i.exec(o) || /কারণ[:\s]+(.{2,})$/.exec(o);
+    if (!m) return '';
+    return m[1].replace(/\s+(?:on|from)\s+\d.*$/i, '').replace(/\s+(?:tomorrow|today)\s*$/i, '').trim().replace(/[.।]+$/, '').slice(0, 300);
+  }
+  const approverName = () => { const a = has('leaveApprover') ? leaveApprover() : null; return a ? a.name : ''; };
+  const goesTo = () => { const n = approverName(); return n ? T(`Goes to <b>${escH(n)}</b> (your supervisor) for approval.`, `অনুমোদনের জন্য যাবে <b>${escH(n)}</b>-এর কাছে (আপনার সুপারভাইজার)।`) : T('Goes to <b>the System Admin</b> for approval — no supervisor is on file for you.', 'অনুমোদনের জন্য যাবে <b>সিস্টেম অ্যাডমিন</b>-এর কাছে — আপনার সুপারভাইজারের নাম নেই।'); };
+  function actReady(what) {
+    if (needsSignIn() || !signedIn()) { say(T('Please sign in first. 🔐', 'আগে সাইন ইন করুন। 🔐'), { pose: 'concern' }); return false; }
+    if (guest()) { say(T(`Only registered employees can ask for ${what}. 🙂`, `শুধু নিবন্ধিত কর্মীরা ${what === 'leave' ? 'ছুটি' : 'মুভমেন্ট'} চাইতে পারেন। 🙂`), { pose: 'concern' }); return false; }
+    return true;
+  }
+  const actCard = (html, chips) => say(html, { pose: 'think', noFb: true, chips });
+
+  /* ---- leave ---- */
+  function parseLeave(t, orig) {
+    const o = String(orig || ''), s = actText(orig);
+    const bnLeave = /ছুটি/.test(o) && /(চাই|নেব|নিব|নিতে|দরকার|লাগবে|দিন|দাও|আবেদন|চাচ্ছি)/.test(o) && !BN_Q.test(o);
+    if (!bnLeave) {
+      if (!/\b(leave|day off|days off|off day)\b/.test(t) || ACT_Q.test(t)) return null;
+      if (/\b(policy|balance|rules?|status|approved|pending|history|list|who|everyone|team)\b/.test(t)) return null;
+      const r0 = parseRange(s);
+      if (!r0 && !/\b(i need|i want|i d like|i would like|apply|apply for|request|take|taking|book|ask for|want|need)\b/.test(t)) return null;
+    }
+    const r = parseRange(s);
+    return { from: r ? r.from : '', to: r ? r.to : '', reason: reasonOf(o) };
+  }
+  function startLeave(d) {
+    if (!actReady('leave')) return;
+    S.flow = { name: 'leave', data: d, step: '', handle: leaveHandle };
+    leaveNext();
+  }
+  function leaveNext() {
+    const f = S.flow, d = f.data;
+    if (!d.from) { f.step = 'dates'; return say(T('Which day or days? e.g. <i>tomorrow</i>, <i>5 and 6 Jan</i>, <i>Sunday to Tuesday</i>. (Type <i>cancel</i> to stop.)', 'কোন দিন বা কোন কোন দিন? যেমন <i>আগামীকাল</i>, <i>৫ ও ৬ জানুয়ারি</i>। (থামাতে <i>cancel</i> লিখুন।)'), { pose: 'think', noFb: true }); }
+    S.flow = null;
+    const n = nDays(d.from, d.to);
+    let off = 0; for (let x = d.from; x <= d.to; x = addDays(x, 1)) if (!workingDay(x)) off++;
+    const past = d.from < today();
+    actCard(`<p>🌴 ${T('Leave', 'ছুটি')}: <b>${escH(rangeTxt(d.from, d.to))}</b> (${T(plural(n, 'day'), n + ' দিন')})${off ? ` <span class="m-muted">${T(`— ${off} of them ${off === 1 ? 'is' : 'are'} not working days`, `— এর ${off} দিন কর্মদিবস নয়`)}</span>` : ''}</p>` +
+      `<p>${T('Reason', 'কারণ')}: ${d.reason ? escH(d.reason) : `<span class="m-muted">${T('none given', 'দেওয়া হয়নি')}</span>`}</p>` +
+      (past ? `<p class="m-muted">${T('This starts in the past.', 'এটা অতীতের তারিখ থেকে শুরু।')}</p>` : '') + `<p>${goesTo()}</p>`,
+      [{ label: T('📨 Send', '📨 পাঠান'), cls: 'solid', run: () => sendLeave(d) }, { label: T('Cancel', 'বাতিল'), run: () => say(T('Okay, not sent. 👍', 'ঠিক আছে, পাঠাইনি। 👍'), { fast: true }) }]);
+  }
+  function leaveHandle(text) {
+    const f = S.flow, d = f.data;
+    if (f.step === 'dates') {
+      const r = parseRange(actText(text));
+      if (!r) return say(T('I didn\'t catch the dates. Try <i>tomorrow</i> or <i>5 and 6 Jan</i>.', 'তারিখটা বুঝিনি। যেমন <i>আগামীকাল</i> বা <i>৫ ও ৬ জানুয়ারি</i>।'), { hold: 0 });
+      d.from = r.from; d.to = r.to; if (!d.reason) d.reason = reasonOf(text);
+      return leaveNext();
+    }
+  }
+  async function sendLeave(d) {
+    if (!actReady('leave')) return;
+    let r;
+    try { r = await cloudObj().sb.rpc('leave_request', { p_from: d.from, p_to: d.to, p_reason: d.reason || null }); } catch (e) { r = { error: e }; }
+    if (r.error) return say(T('Not sent: ', 'পাঠানো যায়নি: ') + escH(r.error.message || r.error), { pose: 'concern' });
+    if (has('ordersLoad')) ordersLoad(false);
+    const n = approverName();
+    say(T(`📨 Leave request sent to <b>${escH(n || 'the System Admin')}</b> for ${escH(rangeTxt(d.from, d.to))}. You'll see the answer under the 🔔 bell. To withdraw it, say <i>cancel my leave</i>.`,
+      `📨 ${escH(rangeTxt(d.from, d.to))}-এর ছুটির আবেদন <b>${escH(n || 'সিস্টেম অ্যাডমিন')}</b>-এর কাছে পাঠানো হয়েছে। উত্তর 🔔 বেলে দেখবেন। ফিরিয়ে নিতে বলুন <i>cancel my leave</i>।`), { pose: 'happy' });
+  }
+
+  /* ---- movement (Official Tour / Out Station Duty) ---- */
+  const MV_KIND = { official_tour: ['Official Tour', 'অফিসিয়াল ট্যুর'], out_station: ['Out Station Duty', 'আউট স্টেশন ডিউটি'] };
+  function parseMovement(t, orig) {
+    const o = String(orig || ''), s = actText(orig);
+    const bn = /(অফিসিয়াল ট্যুর|অফিশিয়াল ট্যুর|ট্যুর|আউট ?স্টেশন|মুভমেন্ট)/.test(o) && !BN_Q.test(o);
+    if (!bn) {
+      if (!/\b(official tour|out ?station|outstation|movement|tour duty|field tour)\b/.test(t) || ACT_Q.test(t)) return null;
+      if (/\b(meeting|policy|rules?|status|approved|pending|history|list|who|team)\b/.test(t)) return null;
+      if (!parseRange(s) && !/\b(i need|i want|apply|apply for|request|ask for|going|go on|want|need|new)\b/.test(t)) return null;
+    }
+    const kind = /out ?station|outstation|আউট ?স্টেশন/.test(s) ? 'out_station' : /official tour|tour|ট্যুর/.test(s) ? 'official_tour' : '';
+    const r = parseRange(s), tm = parseTimes(s);
+    /* location: "to / at / in <place>", else what is left of the sentence */
+    let loc = '';
+    const lm = /(?:^|\s)(?:to|at|in)\s+(?!\d)(.+?)(?=\s+(?:on|from|for|because|due|tomorrow|today|next|this|coming|between)\b|\s+\d|$)/i.exec(o.replace(/official tour|out ?station(?: duty)?|outstation/ig, ' '));
+    if (lm) loc = lm[1];
+    else {
+      const rest = o.replace(/official tour|out ?station(?: duty)?|outstation|movement|tour duty|অফিসিয়াল ট্যুর|অফিশিয়াল ট্যুর|ট্যুর|আউট ?স্টেশন(?: ডিউটি)?|মুভমেন্ট/ig, ' ')
+        .replace(/\b(i need|i want|apply|apply for|request|ask for|going|go on|want|need|new|an?|on|for|please)\b/ig, ' ')
+        .replace(new RegExp('\\b\\d{1,2}(?:st|nd|rd|th)?\\s+' + MON3 + '(?:\\s+\\d{4})?', 'ig'), ' ')
+        .replace(/\b(today|tomorrow|next|this|coming|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/ig, ' ')
+        .replace(/আগামীকাল|আগামী কাল|আজকে|আজ|চাই|দরকার|যাব|যাচ্ছি|[০-৯\d]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (rest.length >= 3 && /[a-z\u0980-\u09ff]/i.test(rest)) loc = rest;
+    }
+    loc = loc.replace(/\s+(?:for|because)\s+.*$/i, '').trim().slice(0, 200);
+    const rsn = reasonOf(o.replace(/\s+from\s+\d.*?(?=\s+for\s|$)/i, ' '));
+    return { kind, from: r ? r.from : '', to: r ? r.to : '', start: tm ? tm.start : '09:00', end: tm ? tm.end : '18:00', location: loc, reason: rsn };
+  }
+  function startMovement(d) {
+    if (!actReady('movement')) return;
+    if (typeof movement !== 'undefined' && movement.missing) return say(T('Movement isn\'t switched on in the database yet. Ask the System Admin to run supabase/movement.sql.', 'ডাটাবেসে মুভমেন্ট এখনো চালু হয়নি। সিস্টেম অ্যাডমিনকে supabase/movement.sql চালাতে বলুন।'), { pose: 'concern' });
+    S.flow = { name: 'move', data: d, step: '', handle: mvHandle };
+    mvNext();
+  }
+  function mvNext() {
+    const f = S.flow, d = f.data;
+    const stop = T(' (Type <i>cancel</i> to stop.)', ' (থামাতে <i>cancel</i> লিখুন।)');
+    if (!d.kind) { f.step = 'kind'; return say(T('Official Tour or Out Station Duty?', 'অফিসিয়াল ট্যুর, না আউট স্টেশন ডিউটি?') + stop, { pose: 'think', noFb: true, chips: [{ label: T('Official Tour', 'অফিসিয়াল ট্যুর'), run: () => { d.kind = 'official_tour'; mvNext(); } }, { label: T('Out Station Duty', 'আউট স্টেশন ডিউটি'), run: () => { d.kind = 'out_station'; mvNext(); } }] }); }
+    if (!d.from) { f.step = 'dates'; return say(T('Which day or days?', 'কোন দিন বা কোন কোন দিন?') + stop, { pose: 'think', noFb: true }); }
+    const sofar = `🚗 <b>${T(MV_KIND[d.kind][0], MV_KIND[d.kind][1])}</b> · ${escH(rangeTxt(d.from, d.to))}${d.location ? ' · ' + escH(d.location) : ''}<br>`;
+    if (!d.location) { f.step = 'location'; return say(sofar + T('Where to? (the location)', 'কোথায় যাবেন? (জায়গা)') + stop, { pose: 'think', noFb: true }); }
+    if (!d.reason) { f.step = 'reason'; return say(sofar + T('What is it for? (the reason)', 'কী কাজে? (কারণ)') + stop, { pose: 'think', noFb: true }); }
+    f.step = 'card';
+    const k = MV_KIND[d.kind];
+    actCard(`<p>🚗 <b>${T(k[0], k[1])}</b>: ${escH(fmtD(d.from))} ${escH(hm12(d.start))} – ${d.to !== d.from ? escH(fmtD(d.to)) + ' ' : ''}${escH(hm12(d.end))}</p>` +
+      `<p>${T('Location', 'জায়গা')}: <b>${escH(d.location)}</b> · ${T('Reason', 'কারণ')}: ${escH(d.reason)}</p>` +
+      `<p class="m-muted">${T('Type other times to change them, e.g. <i>10am to 4pm</i>.', 'সময় বদলাতে লিখুন, যেমন <i>10am to 4pm</i>।')}</p><p>${goesTo()}</p>`,
+      [{ label: T('📨 Send', '📨 পাঠান'), cls: 'solid', run: () => { S.flow = null; sendMovement(d); } }, { label: T('Cancel', 'বাতিল'), run: () => { S.flow = null; say(T('Okay, not sent. 👍', 'ঠিক আছে, পাঠাইনি। 👍'), { fast: true }); } }]);
+  }
+  function mvHandle(text, t) {
+    const f = S.flow, d = f.data, v = String(text).trim();
+    if (f.step === 'kind') { if (/out|আউট/i.test(v)) d.kind = 'out_station'; else if (/tour|official|ট্যুর/i.test(v)) d.kind = 'official_tour'; else return say(T('Please choose Official Tour or Out Station Duty.', 'অফিসিয়াল ট্যুর বা আউট স্টেশন ডিউটি বেছে নিন।'), { hold: 0 }); return mvNext(); }
+    if (f.step === 'dates') { const r = parseRange(actText(text)); if (!r) return say(T('I didn\'t catch the dates. Try <i>tomorrow</i> or <i>7 Jan</i>.', 'তারিখটা বুঝিনি। যেমন <i>আগামীকাল</i> বা <i>৭ জানুয়ারি</i>।'), { hold: 0 }); d.from = r.from; d.to = r.to; const tm = parseTimes(actText(text)); if (tm) { d.start = tm.start; d.end = tm.end; } return mvNext(); }
+    if (f.step === 'location') { if (v.length < 2) return say(T('Please type the place.', 'জায়গার নাম লিখুন।'), { hold: 0 }); d.location = v.slice(0, 200); return mvNext(); }
+    if (f.step === 'reason') { if (v.length < 2) return say(T('Please type the reason.', 'কারণটা লিখুন।'), { hold: 0 }); d.reason = v.slice(0, 500); return mvNext(); }
+    if (f.step === 'card') { const tm = parseTimes(actText(text)); if (tm) { d.start = tm.start; d.end = tm.end; return mvNext(); } S.flow = null; return respond(text); }
+  }
+  async function sendMovement(d) {
+    if (!actReady('movement')) return;
+    if (d.to + ' ' + d.end <= d.from + ' ' + d.start) return say(T('The end time must be after the start time.', 'শেষের সময় শুরুর পরে হতে হবে।'), { pose: 'concern' });
+    let r;
+    try { r = await cloudObj().sb.rpc('movement_request', { p_kind: d.kind, p_from: d.from, p_to: d.to, p_start: d.start, p_end: d.end, p_location: d.location, p_reason: d.reason }); } catch (e) { r = { error: e }; }
+    if (r.error) return say(T('Not sent: ', 'পাঠানো যায়নি: ') + escH(r.error.message || r.error), { pose: 'concern' });
+    if (has('ordersLoad')) ordersLoad(false);
+    const n = approverName();
+    say(T(`📨 Movement request sent to <b>${escH(n || 'the System Admin')}</b>. To withdraw it, say <i>cancel my movement</i>.`, `📨 মুভমেন্টের আবেদন <b>${escH(n || 'সিস্টেম অ্যাডমিন')}</b>-এর কাছে পাঠানো হয়েছে। ফিরিয়ে নিতে বলুন <i>cancel my movement</i>।`), { pose: 'happy' });
+  }
+  /* ---- "cancel my leave / movement" ---- */
+  function cancelMine(which) {
+    if (!actReady(which === 'mv' ? 'movement' : 'leave')) return;
+    const lv = which === 'mv' ? (has('mvMine') ? mvMine().filter(m => has('mvCanCancel') ? mvCanCancel(m) : m.status === 'pending') : [])
+      : (has('leaveMine') ? leaveMine().filter(l => has('leaveCanCancel') ? leaveCanCancel(l) : l.status === 'pending') : []);
+    if (!lv.length) return say(which === 'mv' ? T('You have no movement request that can still be cancelled.', 'বাতিল করা যায় এমন কোনো মুভমেন্ট আবেদন নেই।') : T('You have no leave request that can still be cancelled.', 'বাতিল করা যায় এমন কোনো ছুটির আবেদন নেই।'), { pose: 'happy' });
+    const fn = which === 'mv' ? 'movement_cancel' : 'leave_cancel';
+    const st = x => x.status === 'approved' ? T('approved', 'অনুমোদিত') : T('waiting', 'অপেক্ষায়');
+    actCard(`<p>${which === 'mv' ? T('Which movement request should I cancel?', 'কোন মুভমেন্ট আবেদন বাতিল করব?') : T('Which leave request should I cancel?', 'কোন ছুটির আবেদন বাতিল করব?')}</p><ul>${lv.slice(0, 5).map(x => `<li>${escH(rangeTxt(x.from_date, x.to_date))} · ${st(x)}${x.reason ? ' · ' + escH(x.reason) : ''}</li>`).join('')}</ul>`,
+      lv.slice(0, 5).map(x => ({ label: T('Cancel ', 'বাতিল ') + rangeTxt(x.from_date, x.to_date), run: async () => {
+        let r; try { r = await cloudObj().sb.rpc(fn, { p_id: x.id }); } catch (e) { r = { error: e }; }
+        if (r.error || !r.data) return say(T('Could not cancel it', 'বাতিল করা যায়নি') + (r.error ? ': ' + escH(r.error.message || r.error) : T(' — it may have started already.', ' — হয়তো শুরু হয়ে গেছে।')), { pose: 'concern' });
+        if (has('ordersLoad')) ordersLoad(false);
+        say(T('✅ Cancelled: ', '✅ বাতিল হয়েছে: ') + escH(rangeTxt(x.from_date, x.to_date)) + '.', { pose: 'happy' });
+      } })).concat([{ label: T('Keep them', 'রেখে দিন'), run: () => say(T('Okay, nothing changed. 👍', 'ঠিক আছে, কিছু বদলাইনি। 👍'), { fast: true }) }]));
+  }
+  function kbAct(q, orig) {
+    const t = q.t, o = String(orig || q.text || '');
+    if (/^ (please |pls )?(cancel|withdraw|take back)\b.*\b(leave|ছুটি)\b/.test(t) || /ছুটি.*(বাতিল|ফিরিয়ে)/.test(o)) return () => cancelMine('lv');
+    if (/^ (please |pls )?(cancel|withdraw|take back)\b.*\b(movement|tour|out ?station)\b/.test(t) || /(মুভমেন্ট|ট্যুর).*(বাতিল|ফিরিয়ে)/.test(o)) return () => cancelMine('mv');
+    const mv = parseMovement(t, o);
+    if (mv) return () => startMovement(mv);
+    const lv = parseLeave(t, o);
+    if (lv) return () => startLeave(lv);
     return null;
   }
   /* a 📊 button after every Google Sheet link on the page (ROMI links, evidence links…) */
