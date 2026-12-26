@@ -149,12 +149,11 @@
     return p === null ? null : { pct: p, month: ago };
   }
 
-  /* each month's total over complete, visible SBUs (for forecasts) */
+  /* each month's approved total over visible figures (for forecasts; like the answer's own total) */
   function totals(sm, months, opts) {
     const o = opts || {}, f = o.field === 'sp' ? 'sp' : 'rev', out = {};
     (months || []).map(mkey).forEach(m => {
       const ls = labelsOf(sm, o.one).filter(l => sm[l][m]);
-      if (!ls.length || ls.some(l => !sm[l][m].complete)) return;
       const vals = ls.map(l => sm[l][m][f]).filter(v => v !== null);
       if (vals.length) out[m] = vals.reduce((s, v) => s + v, 0);
     });
