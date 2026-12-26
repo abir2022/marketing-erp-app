@@ -717,6 +717,8 @@
       S.fbQ = null; S.flow.handle(text, t); return;
     }
     S.fbQ = orig; S.fbSrc = 'answer';
+    let feedFn = null; try { feedFn = kbFeed(t, orig); } catch (e) { feedFn = null; }
+    if (feedFn) { S.fbSrc = 'file'; S.lastText = orig; return feedFn(); }
     let fileFn = null; try { fileFn = kbFile(text, t, orig); } catch (e) { fileFn = null; }
     if (fileFn && fileFn.sure) { S.fbSrc = 'file'; S.lastText = orig; return fileFn(); }
     const fileLater = fileFn;   /* maybe about the file: MAYA's own answers go first */
@@ -801,6 +803,7 @@
       <li><b>রিপোর্ট</b> — “নভেম্বরে সবচেয়ে বেশি ROMI কোন SBU”, “কারা রিপোর্ট জমা দেয়নি”</li>
       <li><b>ফাইল পড়া</b> — 📎 চেপে বা টেনে এনে Excel, CSV, Word, PDF বা ছবি দিন, অথবা Google Sheet-এর লিংক পেস্ট করুন (“Anyone with the link”) — তারপর “মোট revenue”, “SBU অনুযায়ী গড়”, “budget সম্পর্কে কী বলে”। ফাইল এই কম্পিউটারেই থাকে</li>
       <li><b>অ্যালার্ট</b> — সকালের ব্রিফ, রিপোর্ট ও KPI-র শেষ তারিখ, টিমের সাপ্তাহিক নোট আর হিসাবের বড় পরিবর্তন 🔔 বেলের “MAYA” ট্যাবে দিই; বলুন “আমার অ্যালার্ট” বা “সকালের ব্রিফ বন্ধ করো”</li>
+      <li><b>ফাইল থেকে MMS-এ</b> — কাজ আর তারিখসহ প্ল্যান দিয়ে বলুন “এটা ক্যালেন্ডারে যোগ করো”; আগে তালিকা দেখাব</li>
       <li><b>ভয়েস</b> — 🎙 চেপে বলুন, 🔈 চাপলে আমি পড়ে শোনাবো</li>
       <li><b>সমস্যা</b> — “সমস্যা জানাবো”, “আমার রিপোর্টের কী হলো”</li></ul>
       <p class="m-muted">উপরের <b>বাং</b> বোতাম চেপে বাংলা / English বদলান।</p>`, { chips: mainChips(), pose: 'point' });
@@ -818,6 +821,7 @@
       <li><b>Monthly reports</b> — “highest ROMI SBU in November”, “which SBUs have not submitted”, “total marketing led revenue this quarter”, “ROMI of &lt;SBU&gt;”</li>
       <li><b>Read a file</b> — tap 📎 or drop an Excel, CSV, Word, PDF or image (scans too), or paste a Google Sheet link shared as “Anyone with the link”; then ask “total revenue”, “average ROMI by SBU”, “top 5”, “what does it say about budget”. The file never leaves this computer</li>
       <li><b>Alerts</b> — I put your morning brief, report and KPI deadlines, your team's weekly note and big changes in the figures in the 🔔 bell under “MAYA”; say “my alerts”, or “stop the morning brief”</li>
+      <li><b>Files into the MMS</b> — give me a plan with activities and dates and say “add this to my calendar”; you see the list first</li>
       <li><b>Evidence breakdown</b> — “evidence breakdown this month”, “my evidence breakdown”</li>
       <li><b>General questions</b> — “what is inflation?” — if nothing in the MMS answers, I look it up on Wikipedia (people, SBUs and your work are never sent out)</li>
       <li><b>বাংলা</b> — tap <b>বাং</b> at the top and I'll answer in Bangla</li>
@@ -3278,7 +3282,7 @@
     const F = FILES(); if (!F || !S.file) return;
     const s = F.summary(S.file.model, bn() ? 'bn' : 'en', idx);
     if (s.sheet != null) S.file.sheet = s.sheet;
-    return ans(s.html, { pose: 'point', chips: fileChips(s.chips) });
+    return ans(s.html, { pose: 'point', chips: feedChips().concat(fileChips(s.chips)) });
   }
   async function openFile(file, fromUrl) {
     const F = FILES();
@@ -3326,6 +3330,85 @@
     };
     run.sure = m.sure !== false;
     return run;
+  }
+  /* ---------- 6s. Files feed the MMS (maya/feed.js): a plan → calendar activities ---------- */
+  const FEED = () => window.MAYAFEED || null;
+  /* the open file's sheet (or Word table) that holds a plan, with its index */
+  function planSheet() {
+    const F = FEED(), m = S.file && S.file.model;
+    if (!F || !m) return null;
+    if (m.kind === 'doc') { const i = (m.tables || []).findIndex(x => F.planCols(x)); return i === -1 ? null : m.tables[i]; }
+    const cur = (m.sheets || [])[S.file.sheet || 0];
+    if (cur && F.planCols(cur)) return cur;
+    return (m.sheets || []).find(x => F.planCols(x)) || null;
+  }
+  function feedChips() {
+    const out = [];
+    if (planSheet()) out.push({ label: T('📅 Add these to my calendar', '📅 আমার ক্যালেন্ডারে যোগ করুন'), run: planConfirm, cls: 'solid' });
+    return out;
+  }
+  const actsWord = n => T(n === 1 ? 'activity' : 'activities', 'টি কাজ');
+  const addLabel = n => T(`➕ Add ${n} ${actsWord(n)}`, `➕ ${n}${actsWord(n)} যোগ করুন`);
+  function planConfirm() {
+    const F = FEED(), sh = planSheet();
+    if (!F || !S.file) return say(T('Open a plan file first — drop it here or tap 📎.', 'আগে প্ল্যানের ফাইলটা দিন — এখানে ছেড়ে দিন বা 📎 চাপুন।'), { pose: 'concern' });
+    if (!sh) return say(T('I couldn\'t find an activity column and a date column in this file, so I can\'t make activities from it.', 'এই ফাইলে কাজের নাম আর তারিখের কলাম পাইনি, তাই এ থেকে কাজ বানাতে পারছি না।'), { pose: 'concern' });
+    if (!writable()) return;
+    const p = F.planRows(sh, { today: today(), calendar: appState().calendar, max: 40 });
+    if (!p.rows.length) return say(T('I found no rows with both an activity and a date.', 'কাজ আর তারিখ দুটোই আছে এমন কোনো সারি পাইনি।'), { pose: 'concern' });
+    const id = 'fp' + Date.now().toString(36);
+    S.plan = { id, rows: p.rows, file: S.file.model.name || 'file' };
+    const note = r => {
+      const bits = [];
+      if (r.dup) bits.push(T('already on your calendar', 'ক্যালেন্ডারে আগেই আছে'));
+      if (r.past) bits.push(T('date passed', 'তারিখ পেরিয়ে গেছে'));
+      if (!workingDay(r.date)) bits.push(holidayOn(r.date) ? T('a holiday', 'ছুটির দিন') : T('the weekend', 'সাপ্তাহিক ছুটি'));
+      return bits.length ? ` <span class="m-muted">(${bits.join(' · ')})</span>` : '';
+    };
+    const list = p.rows.map((r, i) => `<label style="display:flex;gap:6px;align-items:flex-start;margin:3px 0"><input type="checkbox" data-feed-i="${i}"${r.tick ? ' checked' : ''}><span><b>${escH(r.activity)}</b> — ${escH(fmtD(r.date))}${r.endDate ? ' → ' + escH(fmtD(r.endDate)) : ''} · ${escH(r.hours)}h${note(r)}</span></label>`).join('');
+    const sk = p.skipped.noDate + p.skipped.noAct;
+    const skip = sk ? `<p class="m-muted">${T(`${plural(sk, 'row')} skipped: ${[p.skipped.noDate ? 'no date' : '', p.skipped.noAct ? 'no activity' : ''].filter(Boolean).join(', ')}.`, `${nB(sk, 'সারি')} বাদ: তারিখ বা কাজের নাম নেই।`)}</p>` : '';
+    const more = p.more ? `<p class="m-muted">${T(`${p.more} more rows — I list the first 40. Split the plan to add the rest.`, `আরও ${p.more}টি সারি আছে — প্রথম ৪০টি দেখালাম। বাকিগুলোর জন্য প্ল্যানটা ভাগ করে দিন।`)}</p>` : '';
+    const n = p.rows.filter(r => r.tick).length;
+    return say(`<p>${T(`I found ${plural(p.rows.length, 'activity', 'activities')} in <b>${escH(S.plan.file)}</b>. Add them to ${escH(whose())} calendar?`, `<b>${escH(S.plan.file)}</b>-এ ${nB(p.rows.length, 'কাজ')} পেয়েছি। ক্যালেন্ডারে যোগ করব?`)}</p><div data-feed-list="${id}">${list}</div>${skip}${more}`,
+      { pose: 'think', hold: 0, noFb: true, chips: [{ label: addLabel(n), run: () => planSave(id), cls: 'solid' }, { label: T('Cancel', 'বাতিল'), run: () => { S.plan = null; say(T('Okay, nothing added. 👍', 'ঠিক আছে, কিছু যোগ করিনি। 👍')); } }] });
+  }
+  document.addEventListener('change', e => {
+    const b = e.target.closest && e.target.closest('[data-feed-i]'); if (!b) return;
+    const box = b.closest('[data-feed-list]'), msg = box && box.closest('.maya-msg'), chips = msg && msg.nextElementSibling;
+    const btn = chips && chips.classList.contains('maya-chips') ? chips.querySelector('button') : null;
+    if (btn) btn.textContent = addLabel(box.querySelectorAll('[data-feed-i]:checked').length);
+  });
+  function planSave(id) {
+    const p = S.plan;
+    if (!p || p.id !== id) return say(T('That list is out of date — ask me again.', 'তালিকাটা পুরনো হয়ে গেছে — আবার বলুন।'), { pose: 'concern' });
+    if (!writable()) return;
+    const box = document.querySelector(`[data-feed-list="${id}"]`);
+    const picked = box ? Array.from(box.querySelectorAll('[data-feed-i]:checked')).map(x => p.rows[+x.dataset.feedI]).filter(Boolean) : [];
+    if (!picked.length) return say(T('Nothing is ticked, so I added nothing.', 'কিছুই টিক দেওয়া নেই, তাই কিছু যোগ করিনি।'));
+    const s = appState(), sup = s.profile && s.profile.supervisor, owner = has('currentProfileName') ? currentProfileName() || '' : '';
+    const made = picked.map(r => ({
+      id: has('uid') ? uid('cal') : 'cal_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), createdOn: today(),
+      timeline: r.endDate ? 'range' : 'single', date: r.date, endDate: r.endDate || '', frequency: 'once', weekdays: [], monthlyMode: 'day', lastDays: '', period: '',
+      activity: r.activity, objective: r.objective || '', details: (r.details ? r.details + '. ' : '') + 'Added by MAYA from ' + p.file + '.', evidence: '',
+      owner, signoff: sup ? (has('personName') ? personName(sup) : String(sup)) : '', status: 'not_started', category: 'Repetitive', hours: r.hours, statusOverrides: {}
+    }));
+    try { made.forEach(c => s.calendar.push(c)); persist(); }
+    catch (e) { return say(T('Sorry, I couldn\'t add them: ', 'দুঃখিত, যোগ করতে পারিনি: ') + escH(e.message || e), { pose: 'concern' }); }
+    S.plan = null;
+    const first = made.map(c => c.date).sort()[0];
+    pose('happy', 2500);
+    return say(T(`✅ Added ${plural(made.length, 'activity', 'activities')} from <b>${escH(p.file)}</b> to ${escH(whose())} calendar.`, `✅ <b>${escH(p.file)}</b> থেকে ${nB(made.length, 'কাজ')} ক্যালেন্ডারে যোগ করলাম।`), {
+      pose: 'happy', chips: [
+        { label: T('↩️ Undo', '↩️ ফিরিয়ে নিন'), run: () => { const ids = new Set(made.map(c => c.id)), l = appState().calendar; for (let i = l.length - 1; i >= 0; i--) if (ids.has(l[i].id)) l.splice(i, 1); persist(); say(T(`↩️ Removed those ${plural(made.length, 'activity', 'activities')} again.`, `↩️ ${nB(made.length, 'কাজ')} আবার সরিয়ে দিলাম।`), { fast: true }); } },
+        { label: T('📅 Open the calendar', '📅 ক্যালেন্ডার খুলুন'), run: () => { const dd = parseD(first); if (typeof ui !== 'undefined' && ui) ui.calMonth = { year: dd.getFullYear(), month: dd.getMonth() }; go('calendar'); } }] });
+  }
+  /* phrases about the open file that ask MAYA to put it to work */
+  function kbFeed(t, orig) {
+    if (!FEED() || !S.file) return null;
+    const o = String(orig || '');
+    if (/\b(add|put|turn|make|import|load|copy|move)\b.*\b(calendar)\b|\bmake (calendar )?activities from\b|\b(plan|rows|these|this) (in)?to (my |the )?calendar\b/.test(t) || /ক্যালেন্ডারে.*(যোগ|বসাও|বসান|তোলো|তুলুন|দাও|দিন)/.test(o)) return () => planConfirm();
+    return null;
   }
   /* a 📊 button after every Google Sheet link on the page (ROMI links, evidence links…) */
   function sheetButtons() {

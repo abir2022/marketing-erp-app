@@ -106,7 +106,7 @@
     if (start === -1) start = dates.find(i => i !== end);
     if (start === undefined || start === -1) { start = end; end = -1; }
     if (end === start) end = -1;
-    if (act === -1) act = cols.findIndex(words);
+    if (act === -1 && !cols.some(c => c.money)) act = cols.findIndex(words);   /* a sales sheet (money, no activity column) is not a plan */
     if (act === -1) return null;
     const hours = find(H.hours, c => c.type === 'number');
     const objective = find(H.objective, words, [act]);
