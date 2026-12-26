@@ -3430,13 +3430,22 @@
   const AL_NAME = { brief: ['Morning brief', 'সকালের ব্রিফ'], deadline: ['Report deadline reminders', 'রিপোর্টের শেষ তারিখের রিমাইন্ডার'], kpi: ['KPI deadline reminders', 'KPI-র শেষ তারিখের রিমাইন্ডার'],
     team: ['Weekly team note', 'টিমের সাপ্তাহিক নোট'], figures: ['Figure alerts', 'হিসাবের বড় পরিবর্তনের অ্যালার্ট'] };
   const alName = k => T(AL_NAME[k][0], AL_NAME[k][1]);
+  /* which alert a command names. English needs the alert's own name; Bangla needs an alert noun */
   function alertKind(q, o) {
-    if (/\b(morning|daily) brief(ing)?s?\b|\bbrief(ing)?s?\b/.test(q) || /সকালের ব্রিফ|ব্রিফ/.test(o)) return 'brief';
-    const remind = /\b(reminders?|alerts?|notices?|notifications?|nudges?)\b/.test(q) || /রিমাইন্ডার|অ্যালার্ট/.test(o);
-    if (/\bkpis?\b/.test(q) || /kpi/i.test(o)) return remind ? 'kpi' : '';
-    if (/\b(deadline|due date|leadership report|mlr|report)s?\b/.test(q) || /শেষ তারিখ|রিপোর্ট/.test(o)) return remind ? 'deadline' : '';
-    if (/\b(weekly|team) (team )?(note|summary|report|update)s?\b|\bweekly note\b/.test(q) || /সাপ্তাহিক/.test(o)) return 'team';
-    if (/\b(figures?|numbers?|revenue|romi) (alerts?|changes?|warnings?)\b|\bfigure alerts?\b/.test(q) || /হিসাবের|ফিগার/.test(o)) return 'figures';
+    if (o) {
+      if (/ব্রিফ/.test(o)) return 'brief';
+      if (/kpi|কেপিআই/i.test(o) && /রিমাইন্ডার|অ্যালার্ট/.test(o)) return 'kpi';
+      if (/(রিপোর্ট|শেষ তারিখ)\S*\s*(রিমাইন্ডার|অ্যালার্ট)/.test(o)) return 'deadline';
+      if (/(সাপ্তাহিক|টিমের)\s*(টিম\s*)?নোট/.test(o)) return 'team';
+      if (/(হিসাবের|ফিগার)\S*\s*(অ্যালার্ট|পরিবর্তনের অ্যালার্ট)/.test(o)) return 'figures';
+      return '';
+    }
+    const remind = /\b(reminders?|alerts?|notices?|notifications?|nudges?)\b/.test(q);
+    if (/\b(morning|daily) brief(ing)?s?\b|\b(the|my) brief(ing)?s?\b/.test(q)) return 'brief';
+    if (/\bkpis?\b/.test(q)) return remind ? 'kpi' : '';
+    if (/\b(deadline|due date|leadership report|mlr|report)s?\b/.test(q)) return remind ? 'deadline' : '';
+    if (/\b(weekly|team) (team )?(note|summary|update)s?\b|\bweekly note\b/.test(q)) return 'team';
+    if (/\b(figures?|numbers?|revenue|romi) (alerts?|changes?|warnings?)\b|\bfigure alerts?\b/.test(q)) return 'figures';
     return '';
   }
   function openAlertsTab() {
@@ -3462,12 +3471,23 @@
   }
   function kbAlerts(t, orig) {
     if (!AL()) return null;
-    const q = ' ' + String(t || '').trim() + ' ', o = String(orig || '');
-    if (/\b(my alerts|alert settings|which alerts|what alerts|alerts? from maya|maya alerts|my notifications from maya)\b/.test(q) || /আমার অ্যালার্ট|অ্যালার্ট সেটিং/.test(o)) return () => showAlertSettings();
-    const kind = alertKind(q, o);
+    const q = ' ' + String(t || '').trim() + ' ', bnq = /[\u0980-\u09ff]/.test(String(orig || '')) ? String(orig) : '';
+    if (/\b(my alerts|alert settings|which alerts|what alerts|alerts? from maya|maya alerts)\b/.test(q) || /আমার অ্যালার্ট|অ্যালার্ট সেটিং/.test(bnq)) return () => showAlertSettings();
+    const kind = alertKind(q, bnq);
     if (!kind) return null;
-    const onV = /\b(turn (it |them )?(back )?on|turn \w+( \w+)? (back )?on|back on|unmute|resume|restart|enable|switch (it )?on|start (sending|showing))\b/.test(q) || /চালু/.test(o);
-    const offV = /\b(stop|mute|turn (it |them )?off|turn \w+( \w+)? off|switch off|pause|disable|silence|no more|don ?t (send|show))\b/.test(q) || /বন্ধ/.test(o);
+    let onV, offV;
+    if (bnq) {
+      /* an order, not a question: "… বন্ধ করো / চালু করুন" */
+      onV = /চালু\s*(করো|করুন|কর|করে দাও|করে দিন|রাখো|রাখুন)/.test(bnq);
+      offV = /বন্ধ\s*(করো|করুন|কর|করে দাও|করে দিন|রাখো|রাখুন)/.test(bnq);
+    } else {
+      /* the sentence starts with the order ("stop the morning brief", "please mute figure alerts") or ends in on/off */
+      const lead = /^ (please |maya,? |can you |could you |kindly )?(stop|mute|turn|switch|pause|disable|silence|unmute|resume|restart|enable|start sending|start showing|no more|don ?t send|don ?t show)\b/.test(q);
+      const tail = /\b(off|on) $/.test(q);
+      if (!lead && !tail) return null;
+      onV = /\b(turn (it |them )?(back )?on|turn \w+( \w+){0,3} (back )?on|back on|unmute|resume|restart|enable|switch (it )?on|start (sending|showing))\b|\bon $/.test(q);
+      offV = /\b(stop|mute|turn (it |them )?off|turn \w+( \w+){0,3} off|switch off|pause|disable|silence|no more|don ?t (send|show))\b|\boff $/.test(q);
+    }
     if (onV === offV) return null;
     return () => setAlert(kind, onV);
   }

@@ -19,7 +19,8 @@
   const lang = () => (window.MAYA && MAYA.lang ? MAYA.lang() : 'en');
   const pick = v => (v && typeof v === 'object' ? (lang() === 'bn' && v.bn ? v.bn : v.en || v.bn || '') : String(v || ''));
   const sinceIso = () => new Date(Date.now() - KEEP_DAYS * 864e5).toISOString();
-  const noTable = err => !!err && (err.code === '42P01' || /maya_alert|does not exist|schema cache/i.test(err.message || ''));
+  /* only "the table isn't there" switches to this-browser mode — not permission, duplicate or network errors */
+  const noTable = err => !!err && (err.code === '42P01' || err.code === 'PGRST205' || /could not find the table|relation "?[\w.]*maya_alert\w*"? does not exist/i.test(err.message || ''));
   const escA = s => (typeof esc === 'function' ? esc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
 
   /* ---------- this browser's copy, used only when the tables don't exist ---------- */
@@ -44,6 +45,7 @@
     if (me() !== who) return;
     if (noTable(a.error) || noTable(m.error)) { A.local = true; lsLoad(); }
     else if (!a.error && !m.error) { A.local = false; A.items = a.data || []; A.mutes = (m.data || []).map(x => x.kind); }
+    else return;   /* a failed load is not "loaded": try again on the next bell refresh */
     A.loadedFor = who;
     sortItems();
     if (typeof renderOrdersBell === 'function') renderOrdersBell();
@@ -64,7 +66,7 @@
   async function add(a) {
     if (!on() || !a || !a.key || KINDS.indexOf(a.kind) === -1 || muted(a.kind)) return false;
     if (A.loadedFor !== me()) await reload();
-    if (A.items.some(x => x.key === a.key)) return false;
+    if (A.loadedFor !== me() || A.items.some(x => x.key === a.key)) return false;
     const row = { to_enroll: me(), key: String(a.key).slice(0, 120), kind: a.kind, title: a.title, body: a.body || null, action: a.action || null };
     if (A.local) {
       A.items.push(Object.assign({ id: 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created_at: new Date().toISOString(), seen_at: null }, row));
@@ -91,15 +93,30 @@
     else cloud.sb.from('maya_alerts').update({ seen_at: at }).in('id', ids).then(() => {}, () => {});
     bell();
   }
+  /* always written, whatever this page thinks: another device may have changed it */
   async function mute(kind, yes) {
     if (!on() || KINDS.indexOf(kind) === -1) return false;
     if (A.loadedFor !== me()) await reload();
-    if (!!yes === muted(kind)) return true;
-    if (yes) A.mutes.push(kind); else A.mutes = A.mutes.filter(k => k !== kind);
-    if (A.local) { lsSave(); return true; }
-    const r = yes ? await cloud.sb.from('maya_alert_mutes').insert([{ enroll: me(), kind }])
-      : await cloud.sb.from('maya_alert_mutes').delete().eq('enroll', me()).eq('kind', kind);
-    if (noTable(r.error)) { A.local = true; lsSave(); }
+    const set = () => { A.mutes = A.mutes.filter(k => k !== kind); if (yes) A.mutes.push(kind); };
+    if (A.local) { set(); lsSave(); return true; }
+    let r;
+    try {
+      r = yes ? await cloud.sb.from('maya_alert_mutes').insert([{ enroll: me(), kind }])
+        : await cloud.sb.from('maya_alert_mutes').delete().eq('enroll', me()).eq('kind', kind);
+    } catch (e) { return false; }
+    if (noTable(r.error)) { A.local = true; set(); lsSave(); return true; }
+    if (r.error && r.error.code !== '23505') return false;   /* 23505: already muted elsewhere */
+    set();
+    return true;
+  }
+  /* mutes may have changed on another device: read them before each run */
+  async function refreshMutes() {
+    if (A.local) return true;
+    let m;
+    try { m = await cloud.sb.from('maya_alert_mutes').select('*').eq('enroll', me()); } catch (e) { return false; }
+    if (noTable(m.error)) { A.local = true; lsLoad(); return true; }
+    if (m.error) return false;
+    A.mutes = (m.data || []).map(x => x.kind);
     return true;
   }
   function bell() { if (typeof renderOrdersBell === 'function') renderOrdersBell(); }
@@ -198,7 +215,8 @@
   const GATE_OF_FN = { brand: 'offline', pr: 'pr' };
   async function ruleMlr(ctx) {
     const ds = ctx.today, day = +ds.slice(8, 10), m = ctx.me;
-    if (day !== 2 && day !== 5) return null;
+    if (day < 2) return null;
+    const step = day < 5 ? 2 : 5;   /* 2nd–4th: 3 days left · 5th and after: due today / late — once each */
     const gate = m && GATE_OF_FN[m.function_key];
     if (!gate) return null;
     const month = ymAdd(ds.slice(0, 7), -1), mdate = month + '-01';
@@ -210,11 +228,13 @@
     if (st.error) return null;
     const left = (st.data || []).filter(x => x.gate === gate && sbus.indexOf(x.sbu) !== -1 && x.status === 'missing');
     if (!left.length) return null;
-    const names = left.map(x => x.label || x.sbu).join(', ');
+    const names = left.map(x => escA(x.label || x.sbu)).join(', ');
     const due = ymAdd(month, 1) + '-05';
     return {
-      key: 'mlr:' + mdate + ':' + day, kind: 'deadline',
-      title: day === 5
+      key: 'mlr:' + mdate + ':' + step, kind: 'deadline',
+      title: day > 5
+        ? { en: `${MON_EN[+month.slice(5, 7) - 1]}'s Monthly Leadership Report was due ${dayEn(due)} — it's late`, bn: `${MON_BN[+month.slice(5, 7) - 1]} মাসের Monthly Leadership Report জমার শেষ তারিখ ছিল ${dayBn(due)} — দেরি হয়ে গেছে` }
+        : day === 5
         ? { en: `${MON_EN[+month.slice(5, 7) - 1]}'s Monthly Leadership Report is due today`, bn: `${MON_BN[+month.slice(5, 7) - 1]} মাসের Monthly Leadership Report আজই জমা দেওয়ার শেষ দিন` }
         : { en: `${MON_EN[+month.slice(5, 7) - 1]}'s Monthly Leadership Report is due ${dayEn(due)} — 3 days left`, bn: `${MON_BN[+month.slice(5, 7) - 1]} মাসের Monthly Leadership Report জমার শেষ তারিখ ${dayBn(due)} — আর ৩ দিন` },
       body: { en: 'Not sent yet: ' + names, bn: 'এখনো পাঠানো হয়নি: ' + names },
@@ -238,11 +258,14 @@
     const month = !cfg.hasDay || +ds.slice(8, 10) >= cfg.openDay ? cur : ymAdd(cur, -1);
     if (cfg.firstMonth && month < cfg.firstMonth) return null;
     const close = cfg.hasDay ? addDaysIso(ymAdd(month, 1) + '-' + String(cfg.openDay).padStart(2, '0'), -1) : lastDay(month);
-    const which = ds === close ? 'last' : ds === addDaysIso(close, -3) ? '3' : '';
+    const which = ds === close ? 'last' : ds >= addDaysIso(close, -3) && ds < close ? '3' : '';
     if (!which) return null;
-    const [d, a] = await Promise.all([cloud.sb.from('kpi_defs').select('*').eq('enroll', m.enroll).eq('active', true).limit(1),
-      cloud.sb.from('kpi_approvals').select('*').eq('enroll', m.enroll).eq('month', month + '-01').limit(1)]);
-    if (d.error || a.error || !(d.data || []).length || (a.data || []).length) return null;
+    const [d, a] = await Promise.all([cloud.sb.from('kpi_defs').select('*').eq('enroll', m.enroll).eq('active', true).limit(500),
+      cloud.sb.from('kpi_approvals').select('*').eq('enroll', m.enroll).eq('month', month + '-01').limit(500)]);
+    if (d.error || a.error) return null;
+    const codes = (d.data || []).filter(x => !x.frequency || /^monthly$/i.test(x.frequency)).map(x => x.code || x.id);
+    const sent = (a.data || []).filter(x => x.status !== 'revision').map(x => x.kpi_code);
+    if (!codes.length || codes.every(c => sent.indexOf(c) !== -1)) return null;
     return {
       key: 'kpi:' + month + ':' + which, kind: 'kpi',
       title: which === 'last'
@@ -287,7 +310,9 @@
       en.push(`<b>${nm}</b> — ${done} done, ${late} late, ${noEv} without evidence`);
       bn.push(`<b>${nm}</b> — ${bnN(done)}টি শেষ, ${bnN(late)}টি বাকি, ${bnN(noEv)}টিতে evidence নেই`);
     });
-    const span = +from.slice(8) + '–' + dayEn(to), spanB = bnN(+from.slice(8)) + '–' + dayBn(to);
+    const one = from.slice(0, 7) === to.slice(0, 7);
+    const span = one ? +from.slice(8) + '–' + dayEn(to) : dayEn(from) + ' – ' + dayEn(to);
+    const spanB = one ? bnN(+from.slice(8)) + '–' + dayBn(to) : dayBn(from) + ' – ' + dayBn(to);
     return {
       key: 'team:' + from, kind: 'team',
       title: { en: `Your team last week (${span}): ${tDone} done, ${tLate} late`, bn: `গত সপ্তাহে আপনার টিম (${spanB}): ${bnN(tDone)}টি শেষ, ${bnN(tLate)}টি বাকি` },
@@ -344,6 +369,8 @@
     A.running = true;
     const made = [];
     try {
+      if (A.loadedFor !== me()) await reload();
+      if (A.loadedFor !== me() || !(await refreshMutes())) return made;
       const ctx = { today: now ? isoOf(now) : todayIso(), now: now || new Date(), me: cloud.me };
       for (const k of Object.keys(RULES)) {
         let out = null;
