@@ -372,6 +372,10 @@
 .maya-head .mh-spk.on { background: rgba(255,255,255,.3); }
 .maya-head .mh-spk.on .w1, .maya-head .mh-spk.on .w2 { opacity: 1; }
 .maya-form .maya-mic { background: var(--surface-2, #eef2f7); color: var(--text, #0f172a); border: 1px solid var(--border-strong, #cbd5e1); }
+.maya-form .maya-attach { background: var(--surface-2, #eef2f7); color: var(--text, #0f172a); border: 1px solid var(--border-strong, #cbd5e1); }
+.maya-panel.maya-drop { outline: 3px dashed var(--primary, #1d4ed8); outline-offset: -6px; }
+.maya-panel.maya-drop .maya-log::after { content: 'Drop the file here — it stays on this computer'; display: block; text-align: center; padding: 10px; font-weight: 600; color: var(--primary, #1d4ed8); }
+.maya-sheet-btn { margin-left: 4px; padding: 0 5px; border: 1px solid var(--border-strong, #cbd5e1); border-radius: 6px; background: var(--surface-2, #eef2f7); cursor: pointer; font-size: 12px; line-height: 18px; }
 .maya-form .maya-mic.on { background: #e11d48; color: #fff; border-color: #e11d48; animation: mMic 1.2s ease-out infinite; }
 @keyframes mMic { 0% { box-shadow: 0 0 0 0 rgba(225,29,72,.55); } 100% { box-shadow: 0 0 0 12px rgba(225,29,72,0); } }
 /* on-screen walkthrough */
@@ -591,7 +595,9 @@
       </div>
       <div class="maya-log" role="log" aria-live="polite"></div>
       <div class="maya-quick"></div>
-      <form class="maya-form" autocomplete="off"><textarea rows="1" placeholder="Ask MAYA… e.g. “where is my calendar?”" aria-label="Message MAYA"></textarea>
+      <form class="maya-form" autocomplete="off"><textarea rows="1" placeholder="Ask MAYA, or attach a file…" aria-label="Message MAYA"></textarea>
+        <input type="file" class="maya-file" hidden aria-hidden="true">
+        <button type="button" class="maya-attach" aria-label="Attach a file for MAYA to read" title="Attach Excel, CSV, Word, PDF or an image — it stays on this computer">📎</button>
         <button type="button" class="maya-mic" aria-label="Speak to MAYA" aria-pressed="false" title="Speak (tap again to stop)"${SR ? '' : ' hidden'}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/></svg></button>
         <button type="submit" aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></button></form>
       <div class="maya-foot">Works offline · rule-based · no AI model · English, বাংলা, Banglish</div>`;
@@ -602,6 +608,15 @@
     elPanel.addEventListener('click', e => { const b = e.target.closest('[data-mh]'); if (!b) return; if (b.dataset.mh === 'close') closePanel(); else if (b.dataset.mh === 'speak') setSpeak(!VOICE.speak); else if (b.dataset.mh === 'lang') { setLang(LANG.v === 'bn' ? 'en' : 'bn'); say(T('Okay — I\'ll answer in <b>English</b> now. 🇬🇧', 'ঠিক আছে — এখন থেকে <b>বাংলায়</b> উত্তর দেব। 🇧🇩'), { fast: true, pose: 'happy', noFb: true, chips: mainChips() }); } else restart(); });
     elMic = qs('.maya-mic', elPanel); elSpk = qs('.mh-spk', elPanel);
     elMic.addEventListener('click', listen);
+    const elFile = qs('.maya-file', elPanel);
+    elFile.accept = FILES() ? FILES().ACCEPT : '';
+    qs('.maya-attach', elPanel).addEventListener('click', () => elFile.click());
+    elFile.addEventListener('change', () => { const f = elFile.files && elFile.files[0]; elFile.value = ''; if (f) openFile(f); });
+    let dragN = 0;
+    elPanel.addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].indexOf('Files') !== -1) { dragN++; elPanel.classList.add('maya-drop'); } });
+    elPanel.addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; elPanel.classList.remove('maya-drop'); } });
+    elPanel.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].indexOf('Files') !== -1) e.preventDefault(); });
+    elPanel.addEventListener('drop', e => { dragN = 0; elPanel.classList.remove('maya-drop'); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) { e.preventDefault(); openFile(f); } });
     setSpeak(VOICE.speak, true);
     syncLangBtn();
     qs('form', elPanel).addEventListener('submit', e => { e.preventDefault(); send(); });
@@ -637,7 +652,7 @@
   function closePanel() { hush(); if (VOICE.rec) { try { VOICE.rec.abort(); } catch (e) { /* ignore */ } } S.open = false; elPanel.hidden = true; elLaunch.setAttribute('aria-expanded', 'false'); pose('idle'); elLaunch.focus(); }
   function closePanelOnMobile() { if (window.innerWidth <= 720 && S.open) { S.open = false; elPanel.hidden = true; } }
   function toggle() { if (S.open) closePanel(); else openPanel(); }
-  function restart() { S.flow = null; S.acts = {}; elLog.innerHTML = ''; renderQuick(); welcome(true); }
+  function restart() { S.flow = null; S.acts = {}; S.file = null; S.fileSeq = (S.fileSeq || 0) + 1; S.skipFile = false; elLog.innerHTML = ''; renderQuick(); welcome(true); }
   function bubble(html, then, ms) {
     if (S.open) return;
     elBubble.innerHTML = html + '<button type="button" class="mb-x" aria-label="Dismiss">×</button>';
@@ -702,6 +717,9 @@
       S.fbQ = null; S.flow.handle(text, t); return;
     }
     S.fbQ = orig; S.fbSrc = 'answer';
+    let fileFn = null; try { fileFn = kbFile(text, t, orig); } catch (e) { fileFn = null; }
+    if (fileFn && fileFn.sure) { S.fbSrc = 'file'; S.lastText = orig; return fileFn(); }
+    const fileLater = fileFn;   /* maybe about the file: MAYA's own answers go first */
     loadLearned();
     const L = learnedHit(t) || (orig !== text ? learnedHit(norm(orig)) : null);
     if (L && L.s >= .85) { S.lastText = text; return answerLearned(L); }
@@ -723,6 +741,7 @@
     if (bi.k === 'report' && bi.s >= 2 && !(navCue && bp.s >= 1.4)) return startReport(text);
     S.fbSrc = 'kb';
     if (!(navCue && bp.s >= 1.4) && kbAnswer(text, t, toks)) return;
+    if (fileLater && !(bi.s >= 2 || bp.s >= 2)) { S.fbSrc = 'file'; return fileLater(); }
     S.fbSrc = 'answer';
     if (bi.s < 2 && bp.s < 2 && !navCue) { let web = null; try { web = kbWeb(q0, places); } catch (e) { web = null; } if (web) return web(); }
     if (bi.s >= 2 && bi.s >= bp.s) return runIntent(bi.k, text);
@@ -778,6 +797,7 @@
       ${teamOK() ? '<li><b>টিমের পারফরম্যান্স</b> — “সবার performance কেমন”, “আজ সবার কাজের অগ্রগতি”, “evidence ছাড়া কাজ”</li>' : '<li><b>আমার স্কোর</b> — “my performance”, “evidence ছাড়া আমার কাজ”</li>'}
       <li><b>সাধারণ প্রশ্ন</b> — “inflation কী?” — উত্তর না জানলে উইকিপিডিয়া থেকে খুঁজে দেবো</li>
       <li><b>রিপোর্ট</b> — “নভেম্বরে সবচেয়ে বেশি ROMI কোন SBU”, “কারা রিপোর্ট জমা দেয়নি”</li>
+      <li><b>ফাইল পড়া</b> — 📎 চেপে বা টেনে এনে Excel, CSV, Word, PDF বা ছবি দিন, অথবা Google Sheet-এর লিংক পেস্ট করুন (“Anyone with the link”) — তারপর “মোট revenue”, “SBU অনুযায়ী গড়”, “budget সম্পর্কে কী বলে”। ফাইল এই কম্পিউটারেই থাকে</li>
       <li><b>ভয়েস</b> — 🎙 চেপে বলুন, 🔈 চাপলে আমি পড়ে শোনাবো</li>
       <li><b>সমস্যা</b> — “সমস্যা জানাবো”, “আমার রিপোর্টের কী হলো”</li></ul>
       <p class="m-muted">উপরের <b>বাং</b> বোতাম চেপে বাংলা / English বদলান।</p>`, { chips: mainChips(), pose: 'point' });
@@ -793,6 +813,7 @@
       <li><b>Rules & dates</b> — “can I use currency?”, “level 2 crisis”, “is 16 Dec a holiday?”, “working days left”</li>
       ${teamOK() ? '<li><b>Team performance</b> (Strategic Planning & CBDO) — “team performance”, “who needs attention”, “brand team progress today”, “how is Rasel doing”, “activities without evidence this week” → ↩ Ask for evidence, “evidence requests”</li>' : '<li><b>Your score</b> — “my performance”, “my work without evidence”, “evidence requests for me”</li>'}
       <li><b>Monthly reports</b> — “highest ROMI SBU in November”, “which SBUs have not submitted”, “total marketing led revenue this quarter”, “ROMI of &lt;SBU&gt;”</li>
+      <li><b>Read a file</b> — tap 📎 or drop an Excel, CSV, Word, PDF or image (scans too), or paste a Google Sheet link shared as “Anyone with the link”; then ask “total revenue”, “average ROMI by SBU”, “top 5”, “what does it say about budget”. The file never leaves this computer</li>
       <li><b>Evidence breakdown</b> — “evidence breakdown this month”, “my evidence breakdown”</li>
       <li><b>General questions</b> — “what is inflation?” — if nothing in the MMS answers, I look it up on Wikipedia (people, SBUs and your work are never sent out)</li>
       <li><b>বাংলা</b> — tap <b>বাং</b> at the top and I'll answer in Bangla</li>
@@ -2208,7 +2229,7 @@
   const TTS = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
   const VOICE = { rec: null, speak: lsGet('speak', false), lang: lsGet('voiceLang', 'en-US') };
   let elMic = null, elSpk = null;
-  const PH = 'Ask MAYA… e.g. “where is my calendar?”';
+  const PH = 'Ask MAYA, or attach a file…';
   function speakable(html) {
     const d = document.createElement('div'); d.innerHTML = String(html).replace(/<li>/g, '<li>. ').replace(/<\/p>/g, '. </p>');
     let s = (d.textContent || '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, ' ').replace(/https?:\/\/\S+/g, 'the link').replace(/([.:;,!?])\s*\.(?=\s|$)/g, '$1').replace(/\s+/g, ' ').trim();
@@ -3209,6 +3230,123 @@
   }
 
   /* =====================================================================
+     6r. Files — a dropped / attached spreadsheet, Word, PDF or image, or a
+         public Google Sheet link, read in this browser by maya/files.js.
+         The file in focus is S.file = { model, sheet }.
+     ===================================================================== */
+  const FILES = () => window.MAYAFILES || null;
+  function fileErr(e) {
+    const c = e && e.code;
+    if (c === 'too_big') return T('That file is too large for me — I can read files up to 20 MB.', 'ফাইলটা অনেক বড় — আমি ২০ MB পর্যন্ত পড়তে পারি।');
+    if (c === 'unsupported') return T('I can read Excel (.xlsx, .xls), CSV, Word (.docx), PDF and images (PNG, JPG). That file type isn\'t one of them.', 'আমি Excel (.xlsx, .xls), CSV, Word (.docx), PDF আর ছবি (PNG, JPG) পড়তে পারি — এই ধরনের ফাইল নয়।');
+    if (c === 'no_text') return T('I couldn\'t find any readable text in it. If it\'s a photo, try a sharper, straighter shot.', 'এতে পড়ার মতো কোনো লেখা পাইনি। ছবি হলে আরও পরিষ্কার, সোজা করে তোলা ছবি দিন।');
+    if (c === 'locked') return T('That PDF is password-protected — open it, save a copy without the password, and drop that here.', 'PDF-টা পাসওয়ার্ড দিয়ে আটকানো — পাসওয়ার্ড ছাড়া একটা কপি সেভ করে এখানে দিন।');
+    if (c === 'empty') return T('That file looks empty — I found no data in it.', 'ফাইলটা খালি মনে হচ্ছে — কোনো ডেটা পাইনি।');
+    if (c === 'cancelled') return T('Stopped. 👍', 'থামিয়েছি। 👍');
+    if (c === 'not_public') return T('I can\'t open that sheet — it isn\'t shared as <b>“Anyone with the link can view”</b>. Change the sharing, or download it (File → Download → Excel) and drop it here.', 'শিটটা খুলতে পারছি না — এটা <b>“Anyone with the link can view”</b> হিসেবে শেয়ার করা নেই। শেয়ারিং বদলান, অথবা ডাউনলোড করে (File → Download → Excel) এখানে দিন।');
+    if (c === 'drive_file') return T('That\'s a file stored on Google Drive, not a Google Sheet — Google doesn\'t let me open those from here. Download it and drop it into this chat.', 'এটা Google Drive-এ রাখা ফাইল, Google Sheet নয় — এখান থেকে খোলা যায় না। ডাউনলোড করে এই চ্যাটে দিন।');
+    if (c === 'load') return T('I couldn\'t load my file-reading tools — check the connection and try again.', 'ফাইল পড়ার টুল লোড হয়নি — সংযোগ দেখে আবার চেষ্টা করুন।');
+    if (c === 'network') return T('I couldn\'t reach Google to open that sheet — check the connection and try again.', 'শিটটা খুলতে Google-এ পৌঁছাতে পারিনি — সংযোগ দেখে আবার চেষ্টা করুন।');
+    return T('I couldn\'t read that file — it may be damaged or in a format I don\'t know.', 'ফাইলটা পড়তে পারিনি — হয়তো নষ্ট, বা আমার অচেনা ফরম্যাট।');
+  }
+  function fileChips(list) {
+    return (list || []).map(c => ({ label: c.label, run: () => respond(c.q) }));
+  }
+  function showFile(idx) {
+    const F = FILES(); if (!F || !S.file) return;
+    const s = F.summary(S.file.model, bn() ? 'bn' : 'en', idx);
+    if (s.sheet != null) S.file.sheet = s.sheet;
+    return ans(s.html, { pose: 'point', chips: fileChips(s.chips) });
+  }
+  async function openFile(file, fromUrl) {
+    const F = FILES();
+    openPanel();
+    if (!F) return say(T('File reading isn\'t available on this page.', 'এই পেজে ফাইল পড়া যাচ্ছে না।'), { pose: 'concern' });
+    if (!fromUrl) addMe('📎 ' + (file && file.name || 'file'));
+    S.fbQ = null;
+    say(T(`📖 Reading <b>${escH(fromUrl ? T('the sheet', 'শিটটা') : file.name)}</b> — it stays on this computer…`, `📖 <b>${escH(fromUrl ? 'শিটটা' : file.name)}</b> পড়ছি — ফাইলটা এই কম্পিউটারেই থাকবে…`), { fast: true, pose: 'think', noFb: true, quiet: true });
+    const seq = S.fileSeq = (S.fileSeq || 0) + 1;   /* its own counter: other messages while reading don't lose the result */
+    progressDone(); S.progOn = true; S.progWait = false;
+    try {
+      const model = fromUrl ? await F.readSheetUrl(fromUrl, { lang: bn() ? 'bn' : 'en', onProgress: fileProgress }) : await F.read(file, file.name, { lang: bn() ? 'bn' : 'en', onProgress: fileProgress });
+      progressDone();
+      if (S.fileSeq !== seq) return;   /* closed, restarted or replaced meanwhile */
+      S.file = { model, sheet: 0 };
+      await showFile();
+    } catch (e) {
+      progressDone(e && e.code === 'cancelled');
+      say(fileErr(e), { pose: e && e.code === 'cancelled' ? 'happy' : 'concern', noFb: true });
+    }
+  }
+  /* a question while a file is in focus: the file answers when the question is about it */
+  const sure = fn => { fn.sure = true; return fn; };
+  function kbFile(text, t, orig) {
+    const F = FILES();
+    if (!F) return null;
+    /* a pasted Google Sheet (or Drive) link */
+    const link = /https?:\/\/(?:docs|drive)\.google\.com\/\S+/.exec(String(orig || ''));
+    if (link && (F.sheetIdOf(link[0]) || F.isDriveUrl(link[0]))) {
+      S.fbQ = null;
+      return sure(() => (F.isDriveUrl(link[0]) ? say(fileErr({ code: 'drive_file' }), { pose: 'concern', noFb: true }) : openFile(null, link[0])));
+    }
+    if (!S.file) return null;
+    if (/^ (close|forget|clear|remove|done with) (the |this )?(file|sheet|document|pdf|excel) $|^ ফাইল বন্ধ/.test(t)) {
+      return sure(() => { S.file = null; S.fileSeq = (S.fileSeq || 0) + 1; return say(T('Closed the file. 👍 Drop another one any time.', 'ফাইলটা বন্ধ করলাম। 👍 যেকোনো সময় আরেকটা দিন।'), { pose: 'happy', noFb: true }); });
+    }
+    if (S.skipFile) { S.skipFile = false; return null; }   /* "↩ Ask MAYA instead" */
+    const m = F.mentions(S.file.model, S.file.sheet, t, orig);
+    if (!m) return null;
+    const run = () => {
+      const r = F.answer(S.file.model, S.file.sheet, t, orig, bn() ? 'bn' : 'en');
+      if (!r) return fallback([]);
+      if (r.sheet != null) S.file.sheet = r.sheet;
+      return ans(r.html, { pose: 'point', chips: fileChips(r.chips).concat([{ label: T('↩ Ask MAYA instead', '↩ ফাইল নয়, MAYA-কে'), run: () => { S.skipFile = true; respond(orig); } }]) });
+    };
+    run.sure = m.sure !== false;
+    return run;
+  }
+  /* a 📊 button after every Google Sheet link on the page (ROMI links, evidence links…) */
+  function sheetButtons() {
+    const F = FILES(); if (!F) return;
+    qsa('a[href*="docs.google.com/spreadsheets/d/"]:not([data-maya-sheet])').forEach(a => {
+      a.dataset.mayaSheet = '1';
+      if (a.closest('.maya-panel') || !F.sheetIdOf(a.href)) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'maya-sheet-btn'; b.textContent = '📊';
+      b.title = 'Ask MAYA to analyse this sheet'; b.setAttribute('aria-label', 'Ask MAYA to analyse this sheet');
+      b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); openPanel(); addMe(T('📊 Analyse this sheet', '📊 এই শিটটা বিশ্লেষণ করো')); openFile(null, a.href); });
+      a.insertAdjacentElement('afterend', b);
+    });
+  }
+  function watchSheetLinks() {
+    let tm = null;
+    const run = () => { tm = null; try { sheetButtons(); } catch (e) { /* ignore */ } };
+    run();
+    if (typeof MutationObserver === 'undefined') return;
+    new MutationObserver(() => { if (!tm) tm = setTimeout(run, 400); }).observe(document.body, { childList: true, subtree: true });
+  }
+  /* one progress line per file, updated in place, with a Stop chip */
+  function fileProgress(msg) {
+    S.progMsg = msg;
+    if (S.progEl) { const t = S.progEl.querySelector('.maya-prog'); if (t) t.textContent = msg; return; }
+    if (S.progWait) return;
+    S.progWait = true;
+    queue = queue.then(() => {
+      S.progWait = false;
+      if (!S.progOn) return;
+      S.progEl = addBotNow(`<p>⏳ <span class="maya-prog">${escH(S.progMsg)}</span></p>`, [{ label: T('⏹ Stop', '⏹ থামান'), run: () => { const F = FILES(); if (F) F.cancel(); } }]);
+      pose('think', 0);
+    });
+  }
+  function progressDone(stopped) {
+    S.progOn = false;
+    const el = S.progEl; S.progEl = null;
+    if (!el) return;
+    const t = el.querySelector('.maya-prog'); if (t) t.textContent = stopped ? T('Stopped.', 'থামানো হয়েছে।') : T('Done.', 'শেষ।');
+    const c = el.nextElementSibling; if (c && c.classList.contains('maya-chips')) c.classList.add('used');
+  }
+
+  /* =====================================================================
      6g. Daily brief — what needs attention: today, overdue, due soon,
          sign-offs and tasks waiting on you, and (admins) problem reports
      ===================================================================== */
@@ -3334,11 +3472,12 @@
   function boot() {
     build();
     LIVE.init();
+    watchSheetLinks();
     watchGate(); setInterval(watchGate, 1200);
     setTimeout(nudge, 3500);
     setInterval(() => { if (!S.open) nudge(); }, 10 * 60 * 1000);   /* new day, end-of-day reminder, fresh badge */
     document.addEventListener('keydown', e => { if (e.altKey && (e.key === 'm' || e.key === 'M')) { e.preventDefault(); toggle(); } });
   }
-  window.MAYA = { setLang: l => { setLang(l); }, lang: () => LANG.v, live: LIVE, open: openPanel, close: closePanel, ask: t => { openPanel(); addMe(t); respond(t); }, pose, report: startReport, toEnglish, walk: k => walkStart(WALKS.find(w => w.k === k)) };
+  window.MAYA = { openFile: f => openFile(f), file: () => S.file, setLang: l => { setLang(l); }, lang: () => LANG.v, live: LIVE, open: openPanel, close: closePanel, ask: t => { openPanel(); addMe(t); respond(t); }, pose, report: startReport, toEnglish, walk: k => walkStart(WALKS.find(w => w.k === k)) };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
