@@ -232,3 +232,26 @@ No database changes: nothing to run in Supabase. Deploy the site with the new `m
 - **Limits**: 20 MB per file; 50,000 rows per sheet; 2 lakh characters per document; scanned pages are read for the first 10 pages only. Old .doc and PowerPoint files are not read — save them as .docx or PDF.
 - **Google Sheets** must be shared as "Anyone with the link can view". Sheets shared only inside the company, private Sheets and files stored on Google Drive (an uploaded .xlsx or PDF) can't be opened from a link — MAYA asks the person to download the file and drop it in.
 - **Scans and photos** are read with free text recognition for English and Bangla. It can misread figures, so MAYA says so under the summary. On a slow PC a 10-page scan can take a minute or two; the ⏹ Stop chip ends it.
+
+## MAYA alerts (the bell's MAYA tab)
+
+Run `supabase/maya_alerts.sql` once in the SQL Editor (safe to run again). It makes two tables:
+`maya_alerts` (one row per person per alert) and `maya_alert_mutes` (the alert types a person
+asked MAYA to stop). Each person can read and write only their own rows. Deploy `maya/alerts.js`
+with the site (already covered by `!maya/` in `.vercelignore`).
+
+How it works: there is no scheduled job. When someone opens the MMS, MAYA works out *their own*
+alerts in their browser, from data they can already see, and saves them. Each alert is made once
+per period, so a second tab or device shows the same alert rather than a copy.
+
+| Alert | Who | When |
+|---|---|---|
+| Morning brief: open tasks today, overdue items, meetings, done work without evidence | everyone signed in (not guests) | every working day |
+| Monthly Leadership Report deadline | Brand (their SBUs) and PR (all SBUs) with a report not yet sent | the 2nd and the 5th |
+| KPI deadline | people with KPIs who haven't sent the month's report | 3 days before the window closes, and its last day |
+| Weekly team note: done, late and without evidence, per person | anyone named as Supervisor in Users & Roles | from Sunday, about the week before |
+| Figure alerts: SBU revenue or ROMI moved more than 25%, SBUs not submitted | Strategic Planning, the CBDO, the System Admin | from the 6th, about the month just reported |
+
+People stop or restart a type by telling MAYA, for example "stop the morning brief", "mute
+figure alerts", "turn the weekly note back on", or "my alerts". Before the SQL is run, alerts
+still work but stay in that browser, and the MAYA tab says so.

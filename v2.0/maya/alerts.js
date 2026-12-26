@@ -1,0 +1,281 @@
+/* =========================================================================
+   MAYA alerts — loaded after evidence.js and maya/files.js, before maya.js.
+   MAYA works out the signed-in person's own alerts in their browser when the
+   MMS opens (morning brief, report and KPI deadlines, weekly team note,
+   figure alerts) and keeps them in public.maya_alerts (supabase/maya_alerts.sql):
+   one row per person per alert key, so each appears once on any device.
+   They show in the bell (Notifications → MAYA). Muted types live in
+   public.maya_alert_mutes. Without the SQL, alerts stay in this browser.
+   ========================================================================= */
+(function () {
+  'use strict';
+  if (window.MAYAALERTS) return;
+  const KINDS = ['brief', 'deadline', 'kpi', 'team', 'figures'];
+  const KEEP_DAYS = 30, LS = 'maya.alerts.v1';
+  const A = window.MAYAALERTS = { KINDS, items: [], mutes: [], local: false, loadedFor: '', loading: null };
+
+  const on = () => typeof cloudSignedIn === 'function' && cloudSignedIn() && !isGuest() && !!cloud.me && !!cloud.sb;
+  const me = () => (on() ? cloud.me.enroll : '');
+  const lang = () => (window.MAYA && MAYA.lang ? MAYA.lang() : 'en');
+  const pick = v => (v && typeof v === 'object' ? (lang() === 'bn' && v.bn ? v.bn : v.en || v.bn || '') : String(v || ''));
+  const sinceIso = () => new Date(Date.now() - KEEP_DAYS * 864e5).toISOString();
+  const noTable = err => !!err && (err.code === '42P01' || /maya_alert|does not exist|schema cache/i.test(err.message || ''));
+  const escA = s => (typeof esc === 'function' ? esc(s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+
+  /* ---------- this browser's copy, used only when the tables don't exist ---------- */
+  function lsAll() { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { return {}; } }
+  function lsSave() {
+    if (!A.local || !me()) return;
+    const all = lsAll(); all[me()] = { items: A.items, mutes: A.mutes };
+    try { localStorage.setItem(LS, JSON.stringify(all)); } catch (e) { /* storage full: alerts live for this visit */ }
+  }
+  function lsLoad() { const m = lsAll()[me()] || {}; A.items = (m.items || []).filter(a => a.created_at >= sinceIso()); A.mutes = m.mutes || []; }
+
+  /* ---------- loading ---------- */
+  async function reload() {
+    if (!on()) { A.items = []; A.mutes = []; A.loadedFor = ''; return; }
+    const who = me();
+    let a, m;
+    try {
+      [a, m] = await Promise.all([
+        cloud.sb.from('maya_alerts').select('*').eq('to_enroll', who).gte('created_at', sinceIso()).order('created_at', { ascending: false }).limit(300),
+        cloud.sb.from('maya_alert_mutes').select('*').eq('enroll', who)]);
+    } catch (e) { return; }
+    if (me() !== who) return;
+    if (noTable(a.error) || noTable(m.error)) { A.local = true; lsLoad(); }
+    else if (!a.error && !m.error) { A.local = false; A.items = a.data || []; A.mutes = (m.data || []).map(x => x.kind); }
+    A.loadedFor = who;
+    sortItems();
+    if (typeof renderOrdersBell === 'function') renderOrdersBell();
+  }
+  /* called with the bell's own loading (every 20 s): load once per person */
+  async function load() {
+    if (!on()) return;
+    if (A.loadedFor !== me()) { if (!A.loading) A.loading = reload().finally(() => { A.loading = null; }); await A.loading; }
+    if (typeof A.afterLoad === 'function') { try { await A.afterLoad(); } catch (e) { /* rules are optional */ } }
+  }
+  function sortItems() { A.items.sort((x, y) => String(y.created_at).localeCompare(String(x.created_at))); }
+
+  /* ---------- reading and writing ---------- */
+  const list = () => A.items.filter(a => a.created_at >= sinceIso());
+  const unseen = () => list().filter(a => !a.seen_at);
+  const muted = kind => A.mutes.indexOf(kind) !== -1;
+
+  async function add(a) {
+    if (!on() || !a || !a.key || KINDS.indexOf(a.kind) === -1 || muted(a.kind)) return false;
+    if (A.loadedFor !== me()) await reload();
+    if (A.items.some(x => x.key === a.key)) return false;
+    const row = { to_enroll: me(), key: String(a.key).slice(0, 120), kind: a.kind, title: a.title, body: a.body || null, action: a.action || null };
+    if (A.local) {
+      A.items.push(Object.assign({ id: 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created_at: new Date().toISOString(), seen_at: null }, row));
+      sortItems(); lsSave(); bell(); return true;
+    }
+    let r;
+    try { r = await cloud.sb.from('maya_alerts').upsert([row], { onConflict: 'to_enroll,key', ignoreDuplicates: true }).select(); } catch (e) { return false; }
+    if (noTable(r.error)) { A.local = true; lsLoad(); return add(a); }
+    if (r.error || !(r.data || []).length) {
+      /* made on another device or tab meanwhile: pick it up */
+      if (!r.error) await reload();
+      return false;
+    }
+    if (!A.items.some(x => x.key === a.key)) A.items.push(r.data[0]);
+    sortItems(); bell();
+    return true;
+  }
+  function markSeen() {
+    const ids = unseen().map(a => a.id);
+    if (!ids.length) return;
+    const at = new Date().toISOString();
+    A.items.forEach(a => { if (ids.indexOf(a.id) !== -1) a.seen_at = at; });
+    if (A.local) lsSave();
+    else cloud.sb.from('maya_alerts').update({ seen_at: at }).in('id', ids).then(() => {}, () => {});
+    bell();
+  }
+  async function mute(kind, yes) {
+    if (!on() || KINDS.indexOf(kind) === -1) return false;
+    if (A.loadedFor !== me()) await reload();
+    if (!!yes === muted(kind)) return true;
+    if (yes) A.mutes.push(kind); else A.mutes = A.mutes.filter(k => k !== kind);
+    if (A.local) { lsSave(); return true; }
+    const r = yes ? await cloud.sb.from('maya_alert_mutes').insert([{ enroll: me(), kind }])
+      : await cloud.sb.from('maya_alert_mutes').delete().eq('enroll', me()).eq('kind', kind);
+    if (noTable(r.error)) { A.local = true; lsSave(); }
+    return true;
+  }
+  function bell() { if (typeof renderOrdersBell === 'function') renderOrdersBell(); }
+
+  /* ---------- the bell's MAYA tab ---------- */
+  window.mayaAlertLoad = load;
+  window.mayaAlertCount = () => (on() ? unseen().length : 0);
+  const ICON = { brief: '☀️', deadline: '📅', kpi: '🎯', team: '👥', figures: '📈' };
+  const BTN = { en: 'Open', bn: 'খুলুন' };
+  function when(a) { try { const d = new Date(a.created_at); return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
+  window.mayaAlertTabHtml = function () {
+    const items = list().slice().sort((x, y) => (!x.seen_at === !y.seen_at ? 0 : x.seen_at ? 1 : -1));
+    let body = '';
+    if (A.local) body += `<p class="muted small">${lang() === 'bn' ? 'এই অ্যালার্টগুলো শুধু এই ব্রাউজারে আছে। সব ডিভাইসে পেতে System Admin-কে Supabase-এ <code>supabase/maya_alerts.sql</code> চালাতে হবে।' : 'These alerts are kept in this browser only. To have them on every device, the System Admin needs to run <code>supabase/maya_alerts.sql</code> in Supabase.'}</p>`;
+    if (!items.length) {
+      body += typeof emptyState === 'function'
+        ? emptyState('check', lang() === 'bn' ? 'MAYA-র কোনো অ্যালার্ট নেই' : 'No alerts from MAYA', lang() === 'bn' ? 'সকালের ব্রিফ, রিপোর্টের শেষ তারিখ, টিমের সাপ্তাহিক নোট আর বড় পরিবর্তন এখানে আসবে।' : 'Your morning brief, report deadlines, the weekly team note and big changes in the figures appear here.')
+        : '<p>No alerts from MAYA.</p>';
+    } else {
+      body += `<div class="maya-alerts">${items.map(a => `<div class="maya-alert${a.seen_at ? '' : ' new'}" data-alert="${escA(a.id)}">
+        <div class="maya-alert-h"><span class="maya-alert-i">${ICON[a.kind] || '🔔'}</span> <b>${escA(pick(a.title))}</b>${a.seen_at ? '' : ' <span class="badge info">New</span>'}<span class="muted small maya-alert-t">${escA(when(a))}</span></div>
+        ${a.body ? `<div class="cell-sub">${pick(a.body)}</div>` : ''}
+        ${a.action ? `<div class="mt-8"><button type="button" class="btn sm" data-action="maya-alert-go" data-id="${escA(a.id)}">${escA(pick(a.action.label) || BTN[lang()] || BTN.en)}</button></div>` : ''}
+      </div>`).join('')}</div>`;
+      setTimeout(markSeen, 0);
+    }
+    body += `<p class="muted small mt-16">${lang() === 'bn' ? 'কোনো ধরনের অ্যালার্ট বন্ধ করতে MAYA-কে বলুন, যেমন “সকালের ব্রিফ বন্ধ করো”।' : 'To stop a kind of alert, tell MAYA, for example “stop the morning brief”.'}</p>`;
+    return { tools: '', body };
+  };
+  function runAction(a) {
+    const x = a && a.action;
+    if (!x) return;
+    const close = () => { const root = document.querySelector('#modalRoot'); if (root) root.innerHTML = ''; document.body.classList.remove('modal-open'); };
+    close();
+    if (x.maya && window.MAYA) { MAYA.ask(x.maya); return; }
+    if (x.cal && typeof goto === 'function') {
+      const d = typeof parseLocalDate === 'function' ? parseLocalDate(x.cal) : null;
+      if (d && typeof ui !== 'undefined') ui.calMonth = { year: d.getFullYear(), month: d.getMonth() };
+      if (typeof ui !== 'undefined' && ui.view === 'calendar' && typeof renderView === 'function') renderView(); else goto('calendar');
+      return;
+    }
+    if (x.go && typeof goto === 'function') goto(x.go);
+  }
+  document.addEventListener('click', e => {
+    const el = e.target && e.target.closest ? e.target.closest('[data-action="maya-alert-go"]') : null;
+    if (!el) return;
+    e.preventDefault(); e.stopPropagation();
+    runAction(A.items.find(a => a.id === el.dataset.id));
+  }, true);
+
+  const css = document.createElement('style');
+  css.textContent = `.maya-alerts{display:flex;flex-direction:column;gap:10px}.maya-alert{border:1px solid var(--border,#e5e7eb);border-radius:10px;padding:10px 12px}
+.maya-alert.new{border-color:var(--primary,#2563eb);background:var(--primary-soft,rgba(37,99,235,.05))}.maya-alert-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.maya-alert-t{margin-left:auto}.maya-alert .mt-8{margin-top:8px}`;
+  document.head.appendChild(css);
+
+  /* =====================================================================
+     The rules. Each takes { today: 'YYYY-MM-DD', me } and returns an alert
+     ({ key, kind, title:{en,bn}, body:{en,bn}, action }) or null.
+     ===================================================================== */
+  const BN_D = '০১২৩৪৫৬৭৮৯';
+  const bnN = n => String(n).replace(/\d/g, d => BN_D[d]);
+  const MON_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const MON_BN = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+  const ymAdd = (ym, n) => { const t = +ym.slice(0, 4) * 12 + (+ym.slice(5, 7) - 1) + n; return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); };
+  const monEn = ym => MON_EN[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);
+  const monBn = ym => MON_BN[+ym.slice(5, 7) - 1] + ' ' + bnN(ym.slice(0, 4));
+  const dayEn = ds => +ds.slice(8, 10) + ' ' + monEn(ds.slice(0, 7));
+  const dayBn = ds => bnN(+ds.slice(8, 10)) + ' ' + monBn(ds.slice(0, 7));
+  const lastDay = ym => { const d = new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0); return ym + '-' + String(d.getDate()).padStart(2, '0'); };
+  const addDaysIso = (ds, n) => { const d = new Date(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10) + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const plEn = (n, w, ws) => n + ' ' + (n === 1 ? w : (ws || w + 's'));
+  const firstName = m => String((m && m.name) || '').replace(/^(md\.?|mohammad|mohammed|muhammad)\s+/i, '').split(/\s+/)[0] || '';
+
+  async function ruleBrief(ctx) {
+    const ds = ctx.today, m = ctx.me;
+    if (!window.MAYA || !MAYA._brief) return null;
+    if (cloud.viewing && m && cloud.viewing !== m.name) return null;   /* someone else's calendar is on screen */
+    const b = MAYA._brief(ds);
+    if (!b || !b.working) return null;
+    const fn = firstName(m);
+    const en = [], bn = [];
+    if (b.overdue) { en.push(plEn(b.overdue, 'overdue item')); bn.push(bnN(b.overdue) + 'টি কাজ আগের দিনের, এখনো শেষ হয়নি'); }
+    if (b.meetings) { en.push(plEn(b.meetings, 'meeting') + ' today'); bn.push('আজ ' + bnN(b.meetings) + 'টি মিটিং'); }
+    if (b.noEvidence) { en.push(plEn(b.noEvidence, 'done task') + ' without evidence'); bn.push(bnN(b.noEvidence) + 'টি শেষ কাজে evidence নেই'); }
+    return {
+      key: 'brief:' + ds, kind: 'brief',
+      title: { en: `Good morning${fn ? ', ' + fn : ''}! ` + (b.open ? plEn(b.open, 'task') + ' open today' : 'Nothing open on your calendar today'),
+               bn: `শুভ সকাল${fn ? ', ' + fn : ''}! ` + (b.open ? 'আজ ' + bnN(b.open) + 'টি কাজ বাকি' : 'আজ ক্যালেন্ডারে কোনো কাজ বাকি নেই') },
+      body: { en: en.length ? en.join(' · ') : 'Nothing overdue. 🎉', bn: bn.length ? bn.join(' · ') : 'কোনো কাজ পিছিয়ে নেই। 🎉' },
+      action: { cal: ds, label: { en: 'Open today', bn: 'আজকের কাজ' } }
+    };
+  }
+
+  /* Monthly Leadership Report: Brand reports the SBUs it covers, PR reports every SBU; due the 5th */
+  const GATE_OF_FN = { brand: 'offline', pr: 'pr' };
+  async function ruleMlr(ctx) {
+    const ds = ctx.today, day = +ds.slice(8, 10), m = ctx.me;
+    if (day !== 2 && day !== 5) return null;
+    const gate = m && GATE_OF_FN[m.function_key];
+    if (!gate) return null;
+    const month = ymAdd(ds.slice(0, 7), -1), mdate = month + '-01';
+    let sbus;
+    if (gate === 'pr') { const r = await cloud.sb.from('mlr_sbus').select('*'); if (r.error) return null; sbus = (r.data || []).filter(x => x.active !== false).map(x => x.sbu); }
+    else { const r = await cloud.sb.from('mlr_cover').select('*').eq('enroll', m.enroll); if (r.error) return null; sbus = (r.data || []).map(x => x.sbu); }
+    if (!sbus.length) return null;
+    const st = await cloud.sb.rpc('mlr_status', { p_month: mdate });
+    if (st.error) return null;
+    const left = (st.data || []).filter(x => x.gate === gate && sbus.indexOf(x.sbu) !== -1 && x.status === 'missing');
+    if (!left.length) return null;
+    const names = left.map(x => x.label || x.sbu).join(', ');
+    const due = ymAdd(month, 1) + '-05';
+    return {
+      key: 'mlr:' + mdate + ':' + day, kind: 'deadline',
+      title: day === 5
+        ? { en: `${MON_EN[+month.slice(5, 7) - 1]}'s Monthly Leadership Report is due today`, bn: `${MON_BN[+month.slice(5, 7) - 1]} মাসের Monthly Leadership Report আজই জমা দেওয়ার শেষ দিন` }
+        : { en: `${MON_EN[+month.slice(5, 7) - 1]}'s Monthly Leadership Report is due ${dayEn(due)} — 3 days left`, bn: `${MON_BN[+month.slice(5, 7) - 1]} মাসের Monthly Leadership Report জমার শেষ তারিখ ${dayBn(due)} — আর ৩ দিন` },
+      body: { en: 'Not sent yet: ' + names, bn: 'এখনো পাঠানো হয়নি: ' + names },
+      action: { go: 'mlr', label: { en: 'Open the report', bn: 'রিপোর্ট খুলুন' } }
+    };
+  }
+
+  /* KPI reports: a month's window opens on the set day and closes the day before that day next month */
+  async function kpiCfg() {
+    const k = window.KPIM && KPIM.cfg;
+    if (k && k.loaded) return k;
+    const r = await cloud.sb.from('kpi_settings').select('*').eq('id', 1).limit(1);
+    const row = !r.error && r.data && r.data[0];
+    return { hasDay: !!row && 'report_open_day' in row && !!+row.report_open_day, openDay: row ? +row.report_open_day || 1 : 1, firstMonth: row && row.first_month ? String(row.first_month).slice(0, 7) : '' };
+  }
+  async function ruleKpi(ctx) {
+    const ds = ctx.today, m = ctx.me;
+    if (!m) return null;
+    const cfg = await kpiCfg();
+    const cur = ds.slice(0, 7);
+    const month = !cfg.hasDay || +ds.slice(8, 10) >= cfg.openDay ? cur : ymAdd(cur, -1);
+    if (cfg.firstMonth && month < cfg.firstMonth) return null;
+    const close = cfg.hasDay ? addDaysIso(ymAdd(month, 1) + '-' + String(cfg.openDay).padStart(2, '0'), -1) : lastDay(month);
+    const which = ds === close ? 'last' : ds === addDaysIso(close, -3) ? '3' : '';
+    if (!which) return null;
+    const [d, a] = await Promise.all([cloud.sb.from('kpi_defs').select('*').eq('enroll', m.enroll).eq('active', true).limit(1),
+      cloud.sb.from('kpi_approvals').select('*').eq('enroll', m.enroll).eq('month', month + '-01').limit(1)]);
+    if (d.error || a.error || !(d.data || []).length || (a.data || []).length) return null;
+    return {
+      key: 'kpi:' + month + ':' + which, kind: 'kpi',
+      title: which === 'last'
+        ? { en: `Today is the last day to report your KPIs for ${monEn(month)}`, bn: `${monBn(month)} মাসের KPI রিপোর্ট পাঠানোর আজই শেষ দিন` }
+        : { en: `Report your KPIs for ${monEn(month)} by ${dayEn(close)} — 3 days left`, bn: `${monBn(month)} মাসের KPI রিপোর্ট ${dayBn(close)}-এর মধ্যে পাঠান — আর ৩ দিন` },
+      body: { en: `Reporting for ${monEn(month)} closes on ${dayEn(close)}.`, bn: `${monBn(month)} মাসের রিপোর্টিং বন্ধ হবে ${dayBn(close)}।` },
+      action: { go: 'kpi', label: { en: 'Open My KPIs', bn: 'My KPIs খুলুন' } }
+    };
+  }
+  async function ruleTeam() { return null; }
+  async function ruleFigures() { return null; }
+
+  const RULES = { brief: ruleBrief, mlr: ruleMlr, kpi: ruleKpi, team: ruleTeam, figures: ruleFigures };
+  const todayIso = () => (typeof todayISO === 'function' ? todayISO() : new Date().toISOString().slice(0, 10));
+  /* work out and store the alerts due now; keys made in this run. Without an argument it runs at most hourly. */
+  async function run(now) {
+    if (!on() || !cloud.ready) return [];
+    if (!now) { if (A.lastRun && Date.now() - A.lastRun < 3600e3) return []; A.lastRun = Date.now(); }
+    if (A.running) return [];
+    A.running = true;
+    const made = [];
+    try {
+      const ctx = { today: now ? isoOf(now) : todayIso(), now: now || new Date(), me: cloud.me };
+      for (const k of Object.keys(RULES)) {
+        let out = null;
+        try { out = await RULES[k](ctx); } catch (e) { out = null; }
+        for (const a of [].concat(out || [])) if (await add(a)) made.push(a.key);
+      }
+    } finally { A.running = false; }
+    return made;
+  }
+  const isoOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  A.afterLoad = () => run();
+
+  Object.assign(A, { reload, load, add, list, unseen, markSeen, mute, muted, pick, lang, run, rules: RULES, signedIn: () => on() });
+})();

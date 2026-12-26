@@ -1647,6 +1647,24 @@
     }
     return Object.keys(map).map(k => map[k]).sort((a, b) => b.last.localeCompare(a.last) || b.count - a.count);
   }
+  /* the morning brief's numbers for a day, from the signed-in person's own calendar (maya/alerts.js) */
+  function briefData(ds) {
+    if (!has('calOccursOn')) return null;
+    const working = workingDay(ds);
+    const open = working ? occ(ds).filter(c => st(c, ds) !== 'done').length : 0;
+    const late = {}, noEv = {};
+    let d = ds, n = 0;
+    for (let i = 0; i < 45 && n < 30; i++) {
+      d = addDays(d, -1); if (!workingDay(d)) continue; n++;
+      occ(d).forEach(c => {
+        const k = c.id || c.activity, s = st(c, d);
+        if (s !== 'done') late[k] = 1;
+        else if (n <= 5 && !String(c.evidence || '').trim()) noEv[k] = 1;
+      });
+    }
+    const meetings = meetOn() ? MEET.meetings().filter(m => m.date === ds && !m.cancelled && m.myStatus !== 'declined').length : 0;
+    return { working, open, overdue: Object.keys(late).length, noEvidence: Object.keys(noEv).length, meetings };
+  }
   function showOverdue() {
     if (!dataReady()) return;
     const list = overdueList();
@@ -3478,6 +3496,6 @@
     setInterval(() => { if (!S.open) nudge(); }, 10 * 60 * 1000);   /* new day, end-of-day reminder, fresh badge */
     document.addEventListener('keydown', e => { if (e.altKey && (e.key === 'm' || e.key === 'M')) { e.preventDefault(); toggle(); } });
   }
-  window.MAYA = { openFile: f => openFile(f), file: () => S.file, setLang: l => { setLang(l); }, lang: () => LANG.v, live: LIVE, open: openPanel, close: closePanel, ask: t => { openPanel(); addMe(t); respond(t); }, pose, report: startReport, toEnglish, walk: k => walkStart(WALKS.find(w => w.k === k)) };
+  window.MAYA = { _brief: briefData, openFile: f => openFile(f), file: () => S.file, setLang: l => { setLang(l); }, lang: () => LANG.v, live: LIVE, open: openPanel, close: closePanel, ask: t => { openPanel(); addMe(t); respond(t); }, pose, report: startReport, toEnglish, walk: k => walkStart(WALKS.find(w => w.k === k)) };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

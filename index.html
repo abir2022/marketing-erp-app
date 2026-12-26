@@ -30588,6 +30588,7 @@ async function ordersLoad(notify) {
   if (window.meetLoad) { try { await window.meetLoad(notify); } catch (err) { /* meetings are optional */ } }
   if (window.evidLoad) { try { await window.evidLoad(notify); } catch (err) { /* evidence requests are optional */ } }
   if (window.kpiLoad) { try { await window.kpiLoad(notify); } catch (err) { /* KPI notices are optional */ } }
+  if (window.mayaAlertLoad) { try { await window.mayaAlertLoad(notify); } catch (err) { /* MAYA alerts are optional */ } }
   renderOrdersBell();
   if ($('#ordersModal')) renderOrdersModal();
   /* review badges on the calendar: redraw only when a result changed */
@@ -30641,16 +30642,17 @@ function soMineUnseen() { return soMine().filter(x => x.decision !== 'pending' &
 /* the resubmission that answers an item sent back for revision, if any */
 function soResubOf(x) { return orders.so.find(o => o.prev_id === x.id) || null; }
 function notifCounts() {
-  return { orders: ordersWaiting().length, so: soToDecide().length + soUnseen().length, mine: soMineUnseen().length, leave: leaveToDecide().length + leaveMineUnseen().length, move: mvToDecide().length + mvMineUnseen().length, meet: window.meetCount ? window.meetCount() : 0, evid: window.evidCount ? window.evidCount() : 0, kpi: window.kpiCount ? window.kpiCount() : 0 };
+  return { orders: ordersWaiting().length, so: soToDecide().length + soUnseen().length, mine: soMineUnseen().length, leave: leaveToDecide().length + leaveMineUnseen().length, move: mvToDecide().length + mvMineUnseen().length, meet: window.meetCount ? window.meetCount() : 0, evid: window.evidCount ? window.evidCount() : 0, kpi: window.kpiCount ? window.kpiCount() : 0, maya: window.mayaAlertCount ? window.mayaAlertCount() : 0 };
 }
 function renderOrdersBell() {
   const b = $('#ordersBell');
   if (!b) return;
   if (!cloudSignedIn() || isGuest()) { b.hidden = true; return; }
-  const c = notifCounts(), n = c.orders + c.so + c.mine + c.leave + c.move + (c.meet || 0) + (c.evid || 0) + (c.kpi || 0);
+  const c = notifCounts(), n = c.orders + c.so + c.mine + c.leave + c.move + (c.meet || 0) + (c.evid || 0) + (c.kpi || 0) + (c.maya || 0);
   const parts = [];
   if (c.meet) parts.push(c.meet + ' meeting invite(s) to answer');
   if (c.evid) parts.push(c.evid + ' request(s) to add evidence');
+  if (c.maya) parts.push(c.maya + ' alert(s) from MAYA');
   if (c.kpi) parts.push(c.kpi + ' KPI notice(s)');
   if (c.orders) parts.push(c.orders + ' task order(s) to receive');
   if (soToDecide().length) parts.push(soToDecide().length + ' activity(ies) to sign off');
@@ -30944,7 +30946,7 @@ async function signoffMarkSeen(ids) {
 function openOrdersModal() {
   const c = notifCounts();
   if (!orders.tab || !document.querySelector('#ordersModal')) {
-    orders.tab = c.meet ? 'meet' : c.evid ? 'evid' : c.orders ? 'in' : soToDecide().length || soUnseen().length ? 'so' : c.mine ? 'mine' : (orders.tab || 'in');
+    orders.tab = c.maya && !(c.meet || c.evid || c.orders || soToDecide().length || c.mine) ? 'maya' : c.meet ? 'meet' : c.evid ? 'evid' : c.orders ? 'in' : soToDecide().length || soUnseen().length ? 'so' : c.mine ? 'mine' : (orders.tab || 'in');
   }
   $('#modalRoot').innerHTML = `<div class="modal-overlay" data-modal-overlay><div class="modal lg" role="dialog" aria-modal="true" id="ordersModal"></div></div>`;
   document.body.classList.add('modal-open');
@@ -31017,7 +31019,7 @@ function renderOrdersModal() {
   const sent = orders.list.filter(o => o.from_enroll === me);
   const soList = soForMe().slice().sort((a, b) => ((b.kind === 'done' && b.decision === 'pending') - (a.kind === 'done' && a.decision === 'pending')) || String(b.created_at).localeCompare(String(a.created_at)));
   const mine = soMine().slice().sort((a, b) => ((b.decision === 'revision' && !soResubOf(b)) - (a.decision === 'revision' && !soResubOf(a))) || String(b.created_at).localeCompare(String(a.created_at)));
-  const tab = ['in', 'so', 'mine', 'out', 'leave', 'move', 'meet', 'evid', 'kpi'].indexOf(orders.tab) !== -1 ? orders.tab : 'in';
+  const tab = ['in', 'so', 'mine', 'out', 'leave', 'move', 'meet', 'evid', 'kpi', 'maya'].indexOf(orders.tab) !== -1 ? orders.tab : 'in';
   const c = notifCounts();
   const toDecide = soToDecide(), unseen = soUnseen(), mineUnseen = soMineUnseen();
   const tabBtn = (id, label, n) => `<button type="button" class="tab${tab === id ? ' active' : ''}" data-action="orders-tab" data-tab="${id}">${esc(label)}${n ? ' (' + n + ')' : ''}</button>`;
@@ -31028,6 +31030,9 @@ function renderOrdersModal() {
   } else if (tab === 'kpi' && window.kpiTabHtml) {
     const kt = window.kpiTabHtml();
     tools = kt.tools; body = kt.body;
+  } else if (tab === 'maya' && window.mayaAlertTabHtml) {
+    const at = window.mayaAlertTabHtml();
+    tools = at.tools; body = at.body;
   } else if (tab === 'evid' && window.evidTabHtml) {
     const et = window.evidTabHtml();
     tools = et.tools; body = et.body;
@@ -31065,7 +31070,7 @@ function renderOrdersModal() {
       <button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon('close', 18)}</button>
     </div>
     <div class="modal-body">
-      <div class="tabs">${window.kpiTabHtml ? tabBtn('kpi', 'KPIs', c.kpi) : ''}${window.meetTabHtml ? tabBtn('meet', 'Meetings', c.meet) : ''}${window.evidTabHtml ? tabBtn('evid', 'Evidence', c.evid) : ''}${tabBtn('in', 'Task orders', c.orders)}${tabBtn('so', 'Sign-off', c.so)}${tabBtn('mine', 'My reviews', c.mine)}${tabBtn('leave', 'Leave', c.leave)}${tabBtn('move', 'Movement', c.move)}${tabBtn('out', 'Sent by me', 0)}</div>
+      <div class="tabs">${window.mayaAlertTabHtml ? tabBtn('maya', 'MAYA', c.maya) : ''}${window.kpiTabHtml ? tabBtn('kpi', 'KPIs', c.kpi) : ''}${window.meetTabHtml ? tabBtn('meet', 'Meetings', c.meet) : ''}${window.evidTabHtml ? tabBtn('evid', 'Evidence', c.evid) : ''}${tabBtn('in', 'Task orders', c.orders)}${tabBtn('so', 'Sign-off', c.so)}${tabBtn('mine', 'My reviews', c.mine)}${tabBtn('leave', 'Leave', c.leave)}${tabBtn('move', 'Movement', c.move)}${tabBtn('out', 'Sent by me', 0)}</div>
       ${(tools || desktopButton()) ? `<div class="order-actions mt-12" style="justify-content:flex-start">${tools}<span style="flex:1"></span>${desktopButton()}</div>` : ''}
       <div class="table-wrap flat mt-12">${body}</div>
     </div>
@@ -31550,6 +31555,7 @@ if (document.readyState === 'loading') {
   <script src="evidence.js"></script>
   <script src="kpi.js"></script>
   <script src="maya/files.js"></script>
+  <script src="maya/alerts.js"></script>
   <script src="maya.js"></script>
   <script src="tracker.js"></script>
   <script src="manual.js"></script>
