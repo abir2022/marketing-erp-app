@@ -3149,8 +3149,14 @@
     const rank = /\b(highest|lowest|top|best|worst|most|least|total|sum|average|avg|how much|how many|compare|trend|rank|ranking|by sbu)\b/.test(t);
     const when = /\b(quarter|q[1-4]|month|year)\b/.test(t) || !!periodOf(t);
     const sbu = /\bsbus?\b/.test(t), rep = /\breports?\b/.test(t), fig = /\b(revenue|spend)\b/.test(t);
-    if (TRACK_RE.test(t)) return () => trackAnswer(t);
-    const ok = ((strong || fig) && WHY_RE.test(t))
+    /* "on track" / "forecast" about revenue only: a revenue word, a target, or "we/our" with no other subject */
+    const revCtx = /\b(targets?|revenue|sales|mlr|romi|marketing led)\b/.test(t)
+      || (/\b(we|our|us)\b/.test(t) && !/\b(today|todays|work|plan|team|week|day|days|project|campaign|weather)\b/.test(t));
+    if (TRACK_RE.test(t) && revCtx) return () => trackAnswer(t);
+    /* "can I change the spend", "why is my revenue not showing": help questions, not figures */
+    const support = /\b(can i|can we|could i|should i|should we|ideas?|tips?|ways? to|not showing|isn ?t showing|not (shown|visible|updating)|doesn ?t show|wrong|error)\b/.test(t);
+    const cmpQ = /\b(compare\w*|comparison|vs|versus)\b/.test(t) && !/\b(performance|score|efficien\w*|effective\w*|team|people|staff|person|employee|file|sheet|document)\b/.test(t);
+    const ok = (((strong || fig) && WHY_RE.test(t) || cmpQ) && !support)
       || (strong && (stat || rank || when || sbu || /\b(of|for)\b/.test(t)))
       || ((sbu || rep) && stat && !/\b(my|i)\b/.test(t))
       || (fig && (sbu || rank) && /\b(marketing|sbus?|total)\b/.test(t));
@@ -3207,7 +3213,7 @@
       const list = one ? rows.slice().sort((a, b) => a.month.localeCompare(b.month)) : rows.slice().sort((a, b) => low ? num(a.romi) - num(b.romi) : num(b.romi) - num(a.romi));
       const items = list.map(x => `<b>${escH(x.label || x.sbu)}</b>${months.length > 1 ? ' · ' + escH(MLABEL(ym(x.month))) : ''} — ROMI <b>${Math.round(num(x.romi))}%</b> · ${escH(x.verdict || '')} <span class="m-muted">(${T('revenue', 'রাজস্ব')} ${money(x.revenue)}, ${T('cost', 'খরচ')} ${money(x.cost_month)}${x.status !== 'approved' ? ' · ' + escH(STL(x.status)) : ''})</span>`);
       const lead = one ? T(`ROMI month by month:`, 'মাস অনুযায়ী ROMI:') : low ? T('Lowest ROMI first:', 'সবচেয়ে কম ROMI আগে:') : T('Highest ROMI first:', 'সবচেয়ে বেশি ROMI আগে:');
-      const ins = await insightFor(R, months, { field: 'romi', one });
+      const ins = await insightFor(R, months, { field: 'romi', one, names: named });
       return ans(head + (whyQ ? ins : '') + `<p>${lead}</p>` + listHtml(items, 10) + `<p class="m-muted">${T('ROMI = (gross profit − marketing cost) ÷ cost, from the Brand reports.', 'ROMI = (মোট লাভ − মার্কেটিং খরচ) ÷ খরচ, ব্র্যান্ড রিপোর্ট থেকে।')}</p>` + (whyQ ? '' : ins), { pose: 'point', chips: moreChip(items, 'ROMI').concat(chips) });
     }
     /* revenue and spend totals */
@@ -3222,7 +3228,7 @@
     const keys = Object.keys(by).sort((a, b) => low ? by[a][field] - by[b][field] : by[b][field] - by[a][field]);
     const items = keys.map(k => `<b>${escH(k)}</b> — ${T('revenue', 'রাজস্ব')} ${money(by[k].rev)} · ${T('spend', 'খরচ')} ${money(by[k].sp)}`);
     const perMonth = months.length > 1 ? `<p class="m-muted">${months.map(mo => `${escH(MLABEL(ym(mo)))}: ${money(sum(ok.filter(x => x.month === mo), 'revenue'))}`).join(' · ')}</p>` : '';
-    const ins = await insightFor(R, months, { field, one, low });
+    const ins = await insightFor(R, months, { field, one, low, names: named });
     return ans(head + (whyQ ? ins : '') + `<p>${T('Marketing Led Revenue (approved)', 'মার্কেটিং লেড রাজস্ব (অনুমোদিত)')}: <b>${money(sum(ok, 'revenue'))}</b> · ${T('spend', 'খরচ')} <b>${money(sum(ok, 'spend'))}</b></p>`
       + (wait.length ? `<p>⏳ ${T('Still waiting for approval', 'অনুমোদনের অপেক্ষায়')}: ${money(sum(wait, 'revenue'))} (${wait.length})</p>` : '') + perMonth
       + (items.length > 1 || !one ? `<p>${T('By SBU', 'SBU অনুযায়ী')}${low ? T(' (lowest first)', ' (কম থেকে বেশি)') : ''}:</p>` + listHtml(items, 10) : '') + (whyQ ? '' : ins),
@@ -3238,7 +3244,7 @@
     return owedMonths(out);
   }
   const insN = v => Math.round(Math.abs(v));
-  const crore = v => (v / 1e7).toFixed(2) + T(' crore', ' কোটি');
+  const crore = v => Math.abs(v) >= 1e6 ? (v / 1e7).toFixed(2) + T(' crore', ' কোটি') : money(v);
   /* "up 8%" / "down 8%" / "flat" */
   const insChange = v => v === null || v === undefined ? '' : Math.abs(v) < 5 ? T('flat', 'প্রায় একই') : v > 0 ? T(`up ${insN(v)}%`, `${insN(v)}% বেড়েছে`) : T(`down ${insN(v)}%`, `${insN(v)}% কমেছে`);
   const insOrd = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th');
@@ -3268,8 +3274,9 @@
     if (Math.abs(b - a) < 5) return who + T(`ROMI steady at ${b}% since ${mon}`, `${mon} থেকে ROMI প্রায় একই, ${b}%`) + (drv ? ': ' + drv : '') + '.';
     return who + T(`ROMI ${b < a ? 'fell' : 'rose'} from ${a}% to ${b}%`, `ROMI ${a}% থেকে ${b}%-এ ${b < a ? 'নেমেছে' : 'উঠেছে'}`) + (drv ? ': ' + drv : '') + '.';
   }
-  function insCompare(cp, f, ly) {
-    const w = f === 'sp' ? T('spend', 'খরচ') : T('revenue', 'রাজস্ব'), l = escH(cp.label);
+  const insPartial = scope => scope !== T('Revenue', 'রাজস্ব') && scope !== T('Spend', 'খরচ');
+  function insCompare(cp, f, ly, scope) {
+    const w = scope && insPartial(scope) ? scope : f === 'sp' ? T('spend', 'খরচ') : T('revenue', 'রাজস্ব'), l = escH(cp.label);
     const of = cp.partial ? T(`${cp.of} SBUs you can see`, `আপনার দেখা ${cp.of}টি SBU`) : T(`${cp.of} SBUs`, `${cp.of}টি SBU`);
     let s = cp.rank === 1 ? T(`${l} has the highest ${w} of ${of}`, `${of}-র মধ্যে ${l}-এর ${w} সবচেয়ে বেশি`)
       : cp.rank === cp.of ? T(`${l} has the lowest ${w} of ${of}`, `${of}-র মধ্যে ${l}-এর ${w} সবচেয়ে কম`)
@@ -3280,12 +3287,26 @@
     if (ly) s += T(`; ${insChange(ly.pct)} on ${escH(MLABEL(ym(ly.month)))}`, `; ${escH(MLABEL(ym(ly.month)))}-এর তুলনায় ${insChange(ly.pct)}`);
     return s + '.';
   }
-  function insForecast(fc) {
+  function insForecast(fc, scope) {
+    const what = scope && insPartial(scope) ? scope + T(' for ', ' — ') : '';
     if (fc.early) return fc.months ? T(`Too early to forecast — ${plural(fc.months, 'month')} of data.`, `পূর্বাভাসের জন্য এখনো তাড়াতাড়ি — মাত্র ${fc.months} মাসের ডেটা।`) : '';
-    return T(`At this pace, ${fc.label} lands near ${money(fc.projected)}`, `এই গতিতে ${fc.label} শেষ হবে প্রায় ${money(fc.projected)}-এ`)
+    return T(`At this pace, ${what}${fc.label} lands near ${money(fc.projected)}`, `এই গতিতে ${what}${fc.label} শেষ হবে প্রায় ${money(fc.projected)}-এ`)
       + (fc.gapPct != null ? T(`, ${insN(fc.gapPct)}% ${fc.gapPct < 0 ? 'under' : 'over'} target`, `, টার্গেটের চেয়ে ${insN(fc.gapPct)}% ${fc.gapPct < 0 ? 'কম' : 'বেশি'}`) : '') + '.';
   }
-  /* R: loaded reports; months: the asked months (oldest first); opts: { field: 'rev'|'sp'|'romi', one?: label, low? } → HTML or '' */
+  /* "compare Alpha with Gamma": each named SBU's last month and its change, side by side */
+  function insPair(M, sm, ms, names, f) {
+    const last = ms[ms.length - 1], prev = ms.length > 1 ? ms[ms.length - 2] : '';
+    const parts = names.slice(0, 4).map(l => {
+      const a = sm[l] && sm[l][last], b = prev && sm[l] ? sm[l][prev] : null, L = escH(l);
+      if (!a) return T(`${L}: no report`, `${L}: রিপোর্ট নেই`);
+      if (!a.complete) return T(`${L}: not counted (${a.waiting.map(g => escH(GATE(g))).join(' + ')} still waiting)`, `${L}: হিসাবে নেই (${a.waiting.map(g => escH(GATE(g))).join(' + ')} এখনো অপেক্ষায়)`);
+      if (a[f] === null) return '';
+      const ch = b && b.complete && b[f] !== null ? M.pct(a[f], b[f]) : null;
+      return `${L}: ${crore(a[f])}` + (ch !== null ? ` (${insChange(ch)})` : '');
+    }).filter(Boolean);
+    return parts.length >= 2 ? parts.join(' · ') + '.' : '';
+  }
+  /* R: loaded reports; months: the asked months (oldest first); opts: { field: 'rev'|'sp'|'romi', one?: label, low?, names?: labels } → HTML or '' */
   async function insightFor(R, months, opts) {
     const M = INS(), o = opts || {};
     if (!M || !R || !months || !months.length) return '';
@@ -3305,12 +3326,13 @@
         const ago = M.monthAdd(last, -12);
         if (owedMonths([ago]).length) { try { const Ry = await loadReports([ago]); if (!Ry.err) status = status.concat(Ry.status); } catch (e) { /* no year-ago line */ } }
         const sm = M.sbuMonths(status);
-        const scope = insScope(status.filter(isOne).filter(x => ym(x.month) === ym(last)), f);
+        const scope = insScope(status.filter(isOne), f);
+        if (o.names && o.names.length >= 2) lines.push(insPair(M, sm, ms, o.names, f));
         const mv = M.moved(sm, ms, { field: f, one: o.one });
         if (mv) lines.push(insMoved(mv, scope));
-        lines.push(insForecast(M.forecast(M.totals(sm, ms, { field: f, one: o.one }), { span: 'quarter', last })));
+        lines.push(insForecast(M.forecast(M.totals(sm, ms, { field: f, one: o.one }), { span: 'quarter', last }), scope));
         const cp = M.compare(sm, ms, { field: f, one: o.one, low: o.low });
-        if (cp && cp.of >= 2) lines.push(insCompare(cp, f, M.lastYear(sm, ms, { field: f, one: o.one })));
+        if (cp && cp.of >= 2) lines.push(insCompare(cp, f, M.lastYear(sm, ms, { field: f, one: o.one }), scope));
       }
     } catch (e) { return ''; }
     const ls = lines.filter(Boolean).slice(0, 3);
@@ -3340,7 +3362,7 @@
     /* the quarter at this pace, per function; the target counts only when every month of the quarter has one */
     const fc = kt.fns.map(f => {
       const tot = {};
-      hist.forEach(mo => { const rows = M.kpiTargets(by[mo] || []).people.filter(p => (p.fn || 'other') === f.fn); if (rows.length) tot[mo] = rows.reduce((s, p) => s + p.actual, 0); });
+      hist.forEach(mo => { const rows = (by[mo] || []).filter(x => (x.function_key || 'other') === f.fn); if (rows.length) tot[mo] = rows.reduce((s, x) => s + (+x.actual || 0), 0); });
       const qt = qMonths.map(mo => M.kpiTargets(by[mo] || []).fns.find(x => x.fn === f.fn));
       const target = qt.every(Boolean) ? qt.reduce((s, x) => s + x.target, 0) : undefined;
       return { f, r: M.forecast(tot, { span: 'quarter', last, target }) };

@@ -31,7 +31,7 @@
   function sbuMonths(status) {
     const out = {};
     (status || []).forEach(r => {
-      if (!r || r.status === 'rejected') return;
+      if (!r) return;   /* rejected, in revision, pending, missing: the month is not complete */
       const l = key(r), m = mkey(r.month);
       if (!l) return;
       const o = ((out[l] = out[l] || {})[m] = out[l][m] || { complete: true, rev: null, sp: null, waiting: [], visible: false });
