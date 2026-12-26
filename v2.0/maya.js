@@ -806,7 +806,7 @@
       <li><b>ফাইল পড়া</b> — 📎 চেপে বা টেনে এনে Excel, CSV, Word, PDF বা ছবি দিন, অথবা Google Sheet-এর লিংক পেস্ট করুন (“Anyone with the link”) — তারপর “মোট revenue”, “SBU অনুযায়ী গড়”, “budget সম্পর্কে কী বলে”। ফাইল এই কম্পিউটারেই থাকে</li>
       <li><b>অ্যালার্ট</b> — সকালের ব্রিফ, রিপোর্ট ও KPI-র শেষ তারিখ, টিমের সাপ্তাহিক নোট আর হিসাবের বড় পরিবর্তন 🔔 বেলের “MAYA” ট্যাবে দিই; বলুন “আমার অ্যালার্ট” বা “সকালের ব্রিফ বন্ধ করো”</li>
       <li><b>ফাইল থেকে MMS-এ</b> — কাজ আর তারিখসহ প্ল্যান দিয়ে বলুন “এটা ক্যালেন্ডারে যোগ করো”; আগে তালিকা দেখাব। SBU-ভিত্তিক বিক্রির শিট দিয়ে বলুন “রিপোর্টের সাথে মিলাও”। Brand: “রিপোর্টে বসাও” বললে মোট বিক্রি, GP % আর নতুন গ্রাহক খসড়ায় বসাব</li>
-      <li><b>আমার হয়ে করে দাও</b> — সাইন-অফ: “আমার সাইন-অফ”, “my sign-offs”; ছুটি ও মুভমেন্ট: “৫ ও ৬ জানুয়ারি ছুটি চাই”, “আগামীকাল আউট স্টেশন গাজীপুর”, “cancel my leave”; আগে দেখাব, আপনি পাঠান চাপলে পাঠাব</li>
+      <li><b>আমার হয়ে করে দাও</b> — KPI অনুমোদন: “KPI অনুমোদন”; রেটিং: “rate Rahim 4 4 5 3 4”; সাইন-অফ: “আমার সাইন-অফ”, “my sign-offs”; ছুটি ও মুভমেন্ট: “৫ ও ৬ জানুয়ারি ছুটি চাই”, “আগামীকাল আউট স্টেশন গাজীপুর”, “cancel my leave”; আগে দেখাব, আপনি পাঠান চাপলে পাঠাব</li>
       <li><b>ভয়েস</b> — 🎙 চেপে বলুন, 🔈 চাপলে আমি পড়ে শোনাবো</li>
       <li><b>সমস্যা</b> — “সমস্যা জানাবো”, “আমার রিপোর্টের কী হলো”</li></ul>
       <p class="m-muted">উপরের <b>বাং</b> বোতাম চেপে বাংলা / English বদলান।</p>`, { chips: mainChips(), pose: 'point' });
@@ -825,7 +825,7 @@
       <li><b>Read a file</b> — tap 📎 or drop an Excel, CSV, Word, PDF or image (scans too), or paste a Google Sheet link shared as “Anyone with the link”; then ask “total revenue”, “average ROMI by SBU”, “top 5”, “what does it say about budget”. The file never leaves this computer</li>
       <li><b>Alerts</b> — I put your morning brief, report and KPI deadlines, your team's weekly note and big changes in the figures in the 🔔 bell under “MAYA”; say “my alerts”, or “stop the morning brief”</li>
       <li><b>Files into the MMS</b> — give me a plan with activities and dates and say “add this to my calendar”; you see the list first. Give me a sales sheet by SBU and say “check this against the reports”. Brand: say “fill my report from this” to put total sales, GP % and new customers into your draft</li>
-      <li><b>Do it for me</b> — sign-offs: “my sign-offs”, “approve all sign-offs”; leave and movement: “leave on 5 and 6 Jan for a family event”, “official tour to Chattogram on Monday 9am to 6pm”, “cancel my leave”; I show it first and send it when you tap Send</li>
+      <li><b>Do it for me</b> — KPI approvals: “KPI approvals”; rate a team member: “rate Rahim 4 4 5 3 4”; sign-offs: “my sign-offs”, “approve all sign-offs”; leave and movement: “leave on 5 and 6 Jan for a family event”, “official tour to Chattogram on Monday 9am to 6pm”, “cancel my leave”; I show it first and send it when you tap Send</li>
       <li><b>Evidence breakdown</b> — “evidence breakdown this month”, “my evidence breakdown”</li>
       <li><b>General questions</b> — “what is inflation?” — if nothing in the MMS answers, I look it up on Wikipedia (people, SBUs and your work are never sent out)</li>
       <li><b>বাংলা</b> — tap <b>বাং</b> at the top and I'll answer in Bangla</li>
@@ -3824,10 +3824,167 @@
     say(T(`✅ ${n} ${n === 1 ? 'sign-off' : 'sign-offs'} ${word}${one}.`, `✅ ${n}টি সাইন-অফ ${word}${one}।`) + (left ? ' ' + T(`${left} still waiting.`, `আরও ${left}টি অপেক্ষায়।`) : ''),
       { pose: 'happy', chips: left ? [{ label: T('✍️ Next sign-off', '✍️ পরের সাইন-অফ'), run: () => showSignoffs(false) }] : [] });
   }
+  /* ---- KPI report approvals (kpi_queue / kpi_approval_decide, as the My KPIs page) ---- */
+  function kpiReady() {
+    if (needsSignIn() || !signedIn()) { say(T('Please sign in first. 🔐', 'আগে সাইন ইন করুন। 🔐'), { pose: 'concern' }); return false; }
+    if (guest()) { say(T('Guests have no KPI approvals. 🙂', 'অতিথিদের KPI অনুমোদন নেই। 🙂'), { pose: 'concern' }); return false; }
+    return true;
+  }
+  const kpiReload = () => { if (window.KPIM) { if (KPIM.team) KPIM.team.rows = null; if (KPIM.ms) KPIM.ms.loaded = false; } };
+  async function showKpiQueue() {
+    if (!kpiReady()) return;
+    const me = (cloudObj().me || {}).enroll;
+    let r;
+    try { r = await cloudObj().sb.rpc('kpi_queue'); } catch (e) { r = { error: e }; }
+    if (r.error) return say(T('I couldn\'t load the KPI approvals: ', 'KPI অনুমোদন লোড করতে পারিনি: ') + escH(r.error.message || r.error), { pose: 'concern' });
+    const rows = (r.data || []).filter(x => x.status === 'submitted' && x.enroll !== me);
+    if (!rows.length) return say(T('✅ No KPI reports are waiting for your approval.', '✅ আপনার অনুমোদনের জন্য কোনো KPI রিপোর্ট অপেক্ষায় নেই।'), { pose: 'happy' });
+    const groups = [];
+    rows.forEach(x => { const k = x.enroll + '|' + String(x.month).slice(0, 7); let g = groups.find(y => y.k === k); if (!g) { g = { k, enroll: x.enroll, name: x.emp_name || (has('nameOfEnroll') ? nameOfEnroll(x.enroll) : x.enroll), month: String(x.month).slice(0, 7), rows: [] }; groups.push(g); } g.rows.push(x); });
+    const multi = e => groups.filter(g => g.enroll === e).length > 1;
+    const shown = groups.slice(0, 6), chips = [];
+    shown.forEach(g => {
+      const tag = escH(g.name) + (multi(g.enroll) ? ' · ' + monLabel(g.month) : '');
+      chips.push({ label: T(`✅ Approve ${g.rows.length} · `, `✅ ${g.rows.length}টি অনুমোদন · `) + tag, run: () => kpiDecide(g, 'approved', null) });
+      chips.push({ label: T('↩️ Send back · ', '↩️ ফেরত · ') + tag, run: () => kpiNote(g) });
+    });
+    const line = x => `${escH(x.kpi_name || x.kpi_code)}: <b>${escH(x.actual)}</b>${x.target ? ' / ' + escH(x.target) : ''}${x.unit ? ' ' + escH(x.unit) : ''}`;
+    actCard(`<p>🎯 ${T(`<b>${rows.length}</b> KPI line${rows.length === 1 ? '' : 's'} waiting for your approval:`, `আপনার অনুমোদনের জন্য <b>${rows.length}</b>টি KPI লাইন অপেক্ষায়:`)}</p><ul>${shown.map(g => `<li><b>${escH(g.name)}</b> · ${escH(monLabel(g.month))}<br><span class="m-muted">${g.rows.slice(0, 6).map(line).join(' · ')}${g.rows.length > 6 ? ' …' : ''}</span></li>`).join('')}</ul>${groups.length > 6 ? `<p class="m-muted">${T(`${groups.length - 6} more people — open My KPIs.`, `আরও ${groups.length - 6} জন — My KPIs খুলুন।`)}</p>` : ''}${NO_UNDO()}`, chips);
+  }
+  function kpiNote(g) {
+    if (!kpiReady()) return;
+    S.flow = { name: 'kpi-note', data: g, step: 'note', handle: text => {
+      const note = String(text).trim();
+      if (note.length < 2) return say(T('Please write what needs to change.', 'কী বদলাতে হবে লিখুন।'), { hold: 0 });
+      S.flow = null;
+      actCard(`<p>${T(`↩️ Send <b>${escH(g.name)}</b>'s ${escH(monLabel(g.month))} KPI report (${g.rows.length} line${g.rows.length === 1 ? '' : 's'}) back, with:`, `↩️ <b>${escH(g.name)}</b>-এর ${escH(monLabel(g.month))}-এর KPI রিপোর্ট (${g.rows.length}টি লাইন) ফেরত পাঠাব, এই নোটসহ:`)}</p><p>“${escH(note.slice(0, 1000))}”</p>${NO_UNDO()}`,
+        [{ label: T('↩️ Send back', '↩️ ফেরত পাঠান'), cls: 'solid', run: () => kpiDecide(g, 'revision', note.slice(0, 1000)) }, { label: T('Cancel', 'বাতিল'), run: () => say(T('Okay, nothing decided. 👍', 'ঠিক আছে, কোনো সিদ্ধান্ত নিইনি। 👍'), { fast: true }) }]);
+    } };
+    say(T(`What needs to change in <b>${escH(g.name)}</b>'s KPI report? (Type <i>cancel</i> to stop.)`, `<b>${escH(g.name)}</b>-এর KPI রিপোর্টে কী বদলাতে হবে? (থামাতে <i>cancel</i> লিখুন।)`), { pose: 'think', noFb: true });
+  }
+  async function kpiDecide(g, decision, note) {
+    if (!kpiReady()) return;
+    let r;
+    try { r = await cloudObj().sb.rpc('kpi_approval_decide', { p_ids: g.rows.map(x => x.id), p_decision: decision, p_note: note || null }); } catch (e) { r = { error: e }; }
+    if (r.error) return say(T('Not saved: ', 'সেভ হয়নি: ') + escH(r.error.message || r.error), { pose: 'concern' });
+    kpiReload();
+    const n = +r.data || 0;
+    if (!n) return say(T('Nothing changed — these were already decided, or are no longer yours to approve.', 'কিছু বদলায়নি — আগেই সিদ্ধান্ত হয়েছে, অথবা এগুলো আর আপনার অনুমোদনের নয়।'), { pose: 'concern' });
+    say(decision === 'approved' ? T(`✅ Approved ${n} KPI line${n === 1 ? '' : 's'} for <b>${escH(g.name)}</b> (${escH(monLabel(g.month))}).`, `✅ <b>${escH(g.name)}</b>-এর ${escH(monLabel(g.month))}-এর ${n}টি KPI লাইন অনুমোদিত।`)
+      : T(`↩️ Sent <b>${escH(g.name)}</b>'s KPI report back for correction.`, `↩️ <b>${escH(g.name)}</b>-এর KPI রিপোর্ট সংশোধনের জন্য ফেরত পাঠানো হয়েছে।`), { pose: 'happy', chips: [{ label: T('🎯 More KPI approvals', '🎯 আরও KPI অনুমোদন'), run: () => showKpiQueue() }] });
+  }
+
+  /* ---- rate a team member (supervisors and the CBDO) ---- */
+  const RATE_PTS = [['quality', 'Quality of work', 'কাজের মান'], ['ownership', 'Ownership and reliability', 'দায়িত্ব ও নির্ভরযোগ্যতা'], ['collaboration', 'Working with others', 'অন্যদের সাথে কাজ'],
+    ['communication', 'Communication', 'যোগাযোগ'], ['initiative', 'Initiative and improvement', 'উদ্যোগ ও উন্নতি']];
+  const nmKey = x => String(x || '').split(' (')[0].toLowerCase().replace(/[^a-z\u0980-\u09ff]/g, '');
+  const isCbdo = () => ((cloudObj() || {}).me || {}).function_key === 'cbdo';
+  const reportsToMe = e => !!e && nmKey(e.supervisor) !== '' && nmKey(e.supervisor) === nmKey((cloudObj().me || {}).name);
+  function canRate(e) { return !!e && e.enroll !== (cloudObj().me || {}).enroll && (reportsToMe(e) || isCbdo()); }
+  const rateMonth = last => { const d = parseD(today()); const m = new Date(d.getFullYear(), d.getMonth() - (last ? 1 : 0), 1); return m.getFullYear() + '-' + pad(m.getMonth() + 1); };
+  /* the people whose name contains every word typed */
+  function rosterMatch(q) {
+    const qw = norm(q).trim().split(' ').filter(w => w.length >= 2);
+    if (!qw.length) return [];
+    const ros = ((cloudObj() || {}).roster || []).filter(e => e.active !== false && String(e.enroll).indexOf('guest:') !== 0);
+    const hit = ros.filter(e => { const nt = norm(e.name).trim().split(' '); return qw.every(w => nt.some(n => n === w || (w.length >= 3 && n.indexOf(w) === 0))); });
+    const exact = hit.filter(e => norm(e.name).trim() === qw.join(' '));
+    return exact.length === 1 ? exact : hit;
+  }
+  function parseRate(t, orig) {
+    const o = String(orig || '').trim();
+    if (!/^ (please |pls )?(rate|score)\b/.test(t) && !/^(রেট|রেটিং)/.test(o)) return null;
+    if (/^ (please |pls )?(rate|score)( (my )?(team|staff|people))? $/.test(t) || /^(রেটিং|রেট)( দাও| করো)?$/.test(o)) return { team: true };
+    let body = o.replace(/^(please\s+|pls\s+)?(rate|score)\s+/i, '').replace(/^(রেটিং দাও|রেটিং|রেট করো|রেট)\s*/, '');
+    let note = '';
+    const nm = /\bnote[:\s]+(.+)$/i.exec(body); if (nm) { note = nm[1].trim().slice(0, 1000); body = body.slice(0, nm.index); }
+    const last = /\b(for )?(last|previous) month\b|গত মাস/i.test(body);
+    body = body.replace(/\b(for )?(last|previous|this) month\b|গত মাসের?|এই মাসের?/ig, ' ');
+    body = enDigitsA(body);
+    const sm = /((?:[\s,]+[1-5]){5})\s*$/.exec(' ' + body);
+    const scores = sm ? sm[1].trim().split(/[\s,]+/).map(Number) : null;
+    if (sm) body = (' ' + body).slice(0, sm.index);
+    const who = body.replace(/\b(for|my|team member|member)\b/ig, ' ').replace(/\s+/g, ' ').trim();
+    if (/^(my team|team|everyone|all)?$/i.test(who)) return { team: true };
+    return { who, scores, month: rateMonth(last), note };
+  }
+  const enDigitsA = s => String(s).replace(/[০-৯]/g, d => String(BN_DIG.indexOf(d)));
+  function rateReady() {
+    if (needsSignIn() || !signedIn()) { say(T('Please sign in first. 🔐', 'আগে সাইন ইন করুন। 🔐'), { pose: 'concern' }); return false; }
+    if (guest()) { say(T('Guests can\'t rate anyone. 🙂', 'অতিথিরা কাউকে রেটিং দিতে পারেন না। 🙂'), { pose: 'concern' }); return false; }
+    return true;
+  }
+  const NOT_RATER = () => T('Rating a team member is for their <b>supervisor</b> and the <b>CBDO</b>. 🔒', 'টিম মেম্বারকে রেটিং দেন তাঁর <b>সুপারভাইজার</b> ও <b>CBDO</b>। 🔒');
+  function startRate(p) {
+    if (!rateReady()) return;
+    const ros = ((cloudObj() || {}).roster || []);
+    if (p.team) {
+      const mine = ros.filter(e => e.active !== false && reportsToMe(e) && e.enroll !== cloudObj().me.enroll);
+      if (!mine.length) return say(isCbdo() ? T('Who should I rate? e.g. <i>rate Rahim 4 4 5 3 4</i> (quality, ownership, working with others, communication, initiative).', 'কাকে রেটিং দেব? যেমন <i>rate Rahim 4 4 5 3 4</i>।') : NOT_RATER(), { pose: 'think' });
+      return actCard(`<p>${T('Who should I rate? The five scores are quality, ownership, working with others, communication and initiative, each 1–5.', 'কাকে রেটিং দেব? পাঁচটি স্কোর: কাজের মান, দায়িত্ব, অন্যদের সাথে কাজ, যোগাযোগ, উদ্যোগ — প্রতিটি ১–৫।')}</p>`,
+        mine.slice(0, 10).map(e => ({ label: '⭐ ' + e.name, run: () => rateFor(e, { scores: null, month: rateMonth(false), note: '' }) })));
+    }
+    if (!p.who) return say(T('Who should I rate? e.g. <i>rate Rahim 4 4 5 3 4</i>.', 'কাকে রেটিং দেব? যেমন <i>rate Rahim 4 4 5 3 4</i>।'), { pose: 'think' });
+    const me = cloudObj().me || {};
+    if (nmKey(p.who) === nmKey(me.name) || rosterMatch(p.who).some(e => e.enroll === me.enroll) && rosterMatch(p.who).length === 1) return say(T('You can\'t rate yourself. 🙂', 'নিজেকে রেটিং দেওয়া যায় না। 🙂'), { pose: 'concern' });
+    const hits = rosterMatch(p.who).filter(e => e.enroll !== me.enroll);
+    if (!hits.length) return say(T(`I couldn't find anyone called “${escH(p.who)}” on the team list.`, `টিম তালিকায় “${escH(p.who)}” নামে কাউকে পাইনি।`), { pose: 'concern' });
+    if (hits.length > 1) return actCard(`<p>${T('Which one?', 'কোনজন?')}</p>`, hits.slice(0, 6).map(e => ({ label: e.name + (e.designation ? ' · ' + String(e.designation).slice(0, 24) : ''), run: () => rateFor(e, p) })));
+    rateFor(hits[0], p);
+  }
+  function rateFor(e, p) {
+    if (!rateReady()) return;
+    if (!canRate(e)) return say(NOT_RATER(), { pose: 'concern' });
+    const d = { e, scores: (p.scores || []).slice(), month: p.month, note: p.note || '' };
+    if (d.scores.length === 5) return rateCard(d);
+    d.scores = [];
+    S.flow = { name: 'rate', data: d, step: 0, handle: rateHandle };
+    rateAsk();
+  }
+  function rateAsk() {
+    const f = S.flow, d = f.data, pt = RATE_PTS[d.scores.length];
+    say(T(`<b>${escH(pt[1])}</b> for ${escH(d.e.name)}? (1 weak – 5 excellent; type <i>cancel</i> to stop)`, `${escH(d.e.name)}-এর <b>${escH(pt[2])}</b>? (১ দুর্বল – ৫ চমৎকার; থামাতে <i>cancel</i>)`), { pose: 'think', noFb: true, hold: 0, chips: [1, 2, 3, 4, 5].map(n => ({ label: String(n), run: () => rateHandle(String(n)) })) });
+  }
+  function rateHandle(text) {
+    const f = S.flow; if (!f || f.name !== 'rate') return;
+    const d = f.data, v = /^\s*([1-5])\s*$/.exec(enDigitsA(text));
+    if (!v) return say(T('Please give a number from 1 to 5.', '১ থেকে ৫-এর মধ্যে একটা সংখ্যা দিন।'), { hold: 0 });
+    d.scores.push(+v[1]);
+    if (d.scores.length < 5) return rateAsk();
+    S.flow = null;
+    rateCard(d);
+  }
+  async function rateCard(d) {
+    let prev = null;
+    try { const r = await cloudObj().sb.from('kpi_assessments').select('*').eq('enroll', d.e.enroll).eq('month', d.month + '-01'); prev = (r && r.data && r.data[0]) || null; } catch (e) { prev = null; }
+    const avg = d.scores.reduce((a, b) => a + b, 0) / 5;
+    const me = (cloudObj().me || {}).enroll;
+    const rep = prev ? `<p class="m-muted">${prev.rated_by && prev.rated_by !== me
+      ? T(`This replaces ${(prev.score * 5).toFixed(1)} from ${escH(has('nameOfEnroll') ? nameOfEnroll(prev.rated_by) : prev.rated_by)}${prev.rated_at ? ', ' + escH(fmtD(String(prev.rated_at).slice(0, 10))) : ''}.`, `এটা ${escH(has('nameOfEnroll') ? nameOfEnroll(prev.rated_by) : prev.rated_by)}-এর দেওয়া ${(prev.score * 5).toFixed(1)}-এর জায়গায় বসবে।`)
+      : T(`This replaces your earlier ${(prev.score * 5).toFixed(1)}.`, `এটা আপনার আগের ${(prev.score * 5).toFixed(1)}-এর জায়গায় বসবে।`)}</p>` : '';
+    actCard(`<p>⭐ ${T(`Rating for <b>${escH(d.e.name)}</b> — ${escH(monLabel(d.month))}`, `<b>${escH(d.e.name)}</b>-এর রেটিং — ${escH(monLabel(d.month))}`)}</p><ul>${RATE_PTS.map((pt, i) => `<li>${escH(T(pt[1], pt[2]))}: ${d.scores[i]}</li>`).join('')}</ul><p>${T(`Average <b>${avg.toFixed(1)}</b> of 5 (15% of the monthly score).`, `গড় <b>${avg.toFixed(1)}</b> / ৫ (মাসিক স্কোরের ১৫%)।`)}</p>${d.note ? `<p>${T('Note', 'নোট')}: “${escH(d.note)}”</p>` : ''}${rep}`,
+      [{ label: T('💾 Save', '💾 সেভ করুন'), cls: 'solid', run: () => saveRate(d) }, { label: T('Cancel', 'বাতিল'), run: () => say(T('Okay, not saved. 👍', 'ঠিক আছে, সেভ করিনি। 👍'), { fast: true }) }]);
+  }
+  async function saveRate(d) {
+    if (!rateReady()) return;
+    const ratings = {}; RATE_PTS.forEach((pt, i) => { ratings[pt[0]] = d.scores[i]; });
+    let r;
+    try { r = await cloudObj().sb.rpc('kpi_assessment_save', { p_enroll: d.e.enroll, p_month: d.month + '-01', p_ratings: ratings, p_note: d.note || null }); } catch (e) { r = { error: e }; }
+    if (r.error) {
+      const msg = String(r.error.message || r.error);
+      return say(T('Not saved: ', 'সেভ হয়নি: ') + escH(msg) + (/supervisor can rate/i.test(msg) && isCbdo() ? '<br>' + T('The System Admin needs to run <code>supabase/kpi_assessments_cbdo.sql</code> once so the CBDO can rate anyone.', 'CBDO যেন যে কাউকে রেটিং দিতে পারেন, সে জন্য সিস্টেম অ্যাডমিনকে একবার <code>supabase/kpi_assessments_cbdo.sql</code> চালাতে হবে।') : ''), { pose: 'concern' });
+    }
+    kpiReload();
+    say(T(`✅ Saved: <b>${escH(d.e.name)}</b> rated ${(d.scores.reduce((a, b) => a + b, 0) / 5).toFixed(1)} of 5 for ${escH(monLabel(d.month))}. You can change it until the month is locked.`, `✅ সেভ হয়েছে: ${escH(monLabel(d.month))}-এ <b>${escH(d.e.name)}</b>-এর রেটিং ${(d.scores.reduce((a, b) => a + b, 0) / 5).toFixed(1)} / ৫। মাস লক হওয়া পর্যন্ত বদলাতে পারবেন।`), { pose: 'happy' });
+  }
   function kbAct(q, orig) {
     const t = q.t, o = String(orig || q.text || '');
     if (/^ (please |pls )?(cancel|withdraw|take back)\b.*\b(leave|ছুটি)\b/.test(t) || /ছুটি.*(বাতিল|ফিরিয়ে)/.test(o)) return () => cancelMine('lv');
     if (/^ (please |pls )?(cancel|withdraw|take back)\b.*\b(movement|tour|out ?station)\b/.test(t) || /(মুভমেন্ট|ট্যুর).*(বাতিল|ফিরিয়ে)/.test(o)) return () => cancelMine('mv');
+    if (/\bkpi\b/.test(t) && /\b(approv\w*|queue|to review|waiting|pending)\b/.test(t) && !ACT_Q.test(t) && !/\b(my kpi report|submit)\b/.test(t)) return () => showKpiQueue();
+    if (/kpi/i.test(o) && /অনুমোদন/.test(o) && !BN_Q.test(o)) return () => showKpiQueue();
+    const rt = parseRate(t, o);
+    if (rt && !ACT_Q.test(t)) return () => startRate(rt);
     const SO = /\b(sign ?-?offs?|signoffs?)\b/;
     if (SO.test(t) && !ACT_Q.test(t) && /^ (please |pls )?(approve|accept) (all|every)\b/.test(t)) return () => showSignoffs(true);
     if (SO.test(t) && !ACT_Q.test(t) && /^ (please |pls )?(my|show( me)?( my)?|review( my)?|open( my)?|list( my)?|any|pending|waiting)\b|\b(waiting|pending|to review|for me)\b/.test(t) && !/\b(send|ask|request)\b/.test(t)) return () => showSignoffs(false);
