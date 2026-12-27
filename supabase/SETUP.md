@@ -202,7 +202,12 @@ The Brand Custodians (offline and digital marketing together) and PR report each
 
 ## Brand Custodian Gateway
 
-Run `supabase/gateway_own_brand.sql` after `schema.sql` (safe to re-run). A custodian, and the supervisor of a custodian, can then change only the records that name them: status, gate, KPI template, files and notes. Names, custodians, adding and deleting stay with the System Admin. The names in "Brand custodians" must match Users & Roles.
+Run `supabase/people_profiles.sql` after `schema.sql` and `mlr.sql` (safe to re-run; it replaces the older `gateway_own_brand.sql`, which must not be run again). The enroll is each employee's unique ID:
+
+- `employees.supervisor_enroll` links a person to their supervisor; the supervisor's name is kept in step.
+- A Gateway record holds `custodianIds`. Tagged people, and their supervisor, can only give the four file links and ask for activation. The System Admin does the rest and can activate without a request.
+- Tagging or removing a Brand person also adds or removes that brand in Marketing Led Revenue coverage.
+- `employee_photos` holds one small profile picture per person. Only that person and the System Admin can change it.
 
 ## Meetings
 

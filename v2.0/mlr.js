@@ -1181,7 +1181,7 @@
   async function editCoverage() {
     const people = cloud.roster.filter(e => e.active !== false).sort((a, b) => (a.function_key || '').localeCompare(b.function_key || '') || a.name.localeCompare(b.name));
     openFormModal({
-      title: 'Who covers which SBU', subtitle: 'Pick a person, then tick their SBUs. Brand Custodians report only the SBUs ticked here; PR reports every SBU. Everyone else, Digital included, gets the sum of their SBUs.',
+      title: 'Who covers which SBU', subtitle: 'Pick a person, then tick their SBUs. Tagging a Brand Custodian in the Brand Custodian Gateway ticks theirs. Brand Custodians report only the SBUs ticked here; PR reports every SBU. Everyone else, Digital included, gets the sum of their SBUs.',
       fields: [{ name: 'enroll', label: 'Person', type: 'select', full: true, required: true, options: [{ value: '', label: 'Choose…' }].concat(people.map(e => ({ value: e.enroll, label: e.name + ' — ' + (FN_KEYS[e.function_key] || '') }))) },
         { name: 'sbus', label: 'SBUs', type: 'checks', full: true, options: M.sbus.map(s => ({ name: s.sbu, label: s.label })) }],
       values: {}, submitLabel: 'Save coverage',
