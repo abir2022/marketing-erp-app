@@ -46,6 +46,15 @@ create trigger employees_link before insert or update of name, supervisor, super
   for each row execute function app.link_person();
 
 -- A new person, or a new spelling of a name, reaches everyone linked to them.
+-- p_doc with one person's old name replaced wherever it stands on its own: a whole value,
+-- one of a list of names, or a name followed by a title in brackets.
+create or replace function app.rename_in(p_doc jsonb, p_old text, p_new text) returns jsonb
+language sql immutable set search_path = public, app as $$
+  select regexp_replace(p_doc::text,
+    '(["·,;/&]\s*)' || regexp_replace(trim(both '"' from to_json(p_old)::text), '([.*+?^${}()|\[\]\\])', '\\\1', 'g') || '(?=\s*["(·,;/&])',
+    '\1' || replace(trim(both '"' from to_json(p_new)::text), '\', '\\'), 'g')::jsonb
+$$;
+
 create or replace function app.spread_name() returns trigger
 language plpgsql security definer set search_path = public, app as $$
 begin
@@ -54,6 +63,11 @@ begin
   update public.employees set supervisor_enroll = new.enroll
    where supervisor_enroll is null and enroll <> new.enroll and app.norm_name(new.name) <> '' and app.norm_name(supervisor) = app.norm_name(new.name);
   if tg_op = 'UPDATE' then
+    if char_length(old.name) > 4 then
+      update public.employee_state set data = app.rename_in(data, old.name, new.name) where position(old.name in data::text) > 0;
+      update public.fn_ops set data = app.rename_in(data, old.name, new.name) where position(old.name in data::text) > 0;
+      update public.docs set data = app.rename_in(data, old.name, new.name) where key <> 'brand' and position(old.name in data::text) > 0;
+    end if;
     update public.docs d set data = d.data where d.key = 'brand' and exists (
       select 1 from jsonb_array_elements(case when jsonb_typeof(d.data->'sbus') = 'array' then d.data->'sbus' else '[]' end) r where r->'custodianIds' ? new.enroll);
   end if;
@@ -189,7 +203,7 @@ create trigger docs_gateway_cover after update on public.docs
   for each row when (new.key = 'brand') execute function app.gateway_cover();
 
 revoke execute on function app.link_person(), app.spread_name(), app.gateway_people(jsonb, jsonb), app.gateway_is_mine(jsonb),
-  app.gateway_custodian_edit(jsonb, jsonb), app.gateway_guard(), app.gateway_cover() from public, anon;
+  app.rename_in(jsonb, text, text), app.gateway_custodian_edit(jsonb, jsonb), app.gateway_guard(), app.gateway_cover() from public, anon;
 
 -- Link the records already there: names become profiles, and each brand gets its name in Marketing Led Revenue.
 do $$
@@ -205,6 +219,13 @@ begin
       from jsonb_array_elements(d.data->'sbus') with ordinality a(v, i)))
    where d.key = 'brand' and jsonb_typeof(d.data->'sbus') = 'array' and jsonb_array_length(d.data->'sbus') > 0;
 end $$;
+
+-- The organogram shows a registered person by enroll; keep the stored name the same as the profile.
+update public.docs d set data = jsonb_set(d.data, '{orgChart}', (
+    select jsonb_agg(case when e.enroll is not null and a.v->>'name' is distinct from e.name then a.v || jsonb_build_object('name', e.name) else a.v end order by a.i)
+      from jsonb_array_elements(d.data->'orgChart') with ordinality a(v, i) left join public.employees e on e.enroll = a.v->>'enroll'))
+ where d.key = 'orgchart' and jsonb_typeof(d.data->'orgChart') = 'array' and exists (
+    select 1 from jsonb_array_elements(d.data->'orgChart') v join public.employees e on e.enroll = v->>'enroll' where v->>'name' is distinct from e.name);
 
 -- ---------------------------------------------------------------- 5. Profile pictures
 -- One small picture per person (the app shrinks it to 192 x 192). Everyone on the team

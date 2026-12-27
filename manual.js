@@ -390,7 +390,7 @@
       ['Undo also works with Ctrl+Z.', 'Drag a box **onto** another to put it under that box, or onto its left or right **edge** to put it beside it. Its team moves with it.', 'Drag a person from this list to add them.'])],
     steps: ['Press **Export** first, so you have a copy.', 'Drag boxes, or press **+ Add** and choose **Position** (a job) or **Unit** (a team).', 'For a person who uses the MMS, choose them under “Person who is a system user”, so their box opens their profile.', 'A vacant job: leave the person empty.'],
     ex: ['Nila moves to Digital', ['Drag Nila’s box onto **Unit: Digital**.', 'In Users & Roles change her function to **Digital**: the chart does not do that for you.']],
-    admin: ['The organogram is a picture of the structure. It does not change roles, functions or who approves whose work: set the supervisor in Users & Roles.'],
+    admin: ['A registered employee is shown from their profile (by enroll). Type a name only for someone who is not registered; if you type a registered name, it is linked to the profile for you.', 'The organogram is a picture of the structure. It does not change roles, functions or who approves whose work: set the supervisor in Users & Roles.'],
     fix: [['Dropped in the wrong place', 'Press **Undo**.'], ['The whole chart is wrong after an import', 'Import the file you exported before.']]
   });
 
