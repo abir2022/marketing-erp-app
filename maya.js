@@ -1075,7 +1075,7 @@
     { pose: 'talk', chips: [{ label: '🏛 Open the Gateway', run: () => go('gateway') }] });
   }
   function kbSbu(q) {
-    const t = q.t, sb = arr('sbus');
+    const t = q.t, sb = window.gwVisible ? window.gwVisible(arr('sbus')) : arr('sbus');   /* a Brand Custodian: their own brands */
     if (!sb.length) return null;
     const hit = sb.find(s => { const n = norm(s.name).trim(); return n.length >= 3 && (t.indexOf(' ' + n + ' ') !== -1); });
     if (hit) return () => sbuCard(hit);

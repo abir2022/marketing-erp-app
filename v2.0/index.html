@@ -9159,24 +9159,32 @@ function sbuForm(sb) {
   const isEdit = !!sb;
   const o = sb || { no: (state.sbus || []).reduce((mx, x) => Math.max(mx, Number(x.no) || 0), 0) + 1, name: '', sector: 'Building Materials', custodian: '', gateway: 'Activate', gate: 'G0', guide: false, icp: false, kb: false, audit: false, kpiTemplate: 'L1 / N1 / ER / SR / pSoV', notes: '' };
   openFormModal({
-    title: isEdit ? 'Edit gateway record' : 'Add SBU to gateway',
-    subtitle: 'One gateway record per SBU · brand custodian role only — no individual names.',
+    title: isEdit ? 'Edit gateway record' + (gwLimited() ? ' — ' + o.name : '') : 'Add SBU to gateway',
+    subtitle: gwLimited() ? 'Paste the link of each gateway file. A file with a link counts as attached.' : 'One gateway record per SBU · the custodian names decide who can see and edit it.',
     fields: [
       { name: 'name', label: 'SBU / business', type: 'text', required: true, full: true },
       { name: 'sector', label: 'Sector', type: 'select', required: true, options: SECTOR_OPTIONS.map(v => ({ value: v, label: v })) },
-      { name: 'custodian', label: 'Brand custodian role', type: 'text', placeholder: 'Brand Custodian — ACCL' },
-      { name: 'gateway', label: 'Gateway status', type: 'select', required: true, options: Object.keys(GW_STATUS).map(k => ({ value: k, label: GW_STATUS[k].label })), hint: 'Only Active is counted on the Control Tower. Ticking the evidence boxes does not change it.' },
+      { name: 'custodian', label: 'Brand custodians', type: 'text', full: true, placeholder: 'Full names, separated by ·', hint: 'Names exactly as in Users & Roles. These people (and their supervisor) can see and edit this record.' },
+      { name: 'gateway', label: 'Gateway status', type: 'select', required: true, options: Object.keys(GW_STATUS).map(k => ({ value: k, label: GW_STATUS[k].label })), hint: 'Only Active is counted on the Control Tower. Attaching the files does not change it.' },
       { name: 'gate', label: 'Current gate', type: 'select', required: true, options: ['G0', 'G1', 'G2', 'G3', 'G4'].map(g => ({ value: g, label: g + ' — ' + ({ G0: 'Register', G1: 'Plan', G2: 'Evidence', G3: 'Review', G4: 'Renew' })[g] })) },
       { name: 'kpiTemplate', label: 'Per-SBU KPI template', type: 'text', placeholder: 'L1 / N1 / ER / SR / pSoV' },
       { name: 'guide', label: 'Brand guideline attached', type: 'checkbox' },
       { name: 'icp', label: 'ICP evidence attached', type: 'checkbox' },
       { name: 'kb', label: 'Knowledge base attached', type: 'checkbox' },
-      { name: 'audit', label: 'Audit evidence attached', type: 'checkbox' },
-      { name: 'notes', label: 'Notes', type: 'textarea', full: true, rows: 2 }
-    ],
+      { name: 'audit', label: 'Audit evidence attached', type: 'checkbox' }
+    ].filter(f => !gwLimited() || ['name', 'sector', 'custodian', 'guide', 'icp', 'kb', 'audit'].indexOf(f.name) === -1)
+      .concat(GW_FILES.map(f => ({ name: f[1], label: f[3] + ' — file link', type: 'text', full: true, placeholder: 'https://…' })))
+      .concat([{ name: 'notes', label: 'Notes', type: 'textarea', full: true, rows: 2 }]),
     values: o,
     submitLabel: isEdit ? 'Save changes' : 'Add to gateway',
     onSubmit(v) {
+      for (const f of GW_FILES) {
+        v[f[1]] = String(v[f[1]] || '').trim();
+        if (v[f[1]] && !/^https?:\/\//i.test(v[f[1]])) { toast(f[3] + ': the link must start with http:// or https://', 'warning'); return false; }
+        if (v[f[1]]) v[f[0]] = true;
+        else if (gwLimited() && o[f[1]]) v[f[0]] = false;   /* the custodian took their link away */
+      }
+      if (gwLimited()) { Object.assign(sb, v); toast('Gateway record updated.'); save(); renderView(); return; }
       /* the form has no number field: keep the record's own number, unless it is missing, repeated or past the end */
       const taken = state.sbus.filter(x => x !== sb).map(x => Number(x.no));
       const last = state.sbus.length + (isEdit ? 0 : 1);
@@ -9189,7 +9197,45 @@ function sbuForm(sb) {
   });
 }
 
-function evChip(label, ok) {
+/* Who works on which brand: the names on each Gateway record. A Brand team member sees and edits the records that
+   name them or someone who reports to them; Strategic Planning, the CBDO and the System Admin see every record.
+   The database applies the same rule to every save (supabase/gateway_own_brand.sql). */
+const GW_FILES = [['guide', 'guideLink', 'Guide', 'Brand guideline'], ['icp', 'icpLink', 'ICP', 'ICP evidence'], ['kb', 'kbLink', 'KB', 'Knowledge base'], ['audit', 'auditLink', 'Audit', 'Audit evidence']];
+const BRAND_FULL = { AAFL: 'Akij Agro Feed Ltd.', ACCL: 'Akij Cement Company Ltd.', AEL: 'Akij Essentials Ltd.', AIL: 'Akij Ispat Ltd.', APDL: 'Akij Property Development Ltd.',
+  ARMCL: 'Akij Ready Mix Concrete Ltd.', 'Akij Air': 'Akij Air Service Ltd.', 'Akij Mediplex': 'Akij Mediplex Ltd.', Benzol: 'Benzol Lubricants', Tyre: 'Akij Tyre' };
+function gwNames(s) { return String((s && s.custodian) || '').split(/\s*[·,;\/&]\s*/).map(normName).filter(Boolean); }
+function gwLimited() { return cloudSignedIn() && cloud.me.function_key === 'brand' && !seesAll(); }
+function gwMine(s) {
+  const mine = [cloud.me.name].concat(mySubordinates().map(e => e.name)).map(normName);
+  return gwNames(s).some(n => mine.indexOf(n) !== -1);
+}
+function gwVisible(list) { return gwLimited() ? (list || []).filter(gwMine) : (list || []); }
+/* false (with a message) when a Brand team member tries to change a record that is not theirs */
+function gwMayEdit(s) {
+  if (!gwLimited() || (s && gwMine(s))) return true;
+  toast(s ? 'You can change only your own brand\'s gateway record.' : 'Only the System Admin adds or deletes gateway records.', 'warning');
+  return false;
+}
+/* the signed-in person's team: everyone in their function; for Brand, the people on the same brands; and always their own reports */
+function myTeamPeople() {
+  if (!cloudSignedIn() || isGuest()) return [];
+  const act = cloud.roster.filter(e => e.active !== false), subs = mySubordinates().map(e => e.enroll), fn = cloud.me.function_key;
+  const names = {};
+  if (fn === 'brand') gwVisible(state.sbus).forEach(s => gwNames(s).forEach(n => { names[n] = 1; }));
+  return act.filter(e => e.enroll === cloud.me.enroll || subs.indexOf(e.enroll) !== -1
+    || (e.function_key === fn && (fn !== 'brand' || myRole() === 'lead' || names[normName(e.name)])));
+}
+/* "Welcome to Akij Agro Feed Ltd." for a Brand Custodian; '' for everyone else */
+function brandWelcome() {
+  if (!gwLimited()) return '';
+  const me = normName(cloud.me.name);
+  const own = (state.sbus || []).filter(s => gwNames(s).indexOf(me) !== -1).map(s => BRAND_FULL[s.name] || s.name);
+  if (!own.length) return '';
+  return 'Welcome to ' + (own.length > 1 ? own.slice(0, -1).join(', ') + ' & ' + own[own.length - 1] : own[0]);
+}
+function evChip(label, ok, link) {
+  const u = safeUrl(link);
+  if (u) return `<a class="badge success" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="${esc(label + ' — open the file')}">${esc(label)} ✓ ${icon('external', 11)}</a>`;
   return `<span class="badge ${ok ? 'success' : 'neutral'}" title="${esc(label + (ok ? ' — attached' : ' — missing'))}">${esc(label)} ${ok ? '✓' : '—'}</span>`;
 }
 
@@ -9204,13 +9250,15 @@ function gwFixNumbers() {
   return true;
 }
 function renderGateway() {
-  if (canWriteDoc('brand') && gwFixNumbers()) save();
+  if (canWriteDoc('brand') && !gwLimited() && gwFixNumbers()) save();
+  const own = gwLimited(), recs = gwVisible(state.sbus);
   const mk = marketingMetrics();
   const q = F('gateway.q').toLowerCase();
   const fSector = F('gateway.sector');
   const fStatus = F('gateway.status');
 
-  const list = mk.sbus.filter(s => {
+  const list = recs.filter(s => {
+    if (own) return true;   /* a custodian's page has no filters */
     if (fSector && s.sector !== fSector) return false;
     if (fStatus && s.gateway !== fStatus) return false;
     if (q) {
@@ -9227,15 +9275,16 @@ function renderGateway() {
       <td>
         <div class="cell-title">${esc(s.name)}</div>
         ${s.notes ? `<div class="cell-sub">${esc(truncate(s.notes, 70))}</div>` : ''}
+        ${own ? `<button type="button" class="btn sm primary mt-8" data-action="edit-sbu" data-id="${esc(s.id)}">Edit &amp; add file links</button>` : ''}
       </td>
       <td>${esc(s.sector || '—')}</td>
       <td>${esc(s.custodian || '—')}</td>
       <td>${inlineSelect('gateway-status', s.id, Object.keys(GW_STATUS).map(k => ({ value: k, label: GW_STATUS[k].label })), s.gateway, 'gw-' + s.gateway)}</td>
       <td class="nowrap">${badge(s.gate || '—', 'neutral')}</td>
-      <td class="nowrap">${evChip('Guide', s.guide)} ${evChip('ICP', s.icp)} ${evChip('KB', s.kb)} ${evChip('Audit', s.audit)}</td>
+      <td class="nowrap">${GW_FILES.map(f => evChip(f[2], s[f[0]], s[f[1]])).join(' ')}</td>
       <td class="right nowrap">
         ${iconBtn('edit-sbu', s.id, 'edit', 'Edit gateway record')}
-        ${iconBtn('delete-sbu', s.id, 'trash', 'Delete gateway record', 'danger-hover')}
+        ${own ? '' : iconBtn('delete-sbu', s.id, 'trash', 'Delete gateway record', 'danger-hover')}
       </td>
     </tr>`;
   }).join('');
@@ -9249,8 +9298,8 @@ function renderGateway() {
   }).join('');
 
   return `
-    ${pageHead('Brand Custodian Gateway', 'Brand Custodian Gateway', 'One gateway record per SBU · G0 Register → G1 Plan → G2 Evidence → G3 Review → G4 Renew · 13 brands across 5 sectors', addBtn('add-sbu', 'SBU'))}
-    <div class="stat-grid">
+    ${pageHead('Brand Custodian Gateway', 'Brand Custodian Gateway', 'One gateway record per SBU · G0 Register → G1 Plan → G2 Evidence → G3 Review → G4 Renew · ' + (own ? 'your brand' + (recs.length === 1 ? '' : 's') : '13 brands across 5 sectors'), own ? '' : addBtn('add-sbu', 'SBU'))}
+    ${own ? `<div class="callout">${icon('folder', 18)}<div><strong>Your brand${recs.length === 1 ? '' : 's'} only.</strong> Press <em>Edit &amp; add file links</em> to paste the links of the brand guideline, ICP, knowledge base and audit files, and to update the status.</div></div>` : `<div class="stat-grid">
       ${statCard('Gateway records', String(mk.sbuTotal), '13 brands')}
       ${statCard('Active (ICP)', String(mk.gcount.Active), mk.gatewayRatio + '% of all records', 'tone-success')}
       ${statCard('Not active yet', String(mk.gcount.Activate), 'G0–G1 — activate by 28 Feb 2027', 'tone-warning')}
@@ -9260,11 +9309,11 @@ function renderGateway() {
       ${searchInput('gateway.q', 'Search SBUs, sectors, custodians…')}
       ${filterSelect('gateway.sector', SECTOR_OPTIONS.map(s => ({ value: s, label: s })), 'All sectors')}
       ${filterSelect('gateway.status', Object.keys(GW_STATUS).map(k => ({ value: k, label: GW_STATUS[k].label })), 'All gateway status')}
-    </div>
-    <div class="table-wrap">
+    </div>`}
+    <div class="table-wrap${own ? ' mt-16' : ''}">
       <table class="data-table">
-        <thead><tr><th scope="col">#</th><th scope="col">SBU / business</th><th scope="col">Sector</th><th scope="col">Brand custodian role</th><th scope="col">Gateway status</th><th scope="col">Gate</th><th scope="col">Evidence</th><th scope="col" class="right">Actions</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="9">${emptyState('building', 'No gateway records found', 'Adjust filters or add an SBU to the gateway.')}</td></tr>`}</tbody>
+        <thead><tr><th scope="col">#</th><th scope="col">SBU / business</th><th scope="col">Sector</th><th scope="col">Brand custodians</th><th scope="col">Gateway status</th><th scope="col">Gate</th><th scope="col">Evidence</th><th scope="col" class="right">Actions</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="9">${own ? emptyState('building', 'No brand is linked to you yet', 'Ask the System Admin to add your name to your brand\'s gateway record.') : emptyState('building', 'No gateway records found', 'Adjust filters or add an SBU to the gateway.')}</td></tr>`}</tbody>
       </table>
     </div>
     <div class="grid-2 mt-16">
@@ -9281,13 +9330,13 @@ function renderGateway() {
           </tbody>
         </table></div>
       </div>
-      <div class="card">
+      ${own ? '' : `<div class="card">
         <div class="card-head"><div><h3>Sector coverage</h3><p class="card-sub">Active vs total gateway records · 7 sectors</p></div></div>
         <div class="table-wrap flat"><table class="data-table">
           <thead><tr><th scope="col">Sector</th><th scope="col">SBUs</th><th scope="col">Active</th><th scope="col">Active %</th></tr></thead>
           <tbody>${sectorRows}</tbody>
         </table></div>
-      </div>
+      </div>`}
     </div>
   `;
 }
@@ -10527,8 +10576,10 @@ function renderEvidence() {
 
   const categories = Array.from(new Set((state.evidence || []).map(e => e.category).filter(Boolean)));
 
-  const tab = activeTab('evidence', 'register');
-  const tabsHtml = renderTabs('evidence', [{ id: 'register', label: 'Document register' }, { id: 'submitted', label: 'Submitted by employees' }], tab);
+  /* the register holds every function's documents: only Strategic Planning, the CBDO and above see it */
+  const evAll = !cloudSignedIn() || seesAll() || isStrategic();
+  const tab = evAll ? activeTab('evidence', 'register') : 'submitted';
+  const tabsHtml = !evAll ? '' : renderTabs('evidence', [{ id: 'register', label: 'Document register' }, { id: 'submitted', label: 'Submitted by employees' }], tab);
   if (tab === 'submitted') return `
     ${pageHead('Governance', 'Evidence & Documented Information', 'Documents employees attached to their tasks, with the task and date', '')}
     ${tabsHtml}
@@ -11961,7 +12012,7 @@ function renderFnWorkspace(key) {
       ${p.name === currentProfileName() ? '' : `<button type="button" class="btn sm" data-action="switch-profile" data-name="${esc(p.name)}">Switch</button>`}</div>`).join('');
 
   return `
-    ${pageHead('Function workspace' + (mine ? ' · your function' : ''), fnName, esc(fn.owner) + ' · ' + fn.proc.join(' · ') + ' — log this function\'s operations here; daily JD tasks live in My Tasks.', addHtml)}
+    ${pageHead(key === 'brand' && brandWelcome() ? fnName : 'Function workspace' + (mine ? ' · your function' : ''), (key === 'brand' && brandWelcome()) || fnName, esc(fn.owner) + ' · ' + fn.proc.join(' · ') + ' — log this function\'s operations here; daily JD tasks live in My Tasks.', addHtml)}
     ${wrOn ? wrTabsHtml(reg.id, reg.id) : ''}
     <div class="kpi-grid">
       ${kpiCard('clipboard', 'blue', 'Open items', st.open, st.list.length + ' logged in total')}
@@ -11972,7 +12023,7 @@ function renderFnWorkspace(key) {
     ${renderFnInsights(key)}
     ${sections ? `<div class="card mt-16"><div class="card-head"><div><h3>${esc(fnName)} sections</h3><p class="card-sub">Registers this function owns</p></div></div><div class="chip-row">${sections}</div></div>` : ''}
     <div class="card mt-16">
-      <div class="card-head"><div><h3>Function operations</h3><p class="card-sub">Function-wise activities logged by the team</p></div></div>
+      <div class="card-head"><div><h3>Function operations</h3><p class="card-sub">${key === 'brand' ? 'Shared work log of the Brand team: a <strong>brand activity</strong> is one piece of brand work, such as an asset approval, brand plan, packaging or competitor review. Your daily tasks stay in My Tasks.' : 'Function-wise activities logged by the team'}</p></div></div>
       ${regs.length > 1 ? renderTabs(view, regs.map(r => ({ id: r.id, label: r.label + ' (' + st.list.filter(o => o.reg === r.id).length + ')' })), reg.id) : ''}
       <div class="toolbar">
         ${searchInput(qKey, 'Search ' + reg.label.toLowerCase() + '…')}
@@ -12660,14 +12711,14 @@ function renderFnInsights(key) {
 }
 
 /* ---- Documentation: every document employees attached to their tasks ---- */
-/* Evidence & Docs › Submitted by employees: each person sees their own function's team (teammates'
-   evidence); Strategic Planning, the CBDO and the other see-all roles see every employee. The database
+/* Evidence & Docs › Submitted by employees: each person sees themself, their teammates and their own reports
+   (myTeamPeople: for Brand, the people on the same brands); Strategic Planning, the CBDO and the other see-all roles see every employee. The database
    rule on calendars (es_read) gives the same reach. */
 function evidenceScope() {
   if (!cloudSignedIn() || isGuest() || !cloud.me) return null;
   const act = cloud.roster.filter(e => e.active !== false);
   if (seesAll() || isStrategic()) return { all: true, people: act };
-  return { all: false, people: act.filter(e => e.function_key === cloud.me.function_key) };
+  return { all: false, people: myTeamPeople() };
 }
 const evData = { key: '', at: 0, loading: false, error: '', cal: {}, people: [] };
 function evDataKey() { return cloud.me ? cloud.me.enroll + '|' + cloud.me.function_key + '|' + cloud.me.role : ''; }
@@ -12730,7 +12781,7 @@ function renderSubmittedDocs() {
   const ppl = [].concat.apply([], fns.filter(f => !ff || f === ff).map(f => fnTeamSort(evData.people.filter(e => e.function_key === f), f)
     .map(e => ({ value: e.enroll, label: e.name, group: ff ? '' : FN_KEYS[f] }))));
   return `
-    <div class="callout">${icon('folder', 18)}<div><strong>Documents attached to tasks</strong> — every evidence link or note employees added to their activities, with the task and dates. You see ${scope.all ? 'every employee\'s documents' : 'documents from your own team, ' + esc(FN_KEYS[cloud.me.function_key] || 'your function') + ' — other teams cannot see them'}; Strategic Planning and the CBDO see all. Links open in a new tab.</div></div>
+    <div class="callout">${icon('folder', 18)}<div><strong>Documents attached to tasks</strong> — every evidence link or note employees added to their activities, with the task and dates. You see ${scope.all ? 'every employee\'s documents' : 'your own documents and those of your teammates'}; Strategic Planning and the CBDO see all. Links open in a new tab.</div></div>
     <div class="stat-grid">
       ${statCard('Documents', String(list.length), 'Tasks with evidence attached')}
       ${statCard('People', String(new Set(list.map(x => x.e.enroll)).size), 'who attached at least one')}
@@ -14905,9 +14956,9 @@ function handleAction(action, id, el) {
     case 'flow-step-add': case 'flow-step-edit': case 'flow-step-move': case 'flow-step-del':
     case 'flow-node-add': case 'flow-node-edit': case 'flow-node-del': case 'flow-reset': flowAction(el.dataset.action, id, el); return;
     case 'delete-process': { const p = find(state.processes); if (p) askDelete('process', p.name, () => { state.processes = state.processes.filter(x => x.id !== id); }); return; }
-    case 'add-sbu': sbuForm(null); return;
-    case 'edit-sbu': { const sb = find(state.sbus); if (sb) sbuForm(sb); return; }
-    case 'delete-sbu': { const sb = find(state.sbus); if (sb) askDelete('SBU', sb.name, () => { state.sbus = state.sbus.filter(x => x.id !== id); }); return; }
+    case 'add-sbu': if (gwMayEdit(null)) sbuForm(null); return;
+    case 'edit-sbu': { const sb = find(state.sbus); if (sb && gwMayEdit(sb)) sbuForm(sb); return; }
+    case 'delete-sbu': { const sb = find(state.sbus); if (sb && gwMayEdit(gwLimited() ? null : sb)) askDelete('SBU', sb.name, () => { state.sbus = state.sbus.filter(x => x.id !== id); }); return; }
     case 'add-campaign': campaignForm(null); return;
     case 'edit-campaign': { const cm = find(state.campaigns); if (cm) campaignForm(cm); return; }
     case 'delete-campaign': { const cm = find(state.campaigns); if (cm) askDelete('campaign / scheme', cm.name, () => { state.campaigns = state.campaigns.filter(x => x.id !== id); }); return; }
@@ -14999,6 +15050,7 @@ function handleChange(el) {
   } else if (change === 'gateway-status') {
     const sb = findById(state.sbus, id);
     if (!sb) return;
+    if (!gwMayEdit(sb)) { renderView(); return; }
     sb.gateway = el.value;
     save(); renderView();
     toast('Gateway status updated.');

@@ -576,13 +576,18 @@
     if (D.err) return errBox(D.err, 'kpim-deleg-reload');
     if (!D.rows) return loadingBox('Loading your delegate…');
     const cur = D.rows[0], emps = D.emps || [];
+    /* a supervisor chooses from their own team and their own supervisor; someone with no reports has nothing to delegate */
+    const all = typeof seesAll !== 'function' || seesAll() || isStrategic(), sup = all ? null : supervisorOf(cloud.me);
+    if (!all && !cur && !mySubordinates().length) return '';
+    const team = all ? [] : myTeamPeople().map(e => e.enroll).concat(sup ? [sup.enroll] : []);
+    const pick = all ? emps : emps.filter(e => team.indexOf(e.enroll) !== -1);
     const from = todayDhaka(), to = addDays(from, 7);
     const who = id => { const e = emps.find(x => x.enroll === id); return e ? esc(e.name) + ' (' + esc(e.enroll) + ')' : esc(id); };
     const status = cur ? `<b>${who(cur.delegate_enroll)}</b> decides your team's reports from ${esc(cur.starts_on)} to ${esc(cur.ends_on)}.` : 'No delegate is set, so reports wait for you.';
     return `<div class="card kpim-deleg mt-16"><div class="kpim-h"><h3>Away? Name a delegate</h3></div>
       <p class="kpim-note">${status} Your delegate can approve or ask for a revision on your team's reports during that time. One delegate, up to 90 days.</p>
       <div class="kpim-deleg-form">
-        <select id="kpimDelegate" class="input filter-select" aria-label="Delegate">${emps.map(e => `<option value="${esc(e.enroll)}">${esc(e.name)} (${esc(e.enroll)})</option>`).join('')}</select>
+        <select id="kpimDelegate" class="input filter-select" aria-label="Delegate">${pick.map(e => `<option value="${esc(e.enroll)}">${esc(e.name)} (${esc(e.enroll)})</option>`).join('')}</select>
         <input id="kpimDelFrom" type="date" class="input" value="${from}" aria-label="From">
         <input id="kpimDelTo" type="date" class="input" value="${to}" aria-label="To">
         <button type="button" class="btn primary" data-action="kpim-deleg-save">Save delegate</button>
