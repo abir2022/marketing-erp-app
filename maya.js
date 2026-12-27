@@ -1077,12 +1077,15 @@
   function kbSbu(q) {
     const t = q.t, sb = window.gwVisible ? window.gwVisible(arr('sbus')) : arr('sbus');   /* a Brand Custodian: their own brands */
     if (!sb.length) return null;
-    const hit = sb.find(s => { const n = norm(s.name).trim(); return n.length >= 3 && (t.indexOf(' ' + n + ' ') !== -1); });
+    /* an SBU that holds several brands: list them */
+    const inSbu = window.buOf ? sb.filter(s => { const n = norm(window.buOf(s).name).trim(); return n.length >= 3 && t.indexOf(' ' + n + ' ') !== -1; }) : [];
+    if (inSbu.length > 1) return () => ans(`<p>🏢 ${escH(window.buOf(inSbu[0]).name)} has ${inSbu.length} brands:</p>` + listHtml(inSbu.map(s => `<b>${escH(s.name)}</b> — ${escH(s.custodian || 'no custodian')} · ${isActiveGw(s) ? '🟢' : '🟡'}`)), { pose: 'point' });
+    const hit = inSbu[0] || sb.find(s => { const n = norm(s.name).trim(); return n.length >= 3 && (t.indexOf(' ' + n + ' ') !== -1); });
     if (hit) return () => sbuCard(hit);
     if (/\b(sbu|sbus|gateway|gateways|brands|business units)\b/.test(t)) {
-      if (/\b(not active|inactive|pending|to activate|not yet)\b/.test(t)) { const l = sb.filter(s => !isActiveGw(s)); return () => ans(`<p>🟡 ${l.length} SBU gateway${l.length !== 1 ? 's are' : ' is'} not active yet:</p>` + listHtml(l.map(s => `<b>${escH(s.name)}</b> — ${escH(s.gateway)} · ${escH(s.custodian || 'no custodian')}`)), { pose: 'concern' }); }
-      if (/\b(active|how many|count|status)\b/.test(t)) { const a = sb.filter(isActiveGw); return () => ans(`<p>🏛 <b>${a.length} of ${sb.length}</b> SBU gateways are active (${Math.round(a.length / sb.length * 100)}%).</p>` + (a.length < sb.length ? `<p>Not yet: ${sb.filter(s => !isActiveGw(s)).map(s => escH(s.name)).join(', ')}</p>` : ''), { pose: 'talk' }); }
-      if (/\b(list|all|which|our)\b/.test(t)) return () => ans(`<p>🏢 ${sb.length} SBUs:</p>` + listHtml(sb.map(s => `<b>${escH(s.name)}</b> — ${escH(s.sector)} · ${isActiveGw(s) ? '🟢' : '🟡'}`), 15), { pose: 'point' });
+      if (/\b(not active|inactive|pending|to activate|not yet)\b/.test(t)) { const l = sb.filter(s => !isActiveGw(s)); return () => ans(`<p>🟡 ${l.length} brand gateway${l.length !== 1 ? 's are' : ' is'} not active yet:</p>` + listHtml(l.map(s => `<b>${escH(s.name)}</b> — ${escH(s.gateway)} · ${escH(s.custodian || 'no custodian')}`)), { pose: 'concern' }); }
+      if (/\b(active|how many|count|status)\b/.test(t)) { const a = sb.filter(isActiveGw); return () => ans(`<p>🏛 <b>${a.length} of ${sb.length}</b> brand gateways are active (${Math.round(a.length / sb.length * 100)}%).</p>` + (a.length < sb.length ? `<p>Not yet: ${sb.filter(s => !isActiveGw(s)).map(s => escH(s.name)).join(', ')}</p>` : ''), { pose: 'talk' }); }
+      if (/\b(list|all|which|our)\b/.test(t)) return () => ans(`<p>🏢 ${sb.length} brands:</p>` + listHtml(sb.map(s => `<b>${escH(s.name)}</b> — ${escH(s.sector)} · ${isActiveGw(s) ? '🟢' : '🟡'}`), 15), { pose: 'point' });
     }
     if (/\bcustodian\b/.test(t)) {
       const nm = findPeople(q.toks);
