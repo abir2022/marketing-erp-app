@@ -1763,6 +1763,7 @@ body.org-dnd, body.org-dnd * { cursor: grabbing !important; user-select: none; }
 .bu-brand-h { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .bu-brand-h h4 { margin: 0; font-size: 15px; }
 .bu-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.pf-manage { margin-bottom: 16px; }
 .bu-acts { display: flex; align-items: center; gap: 6px; }
 .bu-pf { margin: 12px 0 0; display: grid; gap: 8px; }
 .bu-pf dt { font-size: 12px; color: var(--text-3); }
@@ -7094,6 +7095,8 @@ function closeModal() {
   modalState = null;
   /* a form closed without submitting can undo what opened it */
   if (ms && ms.onCancel && !ms.submitted) ms.onCancel();
+  const back = pfBack; pfBack = '';
+  if (back) orgProfileModal(back);
 }
 
 /* ---------------- Searchable dropdown ("combo") for form fields: type to filter, or open the full list ---------------- */
@@ -8179,6 +8182,132 @@ function orgDirectoryHtml() {
     </table></div></div>`;
 }
 
+/* ---- the System Admin changes everything about a person from their profile ----
+   Each part is saved where it already lives: the team list, the organogram, the brands' custodians and the revenue
+   coverage. The pages, rights and the access chart follow by themselves. */
+let pfBack = '';   /* the profile to return to when the form opened from it is closed */
+async function pfOpen(enroll, open) {
+  if (!isAdmin()) return;
+  if ($('#modalForm')) { toast('Save or close the form behind this profile first.', 'warning'); return; }
+  await open();
+  if (!$('#modalForm')) return;
+  $('#pfRoot').innerHTML = '';
+  pfBack = enroll;
+}
+/* nobody may end up above their own supervisor: an overdue approval would go round in circles */
+function supervisorLoop(e, sup) {
+  for (let x = sup, n = 0; x && n < 50; x = supervisorOf(x), n++) {
+    if (x.enroll === e.enroll) { toast('Not saved: ' + sup.name + ' already reports to ' + e.name + ', directly or through others.', 'warning'); return true; }
+  }
+  return false;
+}
+async function pfWorkForm(enroll) {
+  const e = rosterBy('enroll', enroll), self = enroll === cloud.me.enroll;
+  if (!e) return;
+  const [rs, rc] = await Promise.all([cloud.sb.from('mlr_sbus').select('sbu,label').order('sort'), cloud.sb.from('mlr_cover').select('sbu').eq('enroll', enroll)]).catch(() => [{ error: 1 }, { error: 1 }]);
+  const rev = rs.error || rc.error ? null : rs.data || [], had = rev ? (rc.data || []).map(c => c.sbu) : [];
+  const post = orgList().find(n => String(n.enroll) === String(enroll)), place = (post && post.parent) || '';
+  const sup = (supervisorOf(e) || {}).enroll || (e.supervisor ? '?' : '');
+  const mine = (state.sbus || []).filter(s => gwIds(s).indexOf(enroll) !== -1).map(s => s.id);
+  const on = l => l.reduce((m, k) => { m[k] = true; return m; }, {});
+  const opts = o => Object.keys(o).map(k => ({ value: k, label: o[k] }));
+  openFormModal({
+    title: 'Edit ' + e.name, size: 'lg', subtitle: 'Enroll ' + e.enroll + ' · every section of the MMS follows what you save here.',
+    fields: [
+      { name: 'designation', label: 'Designation', type: 'text' },
+      { name: 'function_key', label: 'Function', type: 'select', required: true, options: Object.keys(FN_KEYS).concat(FN_KEYS[CBDO_KEY] && Object.keys(FN_KEYS).indexOf(CBDO_KEY) === -1 ? [CBDO_KEY] : []).map(k => ({ value: k, label: FN_KEYS[k] })) },
+      { name: 'sup', label: 'Supervisor', type: 'select', options: supervisorOptions(e), hint: 'Approves their KPIs, leave, movement and revenue reports.' },
+      self ? null : { name: 'role', label: 'Role in the system', type: 'select', required: true, options: opts(ROLE_LABELS) },
+      e.active === false ? null : { name: 'team', label: 'Team (place in the organogram)', type: 'combo', full: true, placeholder: post ? 'Search a team, section or person…' : 'Not in the organogram yet: search a team, section or person…', options: orgParentOptions(post && post.id).filter(o => o.value), hint: 'They move under the box you choose, together with the people under them. Choose a vacant position to put them in it.' },
+      { name: 'brands', label: 'Brand custodian of', type: 'multi', full: true, placeholder: 'Search a brand or SBU…', options: buList().reduce((l, u) => l.concat(buBrands(u.id).map(s => ({ name: s.id, label: s.name, chip: buLabel(s), group: u.full && u.full !== u.name ? u.name + ' · ' + u.full : u.name, sub: 'SBU: ' + u.name }))), []), hint: 'Only people in the Brand function can open these brands on the Gateway.' },
+      rev ? { name: 'cover', label: 'SBUs in Marketing Led Revenue and the sales registers', type: 'multi', full: true, placeholder: 'Search an SBU…', options: rev.map(s => ({ name: s.sbu, label: s.label || s.sbu })), hint: 'For a Brand person, adding or removing a brand above also adds or removes its SBU here.' } : null,
+      { name: 'email', label: 'Company email', type: 'email', placeholder: 'name@' + (COMPANY_DOMAINS()[0] || 'company.com') },
+      self ? null : { name: 'active', label: 'Active: can sign in and appears in the lists', type: 'checkbox' }
+    ].filter(Boolean),
+    values: { designation: e.designation || '', function_key: e.function_key, sup, role: e.role, team: place, brands: on(mine), cover: on(had), email: e.email || '', active: e.active !== false },
+    submitLabel: 'Save changes',
+    onSubmit(v) {
+      const form = $('#modalForm'), btn = form && form.querySelector('[type=submit]');
+      if (btn && btn.disabled) return false;
+      if (btn) btn.disabled = true;
+      pfWorkSave(e, v, { post, place, sup, mine, had, rev }).then(ok => {
+        if ($('#modalForm') !== form) return;
+        if (!ok) { if (btn) btn.disabled = false; return; }
+        modalState.submitted = true; closeModal();
+      });
+      return false;
+    }
+  });
+}
+async function pfWorkSave(e, v, was) {
+  const no = m => { toast('Not saved: ' + m, 'warning'); return false; };
+  const boss = v.sup && v.sup !== '?' ? rosterBy('enroll', v.sup) : null;
+  if (v.sup !== was.sup && boss && supervisorLoop(e, boss)) return false;
+  const brandIds = Object.keys(v.brands).filter(k => v.brands[k]), want = was.rev ? Object.keys(v.cover).filter(k => v.cover[k]) : [];
+  const tagged = (state.sbus || []).filter(s => brandIds.indexOf(s.id) !== -1);
+  if (was.rev && v.function_key === 'brand') {
+    const s = tagged.find(x => x.mlrSbu && was.had.indexOf(x.mlrSbu) !== -1 && want.indexOf(x.mlrSbu) === -1);
+    if (s) return no(e.name + ' is custodian of ' + buLabel(s) + ', so they keep ' + s.mlrSbu + ' in Marketing Led Revenue. Remove the brand too.');
+  }
+  const target = v.team && v.team !== was.place ? orgById(v.team) : null;
+  if (v.team && v.team !== was.place && !target) return no('choose the team from the list.');
+  /* 1. the team list: rights and the coverage rule depend on it, so it goes first */
+  const patch = {}, oldTitle = e.designation || '', fnWas = e.function_key;
+  if (v.designation !== oldTitle) patch.designation = v.designation || null;
+  if (v.function_key !== e.function_key) patch.function_key = v.function_key;
+  if (v.role !== undefined && v.role !== e.role) patch.role = v.role;
+  if (v.sup !== was.sup && v.sup !== '?') patch.supervisor = boss ? boss.name : null;
+  if (v.email.toLowerCase() !== (e.email || '').toLowerCase()) patch.email = v.email.toLowerCase() || null;
+  if (v.active !== undefined && v.active !== (e.active !== false)) patch.active = v.active;
+  if (Object.keys(patch).length) {
+    if (!await cloudUpdateUser(e.enroll, patch, true)) return false;
+    if (e.enroll === cloud.me.enroll) ['designation', 'function_key', 'supervisor', 'supervisor_enroll'].forEach(k => { cloud.me[k] = e[k]; });
+    perf.key = '';
+  }
+  /* 2. the organogram and the brands */
+  const post = orgList().find(n => String(n.enroll) === String(e.enroll));
+  if (post && patch.designation && normName(post.title) === normName(oldTitle)) { orgSnapshot(); state.orgChart = orgList().map(n => n === post ? Object.assign({}, n, { title: patch.designation }) : n); }
+  if (target && e.active !== false) orgDropDo({ kind: 'person', enroll: e.enroll }, { zone: 'in', target, moving: orgList().find(n => String(n.enroll) === String(e.enroll)) });
+  const moved = (state.sbus || []).filter(s => (was.mine.indexOf(s.id) !== -1) !== (brandIds.indexOf(s.id) !== -1));
+  moved.forEach(s => {
+    const ids = gwIds(s).filter(en => en !== e.enroll).concat(brandIds.indexOf(s.id) !== -1 ? [e.enroll] : []);
+    s.custodian = ids.map(en => gwLabel(s, en)).join(' · '); s.custodianIds = ids;
+  });
+  save();
+  if (cloud.timer) { clearTimeout(cloud.timer); cloud.timer = null; }
+  for (let i = 0; cloud.pushing && i < 100; i++) await new Promise(r => setTimeout(r, 100));
+  await cloudPush();
+  if (moved.some(m => { const s = state.sbus.find(x => x.id === m.id); return !s || (gwIds(s).indexOf(e.enroll) !== -1) !== (brandIds.indexOf(m.id) !== -1); }) || JSON.stringify(cloudPick('brand')) !== cloud.snap.docs.brand || JSON.stringify(cloudPick('orgchart')) !== cloud.snap.docs.orgchart) {
+    renderView(); toast('Some changes were not saved. Close this form, open the profile again and check the team and brands.', 'danger'); return false;
+  }
+  /* 3. the revenue SBUs: only what was changed here; the database has already followed the brands */
+  if (was.rev) {
+    const add = want.filter(k => was.had.indexOf(k) === -1), del = was.had.filter(k => want.indexOf(k) === -1);
+    if (v.function_key === 'brand' && fnWas !== 'brand') tagged.forEach(s => { if (s.mlrSbu && add.indexOf(s.mlrSbu) === -1) add.push(s.mlrSbu); });
+    let bad = null;
+    if (del.length) bad = (await cloud.sb.from('mlr_cover').delete().eq('enroll', e.enroll).in('sbu', del)).error;
+    if (add.length && !bad) {
+      const now = await cloud.sb.from('mlr_cover').select('sbu').eq('enroll', e.enroll), have = (now.data || []).map(c => c.sbu), rows = add.filter(k => have.indexOf(k) === -1 && was.rev.some(s => s.sbu === k)).map(sbu => ({ enroll: e.enroll, sbu }));
+      bad = now.error || (rows.length ? (await cloud.sb.from('mlr_cover').insert(rows)).error : null);
+    }
+    acc.at = 0; if (window.MLR) MLR.sbus = [];   /* both read the coverage again */
+    if (bad) { renderView(); toast('Everything is saved except the Marketing Led Revenue SBUs: ' + bad.message, 'danger'); return false; }
+  }
+  if (tagged.length && v.function_key !== 'brand') toast(e.name + ' is saved, but cannot open their brand on the Gateway: they are not in the Brand function.', 'warning');
+  else toast(e.name + ' updated.');
+  renderView();
+  return true;
+}
+function pfAction(action, id, el) {
+  if (!isAdmin()) return;
+  const en = el.dataset.person;
+  if (action === 'pf-work') pfOpen(id, () => pfWorkForm(id));
+  if (action === 'pf-add-sbu') pfOpen(id, () => buForm(null, id));
+  if (action === 'pf-add-brand') pfOpen(id, () => brandForm(null, '', id));
+  if (action === 'pf-brand') pfOpen(en, () => brandForm((state.sbus || []).find(s => s.id === id)));
+  if (action === 'pf-access') { closeModal(); ui.tabs.admin = 'access'; ui.filters['access.person'] = id; ui.filters['access.sbu'] = ''; if (ui.view === 'admin') renderView(); else location.hash = '#/admin'; }
+}
+
 /* the profile pop-up of a system user */
 function orgProfileModal(enroll) {
   const e = orgUser(enroll) || (typeof cloud !== 'undefined' && cloud.roster && rosterBy('enroll', enroll));
@@ -8205,6 +8334,7 @@ function orgProfileModal(enroll) {
       <button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon('close', 18)}</button>
     </div>
     <div class="modal-body">
+      ${isAdmin() ? `<div class="bu-btns pf-manage"><button type="button" class="btn sm primary" data-action="pf-work" data-id="${esc(e.enroll)}">${icon('edit', 14)}<span>Edit function, team, supervisor, brands</span></button><button type="button" class="btn sm" data-action="pf-add-brand" data-id="${esc(e.enroll)}">${icon('plus', 13)}<span>Add Brand</span></button><button type="button" class="btn sm" data-action="pf-add-sbu" data-id="${esc(e.enroll)}">${icon('plus', 13)}<span>Add SBU</span></button><button type="button" class="btn sm" data-action="pf-access" data-id="${esc(e.enroll)}">What they see</button></div>` : ''}
       <dl class="org-pf">
         ${row('Enroll ID', esc(e.enroll) + (e.active === false ? ' ' + badge('Not active', 'neutral') : ''))}
         ${row('Designation', esc(e.designation || jd.designation || ''))}
@@ -8213,7 +8343,7 @@ function orgProfileModal(enroll) {
         ${row('Place in the organogram', esc(path))}
         ${row('Supervisor', sup ? personLink(sup.enroll) : esc(e.supervisor ? e.supervisor + ' (not linked to a profile)' : ''))}
         ${row('Direct reports', reps.length ? `<div class="pf-people">${reps.map(x => personLink(x.enroll)).join('')}</div>` : '')}
-        ${row('Brand Custodian Gateway', esc(brands.map(s => buLabel(s) + ' (' + (GW_STATUS[s.gateway] || GW_STATUS.Activate).label + ')').join(', ')))}
+        ${row('Brand custodian of', brands.map(s => { const t = esc(buLabel(s) + ' (' + (GW_STATUS[s.gateway] || GW_STATUS.Activate).label + ')'); return isAdmin() ? `<button type="button" class="pf-link" data-action="pf-brand" data-id="${esc(s.id)}" data-person="${esc(e.enroll)}" title="Edit Brand Profile"><span class="pf-n">${t}</span></button>` : t; }).join(', '))}
         ${near ? `<div id="pfLinks" data-id="${esc(e.enroll)}"></div>` : ''}
         ${row('Position above in the organogram', boss && !(sup && boss.enroll === sup.enroll) ? esc(orgWho(boss) ? orgWho(boss) + ' — ' + boss.title : boss.title + ' (vacant)') : '')}
         ${row('Team under them', teamDeep.total ? esc(teamDeep.filled + ' in post · ' + teamDeep.total + ' position' + (teamDeep.total === 1 ? '' : 's') + (team.length ? ' (' + team.length + ' direct)' : '')) : '')}
@@ -9619,11 +9749,11 @@ function gwNewBrand(u, v) {
   return Object.assign({ id: uid('sbu'), no: gwNextNo(), unitId: u.id, sector: u.sector, mlrSbu: u.mlrSbu, custodian: '', custodianIds: [], gateway: 'Activate', gate: 'G0', guide: false, icp: false, kb: false, audit: false, kpiTemplate: 'L1 / N1 / ER / SR / pSoV', notes: '' }, v);
 }
 
-async function buForm(id) {
+async function buForm(id, person) {
   const u = id ? buList().find(x => x.id === id) : null;
   if (id && !u) return;
   const o = u || { name: '', full: '', sector: SECTOR_OPTIONS[0], mlrSbu: '' };
-  const revs = await mlrSbuOptions(o.mlrSbu), pf = u ? null : gwPeopleField({}, null);
+  const revs = await mlrSbuOptions(o.mlrSbu), pf = u ? null : gwPeopleField(person ? { custodianIds: [person] } : {}, null);
   openFormModal({
     title: u ? 'Edit SBU' : 'Add SBU',
     subtitle: u ? 'The sector and revenue SBU apply to all its brands.' : 'The SBU starts with one brand. Use Add Brand if it holds more.',
@@ -9666,9 +9796,9 @@ async function buForm(id) {
 
 /* the Brand Profile: every field is optional */
 const BRAND_PROFILE = [['tagline', 'Tagline'], ['launched', 'Launched (year)'], ['products', 'Products and services', 1], ['audience', 'Target customers', 1], ['positioning', 'Positioning / brand promise', 1], ['competitors', 'Main competitors', 1], ['website', 'Website'], ['social', 'Social media page'], ['about', 'About the brand', 1]];
-function brandForm(s, unitId) {
+function brandForm(s, unitId, person) {
   if (!s && !buList().length) { toast('Add an SBU first.', 'warning'); return; }
-  const o = s || { name: '', profile: {} }, pf = gwPeopleField(o, s), P = o.profile || {};
+  const o = s || { name: '', profile: {}, custodianIds: person ? [person] : [] }, pf = gwPeopleField(o, s), P = o.profile || {};
   openFormModal({
     title: s ? 'Brand Profile — ' + s.name : 'Add Brand', size: 'lg',
     subtitle: s ? 'The gateway status, files and notes are on the Brand Custodian Gateway.' : 'The brand gets its own custodians, profile and gateway record.',
@@ -9759,7 +9889,7 @@ function renderAdminAccess() {
   const RH = 58, H = 46, X = [0, 184, 372, 592], W = [140, 146, 176, 176], paths = [], nodes = [];
   const curve = (c, y1, y2, cls) => { const x1 = X[c] + W[c], x2 = X[c + 1], m = (x1 + x2) / 2; paths.push(`<path class="acc-l ${cls || ''}" d="M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2 - 5} ${y2}" marker-end="url(#accArrow)"/>`); };
   const node = (c, y, cls, attrs, a, b) => nodes.push(`<button type="button" class="acc-n ${cls}" style="left:${X[c]}px;top:${y - H / 2}px;width:${W[c]}px;height:${H}px" ${attrs} title="${esc(a + (b ? ' · ' + b : ''))}"><strong>${esc(a)}</strong><small>${esc(b || '')}</small></button>`);
-  const person = (c, y, e, cls, sub) => node(c, y, cls + (who && who.enroll === e.enroll ? ' on' : ''), `data-action="acc-person" data-id="${esc(e.enroll)}"`, e.name, sub);
+  const person = (c, y, e, cls, sub) => node(c, y, cls + (who && who.enroll === e.enroll ? ' on' : ''), `data-action="org-profile" data-id="${esc(e.enroll)}"`, e.name, sub);
   let top = 0;
   units.forEach(u => {
     const bs = seen.filter(x => x.u.id === u.id).sort((a, b) => (a.s.no || 999) - (b.s.no || 999)), start = top, ys = [];
@@ -9796,7 +9926,7 @@ function renderAdminAccess() {
   }).join('') : '';
   return `
     <div class="card mt-16">
-      <div class="card-head"><div><h3>Who sees which SBU and brand</h3><p class="card-sub">Drawn live from the custodians, supervisors and roles. Click a person to see only their brands; click an SBU or brand to edit it.</p></div><div class="bu-btns">${buAddBtns()}</div></div>
+      <div class="card-head"><div><h3>Who sees which SBU and brand</h3><p class="card-sub">Drawn live from the custodians, supervisors and roles. Click a person to open their profile and change their function, team, supervisor or brands; click an SBU or brand to edit it. Choose a person below to see only their brands.</p></div><div class="bu-btns">${buAddBtns()}</div></div>
       <div class="toolbar">
         ${filterSelect('access.person', act.slice().sort((a, b) => a.name.localeCompare(b.name)).map(e => ({ value: e.enroll, label: e.name })), 'Everyone')}
         ${filterSelect('access.sbu', buList().map(u => ({ value: u.id, label: u.name })), 'All SBUs')}
@@ -15545,10 +15675,10 @@ function handleAction(action, id, el) {
     case 'delete-unit': if (gwDecider()) buDelete(id); return;
     case 'add-brand': if (gwMayEdit(null) && gwDecider()) brandForm(null, id); return;
     case 'edit-brand': { const sb = find(state.sbus); if (sb && gwDecider()) brandForm(sb); return; }
-    case 'acc-person': ui.filters['access.person'] = F('access.person') === id ? '' : id; renderView(); return;
     case 'acc-clear': ui.filters['access.person'] = ''; ui.filters['access.sbu'] = ''; renderView(); return;
     case 'edit-sbu': { const sb = find(state.sbus); if (sb && gwMayEdit(sb) && (gwLimited() || gwDecider())) sbuForm(sb); return; }
     case 'gw-ask': case 'gw-unask': case 'gw-activate': case 'gw-sendback': gwAction(action, id); return;
+    case 'pf-work': case 'pf-add-sbu': case 'pf-add-brand': case 'pf-brand': case 'pf-access': pfAction(action, id, el); return;
     case 'pf-det-edit': $('#pfDetails').innerHTML = pfDetailsHtml(true); $('#pfd_role_profile').focus(); return;
     case 'pf-det-cancel': $('#pfDetails').innerHTML = pfDetailsHtml(); return;
     case 'pf-det-save': pfDetailsSave(el); return;
@@ -30079,10 +30209,7 @@ async function userSetSupervisor(enroll, supEnroll) {
   const e = rosterBy('enroll', enroll);
   if (!e || supEnroll === '?') { renderView(); return; }
   const sup = supEnroll ? rosterBy('enroll', supEnroll) : null;
-  /* nobody may end up above their own supervisor: an overdue approval would go round in circles */
-  for (let x = sup, n = 0; x && n < 50; x = supervisorOf(x), n++) {
-    if (x.enroll === enroll) { toast('Not saved: ' + sup.name + ' already reports to ' + e.name + ', directly or through others.', 'warning'); renderView(); return; }
-  }
+  if (supervisorLoop(e, sup)) { renderView(); return; }
   await cloudUpdateUser(enroll, { supervisor: sup ? sup.name : null });
   if (enroll === cloud.me.enroll) Object.assign(cloud.me, { supervisor: e.supervisor, supervisor_enroll: e.supervisor_enroll });   /* the signed-in person is kept apart from the list */
   perf.key = '';
@@ -30136,7 +30263,7 @@ async function cloudLoadAudit() {
   cloud.audit = r.error ? [] : (r.data || []);
   if (ui.view === 'users') renderView();
 }
-async function cloudUpdateUser(enroll, patch) {
+async function cloudUpdateUser(enroll, patch, quiet) {
   const e = rosterBy('enroll', enroll);
   if (!e) return;
   if (enroll === cloud.me.enroll && (patch.role && patch.role !== 'admin')) { toast('You cannot remove your own admin role — ask another admin.', 'warning'); renderView(); return; }
@@ -30155,7 +30282,9 @@ async function cloudUpdateUser(enroll, patch) {
   } else {
     Object.assign(e, r.data[0]);
     syncPeople();
-    toast(e.name + ' updated.');
+    if (!quiet) toast(e.name + ' updated.');
+    renderView();
+    return true;
   }
   renderView();
 }
