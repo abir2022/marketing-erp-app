@@ -158,7 +158,7 @@
         (local[d.enroll] = local[d.enroll] || []).push({ code: d.code, name: d.name, freq: d.frequency || 'Monthly', wt: d.weight == null ? '' : Math.round(+d.weight * 1e6) / 1e4, uom: d.uom || '#', dir: d.direction,
           targets: t, tdef: d.target_def || '', desc: d.description || '', measure: d.how_measured || '', evreq: d.evidence_required || '', status: '', wing: d.wing, sbu: sbuText[d.enroll] || '' }); });
       Object.keys(FN_WING).forEach(k => { wings[FN_WING[k]] = 1; });
-      return { list: M.kpiList(defs, tg), local, wings: Object.keys(wings).sort(), months, map, roles, sbus: sb.filter(x => x.active !== false).map(x => x.sbu) };
+      return { list: M.kpiList(defs, tg), local, wings: Object.keys(wings).sort(), months, map, roles, raw: tg, sbus: sb.filter(x => x.active !== false).map(x => x.sbu) };
     },
     async call(action, p) {
       if (!cloud.me || !cloud.me.enroll || String(cloud.me.enroll).indexOf('guest:') === 0) throw new Error('Your account is not on the MMS team list, so it has no KPIs.');
@@ -1094,7 +1094,7 @@
   function tgSbu(sbu, m) {
     const L = K.set.data, r = L.roles.filter(x => x.sbu === sbu).sort((a, b) => a.position - b.position || String(a.enroll).localeCompare(String(b.enroll)));
     let src = r.filter(x => x.role === 'enter'); if (r.some(x => x.role === 'pair')) src = r.filter(x => x.role === 'pair').slice(0, 1);
-    const v = src.map(x => { const k = L.list.find(q => q.rev && q.enroll === x.enroll); if (!k) return null; const id = tgKey(k.enroll, k.code, m), t = id in K.tg.edits ? K.tg.edits[id] : k.targets[m]; return t == null || t === '' || isNaN(String(t).replace(/,/g, '')) ? null : +String(t).replace(/,/g, ''); });
+    const v = src.map(x => { const k = L.list.find(q => q.rev && q.enroll === x.enroll); if (!k) return null; const id = tgKey(k.enroll, k.code, m), t = id in K.tg.edits && !tgSame(K.tg.edits[id], k.targets[m]) ? K.tg.edits[id] : (L.raw[k.enroll + '|' + k.code] || {})[m]; return t == null || t === '' || isNaN(String(t).replace(/,/g, '')) ? null : +String(t).replace(/,/g, ''); });
     return v.length && v.every(x => x != null) ? v.reduce((a, b) => a + b, 0) : null;
   }
   function tgPart(k) {
@@ -1113,13 +1113,13 @@
     const n = tgChanges().length, b = $('#kpimTgSave'); if (!b) return;
     b.disabled = !n || K.tg.saving; b.querySelector('span').textContent = K.tg.saving ? 'Saving…' : n ? 'Save ' + n + (n === 1 ? ' change' : ' changes') : 'Nothing changed';
     const u = $('#kpimTgUndo'); if (u) u.hidden = !n;
-    $$('[data-tg-sum]').forEach(x => { x.innerHTML = tgHint(x.dataset.tgSum.split(','), x.dataset.m, x.dataset.own); });
+    $$('[data-tg-sum]').forEach(x => { x.innerHTML = tgHint(x.dataset.tgSum.split(','), x.dataset.m, x.dataset.own, x.dataset.red); });
   }
-  function tgHint(sbus, m, id) {
+  function tgHint(sbus, m, id, red) {
     const s = tgSum(sbus, m); if (s == null) return '';
     const inp = id ? document.querySelector(`[data-tg="${CSS.escape(id)}"]`) : null, own = inp ? inp.value : '';
-    const off = own !== '' && Math.abs(+String(own).replace(/,/g, '') - s) > 0.01;
-    return `<small class="${off ? 'kpim-req' : 'kpim-muted'}">SBU sum ${esc(s)}</small>`;
+    const off = red && own !== '' && Math.abs(+String(own).replace(/,/g, '') - s) > 0.0101;
+    return `<small class="${off ? 'kpim-req' : 'kpim-muted'}">SBU sum ${esc(Math.round(s * 100) / 100)}</small>`;
   }
   function renderTargets() {
     const S = K.set, T = K.tg;
@@ -1132,7 +1132,7 @@
     const cell = (k, m) => {
       const id = tgKey(k.enroll, k.code, m), part = k.rev ? (info[k.enroll] || tgPart(k)) : null, v = id in T.edits ? T.edits[id] : k.targets[m];
       if (k.rev && fnOf[k.enroll] === 'digital') { const s = tgSum(part.sbus, m); return `<td class="num">${s == null ? '—' : esc(Math.round(s * 100) / 100)}<div><small class="kpim-muted">fills in by itself</small></div></td>`; }
-      const hint = part && !part.enter && part.sbus.length ? `<div data-tg-sum="${esc(part.sbus.join(','))}" data-m="${esc(m)}" data-own="${esc(id)}"></div>` : '';
+      const hint = part && !part.enter && part.sbus.length ? `<div data-tg-sum="${esc(part.sbus.join(','))}" data-m="${esc(m)}" data-own="${esc(id)}" data-red="${fnOf[k.enroll] === 'brand' ? 1 : ''}"></div>` : '';
       return `<td class="num"><input class="input kpim-tgin${tgSame(v, k.targets[m]) ? '' : ' changed'}" data-tg="${esc(id)}" inputmode="decimal" value="${esc(v == null ? '' : v)}" aria-label="${esc((T.who === 'rev' ? act[k.enroll] : k.name) + ', ' + mLabel(m))}">${hint}</td>`;
     };
     const sub = k => { const p = info[k.enroll]; return !p.sbus.length ? 'No SBU chosen' : (p.enter ? 'Enters ' : 'Follows ') + (p.sbus.length > 4 ? p.sbus.length + ' SBUs' : p.sbus.join(', ')); };
@@ -1141,7 +1141,7 @@
         <button type="button" class="btn sm" data-action="kpim-set-reload">${icon('activity', 14)}<span>Refresh</span></button></div>
       ${T.msg ? `<div class="callout kpim-${T.msg.tone}">${icon(T.msg.tone === 'ok' ? 'check' : 'alert', 18)}<div>${T.msg.html}</div></div>` : ''}
       <div class="card"><div class="kpim-h"><h3>${T.who === 'rev' ? 'Marketing Led Revenue targets, BDT Crore' : 'Targets of ' + esc(act[T.who])}</h3></div>
-        <p class="kpim-note">${T.who === 'rev' ? 'Type over a number and save. The change reaches My KPIs, Marketing Led Revenue and the Control Tower together. “Enters” means this person’s target is the SBU’s target. A red SBU sum means the target differs from the sum of the person’s SBUs.' : 'Type over a number and save. For % KPIs type 10 or 10%.'}</p>
+        <p class="kpim-note">${T.who === 'rev' ? 'Type over a number and save. The change reaches My KPIs, Marketing Led Revenue and the Control Tower together. “Enters” means this person’s target is the SBU’s target. A red SBU sum means a Brand person’s target differs from the sum of their SBUs; for other teams the sum is only for information.' : 'Type over a number and save. For % KPIs type 10 or 10%.'}</p>
         <div class="table-wrap flat"><table class="data-table kpim-tg"><thead><tr><th scope="col">${T.who === 'rev' ? 'Employee' : 'KPI'}</th>${T.who === 'rev' ? '' : '<th scope="col">Unit</th>'}${months.map(m => `<th scope="col" class="num">${esc(mLabel(m))}</th>`).join('')}</tr></thead><tbody>
         ${rows.map(k => `<tr><td>${T.who === 'rev' ? `<div class="cell-title">${esc(act[k.enroll])}</div><div class="cell-sub">${esc(sub(k))}</div>` : `<div class="cell-title">${esc(k.name)}</div><div class="cell-sub">${esc(k.code)}</div>`}</td>${T.who === 'rev' ? '' : `<td>${esc(k.uom)}</td>`}${months.map(m => cell(k, m)).join('')}</tr>`).join('') || `<tr><td colspan="${months.length + 2}">No KPIs here yet.</td></tr>`}</tbody></table></div></div>
       <div class="kpim-bar kpim-tgbar"><span class="kpim-muted">An empty box removes that month’s target.</span><span style="flex:1"></span><button type="button" class="btn" id="kpimTgUndo" data-action="kpim-tg-undo" hidden>Undo changes</button><button type="button" class="btn primary" id="kpimTgSave" data-action="kpim-tg-save" disabled>${icon('check', 15)}<span>Nothing changed</span></button></div>`;
