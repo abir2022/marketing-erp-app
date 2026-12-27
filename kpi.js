@@ -148,7 +148,7 @@
     /* Employee KPIs screen: every person's KPIs can be changed here, so all of them are "local" */
     async setup() {
       const soft = (t, o) => M.all(t, q => q.order(o)).catch(() => []);
-      const [defs, tg, map, sb] = await Promise.all([M.defs(''), M.targets(''), soft('kpi_revenue_map', 'enroll'), soft('kpi_revenue_sbus', 'sort_order')]);
+      const [defs, tg, map, sb, roles] = await Promise.all([M.defs(''), M.targets(''), soft('kpi_revenue_map', 'enroll'), soft('kpi_revenue_sbus', 'sort_order'), soft('kpi_revenue_roles', 'sbu')]);
       const cur = todayDhaka().slice(0, 7), ms = {}; [0, 1, 2, 3].forEach(n => { ms[M.add(cur, n)] = 1; });
       Object.keys(tg).forEach(k => Object.keys(tg[k]).forEach(m => { if (m >= M.add(cur, -1)) ms[m] = 1; }));
       const months = Object.keys(ms).sort(), sbuText = {}; map.forEach(x => { sbuText[x.enroll] = x.source_text || (x.sbus || []).join(', '); });
@@ -158,7 +158,7 @@
         (local[d.enroll] = local[d.enroll] || []).push({ code: d.code, name: d.name, freq: d.frequency || 'Monthly', wt: d.weight == null ? '' : Math.round(+d.weight * 1e6) / 1e4, uom: d.uom || '#', dir: d.direction,
           targets: t, tdef: d.target_def || '', desc: d.description || '', measure: d.how_measured || '', evreq: d.evidence_required || '', status: '', wing: d.wing, sbu: sbuText[d.enroll] || '' }); });
       Object.keys(FN_WING).forEach(k => { wings[FN_WING[k]] = 1; });
-      return { list: M.kpiList(defs, tg), local, wings: Object.keys(wings).sort(), months, sbus: sb.filter(x => x.active !== false).map(x => x.sbu) };
+      return { list: M.kpiList(defs, tg), local, wings: Object.keys(wings).sort(), months, map, roles, sbus: sb.filter(x => x.active !== false).map(x => x.sbu) };
     },
     async call(action, p) {
       if (!cloud.me || !cloud.me.enroll || String(cloud.me.enroll).indexOf('guest:') === 0) throw new Error('Your account is not on the MMS team list, so it has no KPIs.');
@@ -1087,6 +1087,81 @@
     S.draft[S.enroll] = collectSet();
     S.meta[S.enroll] = { wing: ($('#kpimSetWing') || {}).value || '', sbu: ($('#kpimSetSbu') || {}).value || '' };
   }
+  /* ---------- admin: Targets (every monthly target in one table) ---------- */
+  K.tg = { who: 'rev', edits: {}, saving: false, msg: null };
+  const tgKey = (e, c, m) => e + '|' + c + '|' + m, tgSame = (a, b) => String(a == null ? '' : a).trim() === String(b == null ? '' : b).trim();
+  /* an SBU's revenue target is the target of whoever enters its revenue; the others add their SBUs up */
+  function tgSbu(sbu, m) {
+    const L = K.set.data, r = L.roles.filter(x => x.sbu === sbu).sort((a, b) => a.position - b.position || String(a.enroll).localeCompare(String(b.enroll)));
+    let src = r.filter(x => x.role === 'enter'); if (r.some(x => x.role === 'pair')) src = r.filter(x => x.role === 'pair').slice(0, 1);
+    const v = src.map(x => { const k = L.list.find(q => q.rev && q.enroll === x.enroll); if (!k) return null; const id = tgKey(k.enroll, k.code, m), t = id in K.tg.edits ? K.tg.edits[id] : k.targets[m]; return t == null || t === '' || isNaN(String(t).replace(/,/g, '')) ? null : +String(t).replace(/,/g, ''); });
+    return v.length && v.every(x => x != null) ? v.reduce((a, b) => a + b, 0) : null;
+  }
+  function tgPart(k) {
+    const L = K.set.data, mine = L.roles.filter(x => x.enroll === k.enroll), enter = mine.filter(x => x.role === 'enter' || x.role === 'pair').map(x => x.sbu);
+    if (enter.length) return { sbus: enter, enter: true };
+    const copy = mine.filter(x => x.role === 'copy').map(x => x.sbu), map = L.map.find(x => x.enroll === k.enroll);
+    return { sbus: copy.length ? copy : ((map && map.sbus) || []).filter(s => L.sbus.indexOf(s) !== -1), enter: false };
+  }
+  const tgSum = (sbus, m) => { const v = sbus.map(s => tgSbu(s, m)); return v.length && v.every(x => x != null) ? Math.round(v.reduce((a, b) => a + b, 0) * 1e4) / 1e4 : null; };
+  function tgChanges() {
+    const L = K.set.data, out = [];
+    Object.keys(K.tg.edits).forEach(id => { const p = id.split('|'), k = L.list.find(x => x.enroll === p[0] && x.code === p[1]); if (k && !tgSame(K.tg.edits[id], k.targets[p[2]])) out.push({ k, m: p[2], v: K.tg.edits[id] }); });
+    return out;
+  }
+  function tgBar() {
+    const n = tgChanges().length, b = $('#kpimTgSave'); if (!b) return;
+    b.disabled = !n || K.tg.saving; b.querySelector('span').textContent = K.tg.saving ? 'Saving…' : n ? 'Save ' + n + (n === 1 ? ' change' : ' changes') : 'Nothing changed';
+    const u = $('#kpimTgUndo'); if (u) u.hidden = !n;
+    $$('[data-tg-sum]').forEach(x => { x.innerHTML = tgHint(x.dataset.tgSum.split(','), x.dataset.m, x.dataset.own); });
+  }
+  function tgHint(sbus, m, id) {
+    const s = tgSum(sbus, m); if (s == null) return '';
+    const inp = id ? document.querySelector(`[data-tg="${CSS.escape(id)}"]`) : null, own = inp ? inp.value : '';
+    const off = own !== '' && Math.abs(+String(own).replace(/,/g, '') - s) > 0.01;
+    return `<small class="${off ? 'kpim-req' : 'kpim-muted'}">SBU sum ${esc(s)}</small>`;
+  }
+  function renderTargets() {
+    const S = K.set, T = K.tg;
+    if (K.cfg.source !== 'mms') return `<div class="callout mt-16">${icon('alert', 18)}<div>KPIs are still kept in the Google sheet, so targets are changed there.</div></div>`;
+    const people = setPeople().filter(p => p.n), months = S.data.months, rev = T.who === 'rev';
+    if (!rev && !people.some(p => p.enroll === T.who)) T.who = 'rev';
+    const act = {}, fnOf = {}; people.forEach(p => { act[p.enroll] = p.name; fnOf[p.enroll] = p.fn; });
+    const rows = S.data.list.filter(k => act[k.enroll] && (T.who === 'rev' ? k.rev : k.enroll === T.who)), info = {};
+    if (T.who === 'rev') { rows.forEach(k => { info[k.enroll] = tgPart(k); }); rows.sort((a, b) => info[b.enroll].enter - info[a.enroll].enter || String(info[a.enroll].enter ? info[a.enroll].sbus[0] : fnOf[a.enroll]).localeCompare(String(info[b.enroll].enter ? info[b.enroll].sbus[0] : fnOf[b.enroll])) || act[a.enroll].localeCompare(act[b.enroll])); }
+    const cell = (k, m) => {
+      const id = tgKey(k.enroll, k.code, m), part = k.rev ? (info[k.enroll] || tgPart(k)) : null, v = id in T.edits ? T.edits[id] : k.targets[m];
+      if (k.rev && fnOf[k.enroll] === 'digital') { const s = tgSum(part.sbus, m); return `<td class="num">${s == null ? '—' : esc(Math.round(s * 100) / 100)}<div><small class="kpim-muted">fills in by itself</small></div></td>`; }
+      const hint = part && !part.enter && part.sbus.length ? `<div data-tg-sum="${esc(part.sbus.join(','))}" data-m="${esc(m)}" data-own="${esc(id)}"></div>` : '';
+      return `<td class="num"><input class="input kpim-tgin${tgSame(v, k.targets[m]) ? '' : ' changed'}" data-tg="${esc(id)}" inputmode="decimal" value="${esc(v == null ? '' : v)}" aria-label="${esc((T.who === 'rev' ? act[k.enroll] : k.name) + ', ' + mLabel(m))}">${hint}</td>`;
+    };
+    const sub = k => { const p = info[k.enroll]; return !p.sbus.length ? 'No SBU chosen' : (p.enter ? 'Enters ' : 'Follows ') + (p.sbus.length > 4 ? p.sbus.length + ' SBUs' : p.sbus.join(', ')); };
+    setTimeout(tgBar, 0);
+    return `<div class="toolbar mt-16"><select class="input filter-select" data-kpim-change="tg-who" aria-label="Which targets"><option value="rev"${T.who === 'rev' ? ' selected' : ''}>Marketing Led Revenue (everyone)</option>${people.map(p => `<option value="${esc(p.enroll)}"${p.enroll === T.who ? ' selected' : ''}>${esc(p.name)} (${esc(p.enroll)}) · all KPIs</option>`).join('')}</select><div class="toolbar-spacer"></div>
+        <button type="button" class="btn sm" data-action="kpim-set-reload">${icon('activity', 14)}<span>Refresh</span></button></div>
+      ${T.msg ? `<div class="callout kpim-${T.msg.tone}">${icon(T.msg.tone === 'ok' ? 'check' : 'alert', 18)}<div>${T.msg.html}</div></div>` : ''}
+      <div class="card"><div class="kpim-h"><h3>${T.who === 'rev' ? 'Marketing Led Revenue targets, BDT Crore' : 'Targets of ' + esc(act[T.who])}</h3></div>
+        <p class="kpim-note">${T.who === 'rev' ? 'Type over a number and save. The change reaches My KPIs, Marketing Led Revenue and the Control Tower together. “Enters” means this person’s target is the SBU’s target. A red SBU sum means the target differs from the sum of the person’s SBUs.' : 'Type over a number and save. For % KPIs type 10 or 10%.'}</p>
+        <div class="table-wrap flat"><table class="data-table kpim-tg"><thead><tr><th scope="col">${T.who === 'rev' ? 'Employee' : 'KPI'}</th>${T.who === 'rev' ? '' : '<th scope="col">Unit</th>'}${months.map(m => `<th scope="col" class="num">${esc(mLabel(m))}</th>`).join('')}</tr></thead><tbody>
+        ${rows.map(k => `<tr><td>${T.who === 'rev' ? `<div class="cell-title">${esc(act[k.enroll])}</div><div class="cell-sub">${esc(sub(k))}</div>` : `<div class="cell-title">${esc(k.name)}</div><div class="cell-sub">${esc(k.code)}</div>`}</td>${T.who === 'rev' ? '' : `<td>${esc(k.uom)}</td>`}${months.map(m => cell(k, m)).join('')}</tr>`).join('') || `<tr><td colspan="${months.length + 2}">No KPIs here yet.</td></tr>`}</tbody></table></div></div>
+      <div class="kpim-bar kpim-tgbar"><span class="kpim-muted">An empty box removes that month’s target.</span><span style="flex:1"></span><button type="button" class="btn" id="kpimTgUndo" data-action="kpim-tg-undo" hidden>Undo changes</button><button type="button" class="btn primary" id="kpimTgSave" data-action="kpim-tg-save" disabled>${icon('check', 15)}<span>Nothing changed</span></button></div>`;
+  }
+  function saveTargets() {
+    const T = K.tg, ch = tgChanges(), errs = []; if (!ch.length || T.saving) return;
+    const cells = ch.map(x => ({ enroll: x.k.enroll, code: x.k.code, month: x.m, target: M.read(x.v, x.k.uom, x.k.emp + ' ' + x.k.code + ' ' + M.label(x.m), errs) }));
+    cells.forEach((c, i) => { if (c.target < 0) errs.push(ch[i].k.emp + ' ' + c.code + ': a target cannot be below zero'); });
+    if (errs.length) { toast(errs[0], 'warning'); return; }
+    const gone = cells.filter(c => c.target == null).length;
+    if (gone && !window.confirm(gone + (gone === 1 ? ' target is' : ' targets are') + ' empty and will be removed. Save?')) return;
+    T.saving = true; T.msg = null; tgBar();
+    (async () => {
+      const r = await cloud.sb.rpc('kpi_targets_admin_save', { p_cells: cells });
+      if (r.error) throw new Error(/could not find|does not exist|schema cache/i.test(r.error.message || '') ? 'Target editing is not switched on yet: run supabase/targets_admin.sql in Supabase.' : r.error.message);
+      T.edits = {}; K.adm.rows = null; K.hist.data = null; K.data = null; if (typeof HOME !== 'undefined') HOME.key = '';
+      T.msg = { tone: 'ok', html: `<b>${r.data} target${r.data === 1 ? '' : 's'} saved.</b>` };
+      K.set.data = await M.setup(); cells.forEach(c => { delete K.set.draft[c.enroll]; delete K.set.meta[c.enroll]; });
+    })().catch(e => { T.msg = { tone: 'err', html: esc(e.message) }; }).finally(() => { T.saving = false; refresh('admin'); });
+  }
   function renderKpiSetup() {
     if (!on()) return emptyState('shield', 'Sign in as the System Admin', 'Employee KPIs writes to the KPI sheet, so it needs your MMS sign-in.');
     const S = K.set;
@@ -1094,12 +1169,15 @@
     if (!S.data && !S.busy && !S.err) loadSet();
     if (S.err) return errBox(S.err, 'kpim-set-reload');
     if (!S.data) return loadingBox('Loading employees and KPIs…');
+    const mode = S.mode || (K.cfg.source === 'mms' ? 'targets' : 'kpis');
+    const sw = `<div class="tabs subtabs mt-16">${[['targets', 'Targets'], ['kpis', 'KPIs and weights']].map(x => `<button type="button" class="tab${mode === x[0] ? ' active' : ''}" data-action="kpim-set-mode" data-mode="${x[0]}">${x[1]}</button>`).join('')}</div>`;
+    if (mode === 'targets') return sw + renderTargets();
     const people = setPeople();
     if (!S.enroll || !people.some(p => p.enroll === S.enroll)) S.enroll = (people.find(p => !p.n) || people[0] || {}).enroll || '';
     const me = people.find(p => p.enroll === S.enroll);
     const noKpi = people.filter(p => !p.n);
     const pick = `<select class="input filter-select" data-kpim-change="set-emp" aria-label="Employee">${people.map(p => `<option value="${esc(p.enroll)}"${p.enroll === S.enroll ? ' selected' : ''}>${esc(p.name)} (${esc(p.enroll)}) · ${p.n ? p.n + ' KPIs' : 'no KPIs yet'}</option>`).join('')}</select>`;
-    const head = `<div class="toolbar mt-16">${pick}<div class="toolbar-spacer"></div>
+    const head = sw + `<div class="toolbar mt-16">${pick}<div class="toolbar-spacer"></div>
       <button type="button" class="btn sm" data-action="kpim-set-reload">${icon('activity', 14)}<span>Refresh</span></button></div>
       <div class="callout">${icon('users', 18)}<div><b>New joiner?</b> First add them in <a class="link" href="#/users">Users &amp; Roles → Add person</a> (name, Employee ID, email, function). Then pick them here and enter their KPIs. ${noKpi.length ? `<b>${noKpi.length}</b> on the team list have no KPIs yet: ${noKpi.slice(0, 8).map(p => esc(p.name)).join(', ')}${noKpi.length > 8 ? '…' : ''}.` : 'Everyone on the team list has KPIs.'}</div></div>`;
     if (!me) return head;
@@ -1168,6 +1246,7 @@
     .kpim-wait{display:flex;align-items:center;gap:10px;color:var(--text-2)}.kpim-spin{width:16px;height:16px;border:2px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:kpimspin .8s linear infinite}
     @keyframes kpimspin{to{transform:rotate(360deg)}}.kpim-lock{display:flex;align-items:center;gap:6px;font-weight:400}.kpim-lock input{width:auto}
     .kpim-adm td{vertical-align:top}.kpim-adm{min-width:1100px}.kpim-adm td.num,.kpim-adm th.num{white-space:nowrap}.kpim-adm .kpim-kcol{min-width:300px;width:30%}.kpim-adm .kpim-ecol{min-width:200px}.kpim-adm td small{display:inline-block;line-height:1.35}.kpim-actions{white-space:nowrap}.kpim-pre{white-space:pre-wrap;word-break:break-word}.kpim-kv th{width:170px;text-align:left;vertical-align:top}
+    .kpim-tgin{width:104px;text-align:right;display:inline-block}.kpim-tgin.changed{border-color:var(--warning);background:var(--warning-soft)}.kpim-tg td{vertical-align:top}#kpimTgUndo[hidden]{display:none}@media(max-width:760px){.kpim-tgbar{flex-wrap:wrap}.kpim-tgbar .kpim-muted{flex-basis:100%}}.kpim-tg td:first-child{min-width:190px}
     .mt-8{margin-top:8px}.kpim-setcard{margin:14px 0}.kpim-tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}`;
   document.head.appendChild(css);
 
@@ -1629,6 +1708,9 @@
     else if (a === 'kpim-set-add') { captureSet(); const S = K.set; (S.draft[S.enroll] = S.draft[S.enroll] || []).push({ targets: {} }); renderView(); }
     else if (a === 'kpim-set-del') { el.closest('.kpim-setcard').remove(); captureSet(); renderView(); }
     else if (a === 'kpim-set-save') saveSet();
+    else if (a === 'kpim-set-mode') { captureSet(); K.set.mode = el.dataset.mode; K.tg.msg = null; renderView(); }
+    else if (a === 'kpim-tg-save') saveTargets();
+    else if (a === 'kpim-tg-undo') { K.tg.edits = {}; K.tg.msg = null; renderView(); }
     else if (a === 'kpim-report-month') {
       ui.tabs.kpi = 'report'; K.msg = null;
       if (el.dataset.month !== K.month || !K.data) loadMonth(el.dataset.month); else renderView();
@@ -1651,11 +1733,13 @@
     else if (f === 'ts-mode') { K.ts.mode = el.value; K.ts.key = ''; loadTs(); }
     else if (f === 'ts-key') loadTs(el.value);
     else if (f === 'ts-fn') { K.ts.fn = el.value; renderView(); }
+    else if (f === 'tg-who') { K.tg.who = el.value; K.tg.msg = null; renderView(); }
     else if (f === 'set-emp') { captureSet(); K.set.enroll = el.value; K.set.msg = null; renderView(); }
     else if (f.indexOf('adm-') === 0) { K.adm[f.slice(4)] = el.value; if (f === 'adm-fn') K.adm.emp = ''; renderView(); }
   }, true);
   document.addEventListener('input', e => {
-    if (e.target && e.target.matches && e.target.matches('[data-kpim-search]')) { K.adm.q = e.target.value; applySearch(); }
+    if (e.target && e.target.dataset && e.target.dataset.tg) { const x = e.target, p = x.dataset.tg.split('|'), k = K.set.data.list.find(q => q.enroll === p[0] && q.code === p[1]); K.tg.edits[x.dataset.tg] = x.value; x.classList.toggle('changed', !tgSame(x.value, k && k.targets[p[2]])); tgBar(); }
+    else if (e.target && e.target.matches && e.target.matches('[data-kpim-search]')) { K.adm.q = e.target.value; applySearch(); }
     else if (e.target && e.target.closest && e.target.closest('#kpimForm')) captureDraft();   /* keep typing even if the person leaves the page */
     else if (e.target && e.target.closest && (e.target.closest('#kpimSet') || e.target.id === 'kpimSetSbu' || e.target.id === 'kpimSetWing')) captureSet();
   }, true);
