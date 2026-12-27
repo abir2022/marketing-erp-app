@@ -44,7 +44,7 @@
     const s = appState();
     return (s && s.profile && s.profile.name) ? String(s.profile.name).split(' (')[0] : '';
   }
-  /* "Md. Abir Ul Islam" → "Abir": skip honorific prefixes such as Md / Mohammad / Mr / Dr */
+  /* "Md. First Last" → "First": skip honorific prefixes such as Md / Mohammad / Mr / Dr */
   const firstName = () => { const w = meName().split(' (')[0].split(/\s+/).filter(Boolean); const i = w.findIndex(x => !/^(md|mohammad|mohammed|muhammad|mst|mr|mrs|ms|dr|engr|sk|sheikh)\.?$/i.test(x)); return (i === -1 ? w[0] : w[i]) || ''; };
   const viewTitle = v => (typeof VIEWS !== 'undefined' && VIEWS[v]) ? VIEWS[v].title : v;
   const viewExists = v => typeof VIEWS !== 'undefined' && !!VIEWS[v];
@@ -829,7 +829,7 @@
       <li><b>Roles & processes</b> — “who is accountable for …”, “KPIs of a brand manager”, “what is C3”, “reserved decisions”</li>
       <li><b>Brands & status</b> — “custodian for AAFL”, “open risks”, “our objectives”, “who owns Power BI”</li>
       <li><b>Rules & dates</b> — “can I use currency?”, “level 2 crisis”, “is 16 Dec a holiday?”, “working days left”</li>
-      ${teamOK() ? '<li><b>Team performance</b> (Strategic Planning & CBDO) — “team performance”, “who needs attention”, “brand team progress today”, “how is Rasel doing”, “activities without evidence this week” → ↩ Ask for evidence, “evidence requests”</li>' : '<li><b>Your score</b> — “my performance”, “my work without evidence”, “evidence requests for me”</li>'}
+      ${teamOK() ? '<li><b>Team performance</b> (Strategic Planning & CBDO) — “team performance”, “who needs attention”, “brand team progress today”, “how is &lt;name&gt; doing”, “activities without evidence this week” → ↩ Ask for evidence, “evidence requests”</li>' : '<li><b>Your score</b> — “my performance”, “my work without evidence”, “evidence requests for me”</li>'}
       <li><b>Monthly reports</b> — “highest ROMI SBU in November”, “which SBUs have not submitted”, “total marketing led revenue this quarter”, “ROMI of &lt;SBU&gt;”, “are we on track”, “why did ROMI drop”, “compare &lt;SBU&gt; with &lt;SBU&gt;”</li>
       <li><b>Read a file</b> — tap 📎 or drop an Excel, CSV, Word, PDF or image (scans too), or paste a Google Sheet link shared as “Anyone with the link”; then ask “total revenue”, “average ROMI by SBU”, “top 5”, “what does it say about budget”. The file never leaves this computer</li>
       <li><b>Alerts</b> — I put your morning brief, report and KPI deadlines, your team's weekly note and big changes in the figures in the 🔔 bell under “MAYA”; say “my alerts”, or “stop the morning brief”</li>

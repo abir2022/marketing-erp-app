@@ -207,6 +207,7 @@ Run `supabase/people_profiles.sql` after `schema.sql` and `mlr.sql` (safe to re-
 - `employees.supervisor_enroll` links a person to their supervisor; the supervisor's name is kept in step.
 - A Gateway record holds `custodianIds`. Tagged people, and their supervisor, can only give the four file links and ask for activation. The System Admin does the rest and can activate without a request.
 - Tagging or removing a Brand person also adds or removes that brand in Marketing Led Revenue coverage.
+- When a name changes in `employees`, saved calendars, function logs, documents and the organogram follow.
 - `employee_photos` holds one small profile picture per person. Only that person and the System Admin can change it.
 
 ## Meetings

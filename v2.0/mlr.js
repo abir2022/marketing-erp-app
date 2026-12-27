@@ -51,7 +51,7 @@
     const me = cloud.roster.find(e => e.enroll === en);
     if (!me) return null;
     const act = cloud.roster.filter(e => e.active !== false && e.enroll !== en);
-    return act.find(e => normName(me.supervisor) && normName(e.name) === normName(me.supervisor))
+    return supervisorOf(me)
       || act.find(e => e.role === 'lead' && e.function_key === me.function_key)
       || act.find(e => e.role === 'admin') || null;
   }

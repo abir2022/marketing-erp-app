@@ -13,7 +13,9 @@
    ========================================================================= */
 (function () {
   'use strict';
-  const CONTACT = 'Problems? Contact Md. Abir Ul Islam, abirul.islam@akijresource.com';
+  /* whoever is System Admin in Users & Roles */
+  const contact = () => { const a = cloud.roster.find(e => e.role === 'admin' && e.active !== false) || {}; return { name: a.name || 'the System Admin', email: a.email || '' }; };
+  const contactLine = () => { const c = contact(); return 'Problems? Contact ' + c.name + (c.email ? ', ' + c.email : ''); };
   const SQL_MSG = 'Run supabase/submit_requests.sql in Supabase first.';
   const GUIDE_PDF = 'guides/AR-MMS-submit-guide.pdf';   /* made from docs/guides/submit-guide.html */
   /* the how-to steps: the same words as the PDF guide */
@@ -242,7 +244,7 @@
       + '3. Everyone — ' + GUIDE.kpi + '\n'
       + GUIDE.after + '\n\n'
       + 'The guideline PDF is attached.\n\n'
-      + CONTACT;
+      + contactLine();
     const P = 'margin:0 0 12px;font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#1f2937';
     const LI = 'margin:0 0 8px';
     const html = '<div style="' + P + '">'
@@ -256,7 +258,7 @@
       + '<li style="' + LI + '"><b>Everyone:</b> ' + esc(GUIDE.kpi) + '</li></ol>'
       + '<p style="' + P + '">' + esc(GUIDE.after) + '</p>'
       + '<p style="' + P + '">The guideline PDF is attached.</p>'
-      + '<p style="' + P + ';color:#6b7280">Problems? Contact Md. Abir Ul Islam, <a href="mailto:abirul.islam@akijresource.com">abirul.islam@akijresource.com</a></p></div>';
+      + '<p style="' + P + ';color:#6b7280">Problems? Contact ' + esc(contact().name) + (contact().email ? ', <a href="mailto:' + esc(contact().email) + '">' + esc(contact().email) + '</a>' : '') + '</p></div>';
     return { text, html };
   }
   function emailLinks(req, rows) {
@@ -467,7 +469,7 @@
       ${withMessage && q.message ? `<details style="margin:0 0 8px"><summary>Message</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(q.message)}</p></details>` : ''}
       <div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center">
         <a class="btn sm" href="${GUIDE_PDF}" target="_blank" rel="noopener" data-req-guide="1">📄 Guide as PDF</a>
-        <small class="muted">${esc(CONTACT)}</small></div>`;
+        <small class="muted">${esc(contactLine())}</small></div>`;
   }
   function bannerHtml() {
     const q = R.mine && R.mine.req;
