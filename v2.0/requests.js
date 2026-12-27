@@ -76,10 +76,10 @@
       const tos = await Promise.all(rows.map(q => cloud.sb.from('submit_request_to').select('*').eq('request_id', q.id).limit(1000)));
       const to = {};
       rows.forEach((q, i) => { if (tos[i].error) throw tos[i].error; to[q.id] = tos[i].data || []; });
-      const data = {};
+      const data = {}, lists = rows.length ? await sbuLists() : null;
       for (const m of [...new Set(rows.map(q => mkey(q.month)))]) {
         const inMonth = rows.filter(q => mkey(q.month) === m);
-        await monthData(m, () => kpiForSender(inMonth, to), data);
+        await monthData(m, () => kpiForSender(inMonth, to), data, lists);
       }
       Object.assign(A, { rows, to, data, missing: false });
     } catch (e) {
@@ -160,7 +160,7 @@
   function detailHtml(q) {
     const all = senderRows(q), rows = R.adm.filter === 'open' ? all.filter(x => !x.done) : all;
     const left = all.filter(x => !x.done).length;
-    const mlrCell = s => s.mlr === 'na' ? '—' : s.mlr === 'none' ? 'No SBUs' : (s.mlr === 'done' ? yes + ' ' : '') + s.mlrDone + ' of ' + s.mlrAll;
+    const mlrCell = s => s.mlr === 'na' ? '—' : s.mlr === 'unknown' ? '<span title="Could not load">?</span>' : s.mlr === 'none' ? 'No SBUs' : (s.mlr === 'done' ? yes + ' ' : '') + s.mlrDone + ' of ' + s.mlrAll;
     return `<div class="card" style="padding:14px 18px;margin:12px 0">
       <h3 style="margin:0 0 8px">${esc(monthLabel(q.month))} — ${esc(people(all.length))}, ${all.length - left} done</h3>
       <div class="toolbar" style="gap:8px;flex-wrap:wrap;margin:0 0 10px">
@@ -321,16 +321,21 @@
   const GATE = { brand: 'offline', pr: 'pr' };
   const mkey = m => String(m || '').slice(0, 7);
   const mdate = m => mkey(m) + '-01';
-  async function monthData(month, kpiOf, into) {
-    const [s, c, st, k] = await Promise.all([
-      cloud.sb.from('mlr_sbus').select('*'),
-      cloud.sb.from('mlr_cover').select('*'),
+  /* the SBU list and the Brand Custodian cover: read once per load, shared by every month */
+  async function sbuLists() {
+    const [s, c] = await Promise.all([cloud.sb.from('mlr_sbus').select('*'), cloud.sb.from('mlr_cover').select('*')]);
+    const bad = r => !r || !!r.error;
+    return { sbus: bad(s) ? [] : (s.data || []), cover: bad(c) ? [] : (c.data || []), sbusErr: bad(s), coverErr: bad(c) };
+  }
+  async function monthData(month, kpiOf, into, lists) {
+    const [L, st, k] = await Promise.all([
+      lists || sbuLists(),
       cloud.sb.rpc('mlr_status', { p_month: mdate(month) }),
       kpiOf(mdate(month))
     ]);
     (into || R.data)[mkey(month)] = {
-      sbus: (s && !s.error && s.data) || [], cover: (c && !c.error && c.data) || [],
-      st: (st && !st.error && st.data) || [], kpi: new Set(k || [])
+      sbus: L.sbus, cover: L.cover, sbusErr: L.sbusErr, coverErr: L.coverErr,
+      st: (st && !st.error && st.data) || [], stErr: !st || !!st.error, kpi: new Set(k || [])
     };
   }
   /* the signed-in person's own KPI rows for the month */
@@ -349,7 +354,9 @@
     if (!D || !req) return null;
     const p = personOf(enroll), gate = GATE[(p && p.function_key) || ''];
     let mlr = 'na', mlrDone = 0, mlrAll = 0;
-    if (gate) {
+    if (gate && (D.stErr || (gate === 'pr' ? D.sbusErr : D.coverErr))) {
+      mlr = 'unknown';   /* a list failed to load: never shown as done or "No SBUs" */
+    } else if (gate) {
       const list = gate === 'pr' ? D.sbus.filter(s => s.active !== false).map(s => s.sbu) : D.cover.filter(c => c.enroll === enroll).map(c => c.sbu);
       mlrAll = list.length;
       mlrDone = list.filter(s => { const r = D.st.find(x => x.sbu === s && x.gate === gate); return !!r && r.status !== 'missing' && r.status !== 'rejected'; }).length;
@@ -357,7 +364,7 @@
     }
     return { mlr, mlrDone, mlrAll, kpi: D.kpi.has(enroll) ? 'done' : 'todo', seen: !!(to && to.seen_at && !(to.reminded_at && to.reminded_at > to.seen_at)) };
   }
-  const finished = s => !!s && s.kpi === 'done' && s.mlr !== 'todo';
+  const finished = s => !!s && s.kpi === 'done' && (s.mlr === 'na' || s.mlr === 'done' || s.mlr === 'none');
   const mineStatus = q => statusIn(R.data[mkey(q.month)], q, cloud.me.enroll, R.toRows[q.id + '|' + cloud.me.enroll]);
 
   /* ---------- recipient: load, count, opened ---------- */
@@ -374,8 +381,10 @@
         const r = await cloud.sb.from('submit_requests').select('*').in('id', tos.map(x => x.request_id)).is('closed_at', null);
         if (r.error) throw r.error;
         const reqs = (r.data || []).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)) || (b.id - a.id));
+        let lists = null;
         for (const q of reqs.slice(0, 3)) {
-          await monthData(q.month, myKpi);
+          lists = lists || await sbuLists();
+          await monthData(q.month, myKpi, null, lists);
           if (!finished(mineStatus(q))) { pick = q; break; }
         }
       }
@@ -417,7 +426,9 @@
     const kpiBtn = '<a class="btn sm primary" href="#/kpi/report">Open My KPIs</a>';
     let h = '';
     if (s.mlr !== 'na') {
-      h += s.mlr === 'none'
+      h += s.mlr === 'unknown'
+        ? `<li ${li}><span>① Marketing Led Revenue — Could not load your Marketing Led Revenue status. Try again later.</span><a class="btn sm" href="#/mlr">Open Marketing Led Revenue</a></li>`
+        : s.mlr === 'none'
         ? `<li ${li}><span>① Marketing Led Revenue — No SBUs assigned to you yet — ask the admin.</span></li>`
         : `<li ${li}><span>${tick(s.mlr === 'done')}① Marketing Led Revenue — ${s.mlrDone} of ${s.mlrAll} SBUs</span>${s.mlr === 'done' ? '' : '<a class="btn sm" href="#/mlr">Open Marketing Led Revenue</a>'}</li>`;
       h += `<li ${li}><span>${tick(s.kpi === 'done')}② KPIs (after ①)</span>${kpiBtn}</li>`;
