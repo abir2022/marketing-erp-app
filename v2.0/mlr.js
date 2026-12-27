@@ -1104,8 +1104,9 @@
 
   /* ---------- the page ---------- */
   function monthOptions() {
-    const out = [], t = dhakaToday();
-    for (let i = 1; i <= 13; i++) { const d = new Date(t.y, t.m - i, 1); const iso = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-01'; if (iso >= '2026-11-01') out.push(iso); }
+    /* newest first, from the month open for reporting (this month from the 27th, otherwise last month) */
+    const out = [], [y, m] = reportMonth().split('-').map(Number);
+    for (let i = 0; i < 13; i++) { const d = new Date(y, m - 1 - i, 1); const iso = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-01'; if (iso >= '2026-11-01') out.push(iso); }
     return out;
   }
   function renderPage() {
