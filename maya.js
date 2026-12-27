@@ -706,6 +706,7 @@
   const BN_YESNO = { ha: 'yes', haa: 'yes', hya: 'yes', hyaa: 'yes', hae: 'yes', ji: 'yes', jee: 'yes', thik: 'yes', 'thik ache': 'yes', 'হ্যাঁ': 'yes', 'হ্যা': 'yes', 'জি': 'yes', 'ঠিক আছে': 'yes', na: 'no', naa: 'no', 'না': 'no', batil: 'cancel', 'batil koro': 'cancel', 'বাতিল': 'cancel', 'বাতিল করো': 'cancel' };
   function respond(text) {
     const orig = text;
+    S.rawText = String(text);   /* flows that keep text as typed (a pasted policy) read this */
     S.seq = (S.seq || 0) + 1;
     const yn = BN_YESNO[nfc(String(text)).trim().toLowerCase()];
     const bn = yn || toEnglish(text);
@@ -724,7 +725,7 @@
     const fileLater = fileFn;   /* maybe about the file: MAYA's own answers go first */
     let alertFn = null; try { alertFn = kbAlerts(t, orig); } catch (e) { alertFn = null; }
     if (alertFn) { S.fbSrc = 'alerts'; S.lastText = orig; return alertFn(); }
-    loadLearned();
+    loadLearned(); loadPolicies();
     const L = learnedHit(t) || (orig !== text ? learnedHit(norm(orig)) : null);
     if (L && L.s >= .85) { S.lastText = text; return answerLearned(L); }
     const g = glossaryHit(t);
@@ -737,12 +738,20 @@
     const q0 = { text, t, toks };
     let actFn = null; try { actFn = kbAct(q0, orig); } catch (e) { actFn = null; }
     if (actFn) { S.fbQ = null; return actFn(); }
+    let polCmd = null; try { polCmd = kbPolicyLib(q0); } catch (e) { polCmd = null; }
+    if (polCmd) { S.fbQ = null; return polCmd(); }
+    /* the library: a question an editor linked, one naming a policy, or a full match is answered now; any other match
+       waits until MAYA's own answers (reports, tasks, team, search) have had their turn. "where is …" stays navigation. */
+    let ph = null;
+    if (!(navCue && !POLICY_WORD.test(t))) { try { ph = policyHit(t, orig); } catch (e) { ph = null; } }
+    if (ph && (ph.kind === 'link' || ph.full || POLICY_WORD.test(t))) { S.fbSrc = 'policy'; return answerPolicy(ph); }   /* full: every word of the question is in the section */
     let early = null; try { early = kbVoice(q0) || kbWalk(q0) || kbFollowUp(q0) || kbTeam(q0) || kbReports(q0); } catch (e) { early = null; }
     if (early) { S.fbSrc = 'kb'; return early(); }
     let doFn = null; try { doFn = kbDo(q0); } catch (e) { doFn = null; }
     if (doFn) { S.fbQ = null; return doFn(); }
     let srch = null; try { srch = kbSearch(q0) || kbDay(q0); } catch (e) { srch = null; }
     if (srch) return srch();
+    if (ph && bi.s < 2) { S.fbSrc = 'policy'; return answerPolicy(ph); }   /* a clear MAYA intent ("report a problem") keeps its action */
     if (navCue && bp.s >= 2) { S.fbSrc = 'place'; return answerPlace(bp, places); }
     if (bi.k === 'report' && bi.s >= 2 && !(navCue && bp.s >= 1.4)) return startReport(text);
     S.fbSrc = 'kb';
@@ -834,7 +843,8 @@
       <li><b>Voice</b> — tap 🎙 to speak, 🔈 to hear my answers (“voice Bangla” for Bangla)</li>
       <li><b>বাংলা / Banglish</b> — “amar aj ki kaj”, “আজ আমার কাজ কী”, “calendar kothay”</li>
       <li><b>Problems</b> — “report a problem”, “what happened to my report?”${admin() && signedIn() ? ', “show reports” (admin)' : ''}</li>
-      ${admin() ? '<li><b>Teach me</b> (admin) — “teach”, “unanswered questions”, “what have you learned”, “answer ratings”</li>' : ''}</ul>
+      ${admin() ? '<li><b>Teach me</b> (admin) — “teach”, “unanswered questions”, “what have you learned”, “answer ratings”</li>' : ''}
+      ${editor() ? '<li><b>Policy library</b> (admins and Strategic Planning) — “add a policy”, “list policies”, “update the leave policy”, “ignored questions”</li>' : ''}</ul>
       <p class="m-muted">Tap 👍 or 👎 under an answer to tell me if it helped.</p>`, { chips: mainChips(), pose: 'point' });
   }
   function fallback(places) {
@@ -1209,7 +1219,18 @@
       if (hit && hit.s >= 2 && !/\b(all|list|what are)\b/.test(t)) return () => ans(`<p>🛡 Guardrail ${escH(hit.x.no)}: <b>${escH(hit.x.guardrail)}</b></p><p>${escH(hit.x.how)}</p>${/currency/i.test(hit.x.guardrail) ? '<p class="m-muted">The one approved exception is the Marketing Led Revenue report, seen only by the reporting team, approvers, Strategic Planning and management.</p>' : ''}`, { pose: 'concern' });
       return () => ans('<p>🛡 The system guardrails:</p>' + listHtml(g.map(x => `<b>${escH(x.guardrail)}</b> — ${escH(x.how)}`)), { pose: 'talk' });
     }
-    if (/\bpolicy|policies\b/.test(t)) return () => ans('<p>📜 Marketing policy commitments:</p>' + listHtml(arr('policy').map(p => escH(typeof p === 'string' ? p : (p.text || p.statement || JSON.stringify(p))))), { pose: 'talk', chips: [{ label: '📜 Open the policy', run: () => go('governance') }] });
+    if (POLICY_WORD.test(t) || /policy|policies/.test(t)) {
+      const gov = () => ans(govHtml(), { pose: 'talk', chips: [{ label: '📜 Open the policy', run: () => go('governance') }] });
+      if (/\b(marketing|governance) polic/.test(t) || !POLICY_WORD.test(t)) return gov;
+      const bare = /^ (the |our |all |company |a )?(policy|policies|sop|sops|procedure|procedures) $/.test(t), asked = S.lastText || q.text;
+      return async () => {
+        const P = await loadPolicies();
+        if (!P.ok || !P.policies.length) return gov();   /* no library yet: today's answer */
+        if (bare) return showPolicies();
+        logUnanswered(asked);
+        return ans('<p>I couldn\'t find that in the policies I have.</p><p class="m-muted">I\'ve noted the question so the admins can add the answer.</p>', { pose: 'concern', chips: [{ label: '📚 Policy library', run: showPolicies }, { label: '📜 Marketing policy commitments', run: gov }] });
+      };
+    }
     if (/\btargets? (are )?set|who sets targets|target policy\b/.test(t)) return () => ans('<p>🎯 How targets work:</p>' + listHtml(arr('targetPolicy').map(p => escH(typeof p === 'string' ? p : JSON.stringify(p)))), { pose: 'talk' });
     return null;
   }
@@ -1281,35 +1302,93 @@
     if (/^(again|repeat|say (that|it) again|repeat that)$/.test(t)) return () => S.lastAns ? S.lastAns() : say('Nothing to repeat yet.', {});
     if (/^(yes|yeah|yep|ok|okay|sure|please|do it|go ahead|haan|ji)$/.test(t) && (S.lastChips || []).length) return () => S.lastChips[0].run();
     if (/^(no|nope|nah|not now|no thanks|na)$/.test(t)) return () => say('Okay! I\'m here if you need anything. 🙂', { pose: 'idle', chips: mainChips() });
+    if (/\b(ignored questions|show (the )?ignored|un ?ignore\w*)\b/.test(q.t)) return () => { S.fbQ = null; showIgnored(); };
     if (/\b(unanswered|couldnt answer|could not answer|questions you missed|what did people ask|what did you miss)\b/.test(q.t)) return () => { S.fbQ = null; showUnanswered(); };
     if (/^(teach|teach you|teach maya|teach mode|train|train you|add an answer|add answer|new answer)$/.test(t)) return () => startTeach();
     if (/\b(what (have you|did you) learn\w*|learned answers|learnt answers|taught answers|your answers|answers (i|we) taught)\b/.test(q.t)) return () => { S.fbQ = null; showLearned(); };
     if (/\b(answer ratings|ratings|feedback|thumbs down|thumbs up|rated answers|bad answers|how helpful)\b/.test(q.t)) return () => { S.fbQ = null; showFeedback(); };
     return null;
   }
+  /* Who can work the unanswered list and the policy library: the System Admin and Strategic Planning */
+  const LEARNJ = () => window.MAYALEARN || null;
+  const qk = v => (LEARNJ() ? LEARNJ().qkey(v) : norm(v).trim());
+  const myEnroll = () => ((cloudObj() || {}).me || {}).enroll || null;
+  const editor = () => signedIn() && !guest() && !!(cloudObj() && cloudObj().me) && (cloudObj().me.function_key === 'sp' || cloudObj().me.role === 'admin');
+  /* the older maya.sql: maya_questions without the columns supabase/maya_learning.sql adds */
+  const oldCols = e => !!e && (e.code === '42703' || e.code === 'PGRST204' || /column/i.test(e.message || ''));
+  const shortQ = k => (k.length > 34 ? k.slice(0, 32) + '…' : k);
   async function logUnanswered(text) {
     const l = lsGet('unanswered', []); l.unshift({ q: String(text).slice(0, 300), at: new Date().toISOString(), page: currentPage() }); lsSet('unanswered', l.slice(0, 100));
     const c = cloudObj();
-    if (signedIn() && c.sb) { try { await c.sb.from('maya_questions').insert([{ question: String(text).slice(0, 300), page: currentPage() }]); } catch (e) { /* table may not exist yet */ } }
+    if (signedIn() && c.sb) {
+      try {
+        const row = { question: String(text).slice(0, 300), page: currentPage(), qkey: qk(text) };
+        const r = await c.sb.from('maya_questions').insert([row]);
+        if (r && r.error && oldCols(r.error)) { delete row.qkey; await c.sb.from('maya_questions').insert([row]); }
+      } catch (e) { /* table may not exist yet */ }
+    }
   }
+  /* open questions → { rows: [question], cloud: true when they came from the database } */
   async function unansweredRows() {
-    let rows = [];
+    let rows = [], fromCloud = false;
     const c = cloudObj();
-    if (signedIn() && c.sb && admin()) { try { const r = await c.sb.from('maya_questions').select('question,created_at').order('created_at', { ascending: false }).limit(300); if (!r.error) rows = (r.data || []).map(x => x.question); } catch (e) { /* ignore */ } }
-    if (!rows.length) rows = lsGet('unanswered', []).map(x => x.q);
-    return rows;
+    if (signedIn() && c.sb && (editor() || admin())) {
+      try {
+        let r = await c.sb.from('maya_questions').select('id,question,status,created_at').eq('status', 'open').order('created_at', { ascending: false }).limit(300);
+        if (r.error && oldCols(r.error)) r = await c.sb.from('maya_questions').select('question,created_at').order('created_at', { ascending: false }).limit(300);
+        if (!r.error) { rows = (r.data || []).map(x => x.question); fromCloud = true; }
+      } catch (e) { /* table may not exist yet */ }
+    }
+    if (!fromCloud) rows = lsGet('unanswered', []).map(x => x.q);
+    return { rows, cloud: fromCloud };
   }
   async function showUnanswered() {
-    const rows = await unansweredRows();
-    if (!rows.length) return ans('No unanswered questions logged yet. 🎉', { pose: 'happy', chips: admin() ? [{ label: '➕ Teach me something', run: () => startTeach() }] : [] });
+    const U = await unansweredRows(), rows = U.rows;
+    const canAct = editor() || (!signedIn() && admin());
+    const extra = (admin() ? [{ label: '➕ Teach me something', run: () => startTeach() }] : []).concat(admin() && U.cloud ? [{ label: '👎 Answer ratings', run: showFeedback }] : []);
+    if (!rows.length) return ans('No unanswered questions logged yet. 🎉', { pose: 'happy', chips: extra });
     const by = {}, raw = {}; rows.forEach(r => { const k = norm(r).trim(); if (!k) return; by[k] = (by[k] || 0) + 1; if (!raw[k]) raw[k] = r; });
     const keys = Object.keys(by).sort((a, b) => by[b] - by[a]);
     const items = keys.map(k => `“${escH(k)}”${by[k] > 1 ? ` <b>×${by[k]}</b>` : ''}`);
-    const chips = admin() ? keys.slice(0, 5).map(k => ({ label: '✏️ Answer “' + (k.length > 34 ? k.slice(0, 32) + '…' : k) + '”', run: () => startTeach(raw[k]) }))
-      .concat([{ label: '➕ Teach something else', run: () => startTeach() }]) : [];
-    return ans(`<p>📝 Questions I couldn't answer${signedIn() && admin() ? ' (all users)' : ' (this browser)'}: ${rows.length} in total.</p>` + listHtml(items, 10)
-      + (admin() ? '<p class="m-muted">Tap one to teach me the answer. Everyone will get it from then on.</p>' : ''), { pose: 'think', chips: chips.concat(moreChip(items, 'Unanswered questions')) });
+    const chips = canAct ? keys.slice(0, 5).map(k => ({ label: '❓ “' + shortQ(k) + '”', run: () => questionMenu(raw[k]) })) : [];
+    return ans(`<p>📝 Questions I couldn't answer${U.cloud ? ' (all users)' : ' (this browser)'}: ${rows.length} in total.</p>` + listHtml(items, 10)
+      + (canAct ? '<p class="m-muted">Tap one to answer it' + (editor() ? ', point it to a policy, or ignore it' : '') + '.</p>' : ''), { pose: 'think', chips: chips.concat(extra).concat(moreChip(items, 'Unanswered questions')) });
   }
+  function questionMenu(question) {
+    const chips = [];
+    if (admin()) chips.push({ label: '✏️ Answer it', run: () => startTeach(question) });
+    if (editor()) chips.push({ label: '📜 It\'s in a policy', run: () => linkFlow(question) }, { label: '🙈 Ignore', run: () => ignoreWording(question) });
+    chips.push({ label: '📝 Back to the list', run: showUnanswered });
+    return say(`<p>What should I do with <b>“${escH(question)}”</b>?</p>`, { pose: 'think', hold: 0, chips });
+  }
+  async function ignoreWording(question) {
+    if (!editor()) return say('Only the System Admin and the Strategic Planning team can ignore questions.', { pose: 'concern' });
+    const sb = cloudLearn();
+    const r = await sb.from('maya_ignored').insert([{ qkey: qk(question), question: String(question).slice(0, 300) }]);
+    if (r.error && r.error.code !== '23505') return say(`I couldn't ignore it: ${escH(r.error.message)}. Has <code>supabase/maya_learning.sql</code> been run?`, { pose: 'concern' });
+    await settleAsked(question, { status: 'ignored' });
+    say(`<p>🙈 Ignored: <b>“${escH(question)}”</b>. I won't list it again, even when someone asks it the same way.</p>`,
+      { pose: 'idle', chips: [{ label: '📝 Next unanswered question', run: showUnanswered }, { label: '🙈 Ignored questions', run: showIgnored }] });
+  }
+  async function showIgnored() {
+    if (!editor()) return say('Only the System Admin and the Strategic Planning team can see ignored questions.', { pose: 'concern' });
+    const r = await cloudLearn().from('maya_ignored').select('qkey,question,created_at').order('created_at', { ascending: false }).limit(200);
+    if (r.error) return say(`I couldn't load them: ${escH(r.error.message)}. Has <code>supabase/maya_learning.sql</code> been run?`, { pose: 'concern' });
+    const rows = r.data || [];
+    if (!rows.length) return ans('No ignored questions. 🙂', { pose: 'happy', chips: [{ label: '📝 Unanswered questions', run: showUnanswered }] });
+    const items = rows.map(x => `“${escH(x.question || x.qkey)}”`);
+    const chips = rows.slice(0, 5).map(x => ({ label: '↩️ Un-ignore “' + shortQ(x.question || x.qkey) + '”', run: () => unignore(x.qkey, x.question || x.qkey) }));
+    return ans(`<p>🙈 Questions I've been told to ignore (${rows.length}):</p>` + listHtml(items, 10), { pose: 'talk', chips: chips.concat(moreChip(items, 'Ignored questions')) });
+  }
+  async function unignore(key, question) {
+    if (!editor()) return;
+    const sb = cloudLearn();
+    const r = await sb.from('maya_ignored').delete().eq('qkey', key);
+    if (r.error) return say(`I couldn't do that: ${escH(r.error.message)}`, { pose: 'concern' });
+    try { await sb.from('maya_questions').update({ status: 'open', settled_by: null, settled_at: null }).eq('qkey', key).eq('status', 'ignored'); } catch (e) { /* ignore */ }
+    say(`↩️ <b>“${escH(question)}”</b> is back on the unanswered list.`, { pose: 'idle', fast: true, chips: [{ label: '📝 Unanswered questions', run: showUnanswered }] });
+  }
+
 
   /* ---------- 10. Answers taught by admins ("teach") ---------- */
   const LEARN = { rows: [], at: 0, busy: null };
@@ -1362,6 +1441,271 @@
   }
   function kbLearned(q) { const h = learnedHit(q.t); return h ? () => answerLearned(h) : null; }
 
+  /* ---------- 10b. The policy library (supabase/maya_learning.sql part B) ----------
+     Editors (the System Admin and Strategic Planning) add policies as text sections.
+     MAYA quotes a section word for word, always with its source line, and never rewords it.
+     The database decides who may read each policy; the cache is kept per signed-in person. */
+  const POL = { key: '', at: 0, busy: null, ok: false, missing: false, policies: [], sections: [], links: [] };
+  const SQL_MSG = 'The policy library needs the database — has <code>supabase/maya_learning.sql</code> been run?';
+  const ONLY_ED = 'Only the System Admin and the Strategic Planning team can add or change policies.';
+  const POLICY_WORD = /\b(policy|policies|sop|sops|procedure|procedures)\b/;
+  const AUD = [['all', 'Everyone signed in'], ['staff', 'Staff only'], ['editors', 'Admins and Strategic Planning']];
+  const AUD_L = { all: 'Everyone signed in', staff: 'Staff only', editors: 'Admins and Strategic Planning' };
+  const MONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const dMonY = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? `${+m[3]} ${MONS[+m[2] - 1]} ${m[1]}` : escH(String(v || '')); };
+  const polWho = () => { const me = (cloudObj() || {}).me || {}; return signedIn() ? [me.enroll, me.role, me.function_key].join('|') : ''; };
+  const tableMissing = e => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|schema cache/i.test(e.message || ''));
+  function loadPolicies(force) {
+    const who = polWho();
+    if (!force && POL.busy && POL.key === who) return POL.busy;
+    if (!force && POL.key === who && POL.at && Date.now() - POL.at < 5 * 60 * 1000) return Promise.resolve(POL);
+    const sb = cloudLearn();
+    POL.key = who;
+    const job = (async () => {
+      const out = { ok: false, missing: false, policies: [], sections: [], links: [] };
+      if (sb && who) {
+        try {
+          const p = await sb.from('maya_policies').select('id,title,owner,version,effective_on,audience,updated_at').limit(500);
+          if (p.error) out.missing = tableMissing(p.error);
+          else {
+            const pols = (p.data || []).slice().sort((a, b) => String(a.title).localeCompare(String(b.title)));
+            const byId = {}; pols.forEach(x => { byId[x.id] = x; });
+            const ids = pols.map(x => x.id), secs = [];
+            let bad = null;
+            for (let i = 0; i < ids.length && !bad; i += 5) {   /* ≤200 sections a policy: 5 policies stay under the 1000-row page */
+              const s = await sb.from('maya_policy_sections').select('id,policy_id,ord,heading,body').in('policy_id', ids.slice(i, i + 5)).limit(1000);
+              if (s.error) bad = s.error; else secs.push(...(s.data || []));
+            }
+            const l = bad ? null : await sb.from('maya_policy_links').select('id,policy_id,heading,qkey,question').limit(1000);
+            if (bad || l.error) out.missing = tableMissing(bad || l.error);
+            else {
+              out.ok = true; out.policies = pols;
+              out.sections = secs.filter(x => byId[x.policy_id]).sort((a, b) => a.policy_id - b.policy_id || a.ord - b.ord).map(x => Object.assign({}, x, { policy: byId[x.policy_id] }));
+              out.links = (l.data || []).filter(x => byId[x.policy_id]).map(x => { const qt = norm(x.question).trim(); return Object.assign({}, x, { qt, qw: words(' ' + qt + ' ') }); });
+            }
+          }
+        } catch (e) { /* not reachable: keep today's answers */ }
+      }
+      if (POL.key === who) Object.assign(POL, out, { at: Date.now(), busy: null });
+      return out;
+    })();
+    POL.busy = job;
+    return job;
+  }
+  const polReady = () => POL.ok && POL.key === polWho() && POL.key !== '';
+  /* a question → the section that answers it: a question an editor linked first, then a confident match */
+  function policyHit(t, orig) {
+    const L = LEARNJ();
+    if (!L || !polReady() || !POL.sections.length) return null;
+    const tries = [t].concat(orig && norm(orig) !== t ? [norm(orig)] : []);
+    let best = null;
+    tries.forEach(x => { const qt = x.trim(), qw = words(x); POL.links.forEach(l => { const s = phraseScore(qw, qt, l.qt, l.qw); if (s >= .85 && (!best || s > best.s)) best = { l, s }; }); });
+    if (best) {
+      const hk = L.headKey(best.l.heading);
+      const sec = POL.sections.find(x => x.policy_id === best.l.policy_id && L.headKey(x.heading) === hk);
+      if (sec) return { kind: 'link', section: sec, policy: sec.policy, para: L.bestPara(sec.body, best.l.question) };
+    }
+    const m1 = L.matchSection(t, POL.sections);
+    const m2 = orig && orig.trim() !== t.trim() ? L.matchSection(orig, POL.sections) : null;
+    const m = m1 && m2 ? (m2.score >= m1.score ? m2 : m1) : (m1 || m2);
+    return m ? { kind: 'match', section: m.section, policy: m.section.policy, para: m.para, full: m.cover === 1 && m.words >= 2 } : null;
+  }
+  const quoteHtml = v => '<div class="maya-quote">' + escH(String(v || '')).split(/\n{2,}/).map(x => '<p>' + x.replace(/\n/g, '<br>') + '</p>').join('') + '</div>';
+  function polSource(sec) {
+    const p = sec.policy || {}, eff = String(p.effective_on || '').slice(0, 10);
+    return `<p class="m-muted">📜 ${escH(p.title)} · ${escH(sec.heading)} · ${escH(p.version)}, effective ${dMonY(eff)}</p>`
+      + (eff > today() ? `<p class="m-muted">Takes effect on ${dMonY(eff)}.</p>` : '');
+  }
+  function answerPolicy(hit) {
+    const sec = hit.section, para = hit.para || sec.body;
+    const chips = [];
+    if (para.length < String(sec.body).length) chips.push({ label: '📖 Show the whole section', run: () => say(quoteHtml(sec.body) + polSource(sec), { pose: 'talk', noFb: true }) });
+    chips.push({ label: '📚 Policy library', run: showPolicies });
+    return ans(quoteHtml(para) + polSource(sec), { pose: 'talk', chips, fb: 'policy' });
+  }
+  function govHtml() { return '<p>📜 Marketing policy commitments:</p>' + listHtml(arr('policy').map(p => escH(typeof p === 'string' ? p : (p.text || p.statement || JSON.stringify(p))))); }
+  async function showPolicies() {
+    if (!signedIn()) return say('Sign in to see the policy library.', { pose: 'talk', noFb: true });
+    const P = await loadPolicies(true);
+    if (!P.ok) return say(SQL_MSG, { pose: 'concern', noFb: true });
+    const items = P.policies.map(p => `<b>${escH(p.title)}</b> · ${escH(p.version)}, effective ${dMonY(p.effective_on)}${editor() && p.audience !== 'all' ? ` <span class="m-muted">(${AUD_L[p.audience] || escH(p.audience)})</span>` : ''}`);
+    const chips = editor() ? [{ label: '➕ Add a policy', run: () => startPolicy('add') }] : [];
+    const head = items.length ? `<p>📚 The policy library (${items.length}):</p>` + listHtml(items, 10) + '<p class="m-muted">Ask me about any of them, e.g. “how many days of leave do I get”.</p>'
+      : `<p>📚 The policy library is empty.${editor() ? ' Add one with “add a policy”.' : ''}</p>`;
+    return ans(head + (arr('policy').length ? govHtml() : ''), { pose: 'talk', chips: chips.concat(moreChip(items, 'Policy library')) });
+  }
+  /* "add a policy", "update the leave policy", "remove the travel policy", "list policies" */
+  function polByName(name) {
+    const nk = qk(String(name).replace(/\s+(policy|sop|procedure)\s*$/i, '')).trim();
+    if (!nk || !polReady()) return null;
+    const ps = POL.policies, base = p => qk(p.title).replace(/ (policy|sop|procedure)$/, '');
+    return ps.find(p => qk(p.title) === nk) || ps.find(p => base(p) === nk) || ps.find(p => qk(p.title).indexOf(nk) !== -1) || null;
+  }
+  function kbPolicyLib(q) {
+    const t = q.t.trim();
+    if (/^(add|new|create|upload) (a |an |the )?(new )?(policy|sop|procedure)( to the (policy )?library)?$|^add (this |it )?to the policy library$/.test(t)) return () => startPolicy('add');
+    if (/^(list|show|see|open) (me )?(the |all |our )?(policies|policy library|sops)$|^(the )?policy library$|^(what|which) policies( do (we|you) have| are there)?$|^all policies$/.test(t)) return () => showPolicies();
+    if (!editor()) return null;   /* "update the task" from staff is not about the library */
+    let m = /^(?:remove|delete) (?:the )?(.+?) (?:policy|sop|procedure)$/.exec(t);
+    if (m) { const name = m[1]; return () => withPolicy(name, removePolicy); }
+    m = /^(?:update|new version of|upload a new version of|revise) (?:the )?(.+)$/.exec(t);
+    if (m && (/ (policy|sop|procedure)$/.test(m[1]) || polByName(m[1]))) { const name = m[1]; return () => withPolicy(name, p => startPolicy('update', p)); }
+    return null;
+  }
+  async function withPolicy(name, fn) {
+    if (!editor()) return say(ONLY_ED, { pose: 'concern', noFb: true });
+    const P = await loadPolicies(true);
+    if (!P.ok) return say(SQL_MSG, { pose: 'concern', noFb: true });
+    const p = polByName(name);
+    if (!p) return say(`I couldn't find a policy called “${escH(name)}”.`, { pose: 'think', noFb: true, chips: [{ label: '📚 Policy library', run: showPolicies }] });
+    return fn(p);
+  }
+  async function startPolicy(mode, policy) {
+    if (!editor()) return say(ONLY_ED, { pose: 'concern', noFb: true });
+    const P = await loadPolicies(true);
+    if (!P.ok) return say(SQL_MSG, { pose: 'concern', noFb: true });
+    const d = { mode, id: policy ? policy.id : null, title: policy ? policy.title : '', owner: policy ? (policy.owner || '') : null, version: '', effective_on: '', audience: policy ? policy.audience : '', sections: null };
+    const m = S.file && S.file.model;
+    if (m && m.kind === 'doc') useDoc(d, m);
+    S.flow = { name: 'policy', data: d, step: '', handle: policyHandle };
+    say(mode === 'update' ? `<p>📜 <b>A new version of ${escH(d.title)}.</b> I'll keep its title, owner and readers. (Type <i>cancel</i> to stop.)</p>` : '<p>📜 <b>A new policy.</b> I keep the text only — never the file. (Type <i>cancel</i> to stop.)</p>', { pose: 'listen', fast: true, noFb: true });
+    policyNext();
+  }
+  function useDoc(d, m) {
+    const secs = LEARNJ().splitSections(m, d.title);
+    if (!secs.length) return false;
+    d.sections = secs;
+    if (!d.title && m.name) d.title = String(m.name).replace(/\.[^.]+$/, '').slice(0, 200);
+    return true;
+  }
+  function policyNext() {
+    const f = S.flow; if (!f || f.name !== 'policy') return; const d = f.data, ask = (h, o) => say(h, Object.assign({ pose: 'listen', hold: 0, noFb: true }, o || {}));
+    if (!d.sections) { f.step = 'text'; return ask('<p>Drop a Word or PDF file, or paste the text of the policy.</p><p class="m-muted">I split it into sections by its headings.</p>'); }
+    if (!d.title) { f.step = 'title'; return ask('<p>What is the policy called?</p>'); }
+    if (d.owner == null) { f.step = 'owner'; return ask('<p>Who owns it — a team or a person? Type <i>skip</i> to leave it blank.</p>'); }
+    if (!d.version) { f.step = 'version'; return ask('<p>Which version is this, e.g. <i>v1</i> or <i>2.0</i>?</p>'); }
+    if (!d.effective_on) { f.step = 'date'; return ask('<p>When does it take effect? e.g. <i>1 Jan 2027</i></p>'); }
+    if (!d.audience) { f.step = 'readers'; return ask('<p>Who can read it?</p>', { chips: AUD.map(([k, l]) => ({ label: l, run: () => { if (S.flow !== f) return; d.audience = k; policyNext(); } })) }); }
+    f.step = 'confirm';
+    const heads = d.sections.slice(0, 10).map(x => escH(x.heading));
+    return say(`<p>Here's what I'll save:</p><ul><li><b>${escH(d.title)}</b> · ${escH(d.version)}, effective ${dMonY(d.effective_on)}</li>${d.owner ? `<li>Owner: ${escH(d.owner)}</li>` : ''}<li>Readers: ${AUD_L[d.audience]}</li><li>${plural(d.sections.length, 'section')}:</li></ul>`
+      + listHtml(heads, 10) + (d.sections.length > 10 ? `<p class="m-muted">…and ${d.sections.length - 10} more.</p>` : '') + '<p class="m-muted">If a heading looks wrong, change the text and try again.</p>',
+      { pose: 'talk', hold: 0, noFb: true, chips: [{ label: '💾 Save', cls: 'solid', run: () => { if (S.flow === f) savePolicy(); } }, { label: '✏️ Change the text', run: () => { if (S.flow !== f) return; d.sections = null; policyNext(); } }, { label: 'Cancel', run: () => { if (S.flow !== f) return; S.flow = null; say('Cancelled — nothing was saved.', { pose: 'idle', noFb: true }); } }] });
+  }
+  function policyHandle(text, t) {
+    const f = S.flow, d = f.data, v = String(S.rawText != null ? S.rawText : text).trim(), again = h => say(h, { pose: 'concern', hold: 0, noFb: true });
+    if (f.step === 'text') {
+      const secs = v.length >= 10 ? LEARNJ().splitSections(v, d.title) : [];
+      if (!secs.length) return again('That looks too short for a policy. Paste its text, or drop a Word or PDF file.');
+      d.sections = secs; return policyNext();
+    }
+    if (f.step === 'title') {
+      if (v.length < 2 || v.length > 200) return again('A title needs 2 to 200 characters.');
+      if (POL.policies.some(p => qk(p.title) === qk(v))) return again(`There's already a policy called “${escH(v)}”. Give this one another name, or type <i>cancel</i> and say “update the ${escH(v)}”.`);
+      d.title = v; return policyNext();
+    }
+    if (f.step === 'owner') { d.owner = /^(skip|none|no|-)$/i.test(v) ? '' : v.slice(0, 200); return policyNext(); }
+    if (f.step === 'version') { if (!v || v.length > 40) return again('Keep the version short — up to 40 characters, e.g. <i>v2</i>.'); d.version = v; return policyNext(); }
+    if (f.step === 'date') { const iso = LEARNJ().parseEffective(v); if (!iso) return again('I couldn\'t read that date. Try <i>1 Jan 2027</i> or <i>2027-01-01</i>.'); d.effective_on = iso; return policyNext(); }
+    if (f.step === 'readers') { const k = /\b(every|everyone|all)\b/.test(t) ? 'all' : /\bstaff\b/.test(t) ? 'staff' : /\b(admin|admins|strategic|planning|editors?)\b/.test(t) ? 'editors' : ''; if (!k) return policyNext(); d.audience = k; return policyNext(); }
+    if (f.step === 'confirm') { if (/^ (yes|save|ok|okay|confirm|go ahead) $/.test(t)) return savePolicy(); return policyNext(); }
+  }
+  async function savePolicy() {
+    const f = S.flow; if (!f || f.name !== 'policy') return; const d = f.data;
+    if (!editor()) { S.flow = null; return say(ONLY_ED, { pose: 'concern', noFb: true }); }
+    const sb = cloudLearn(); if (!sb) return say(SQL_MSG, { pose: 'concern', noFb: true });
+    S.flow = null;
+    const rows = id => d.sections.map((x, i) => ({ policy_id: id, ord: i + 1, heading: String(x.heading).slice(0, 300), body: String(x.body).slice(0, 8000) }));
+    let rel = null;
+    try {
+      if (d.mode === 'add') {
+        const r = await sb.from('maya_policies').insert([{ title: d.title, owner: d.owner || null, version: d.version, effective_on: d.effective_on, audience: d.audience }]).select('id');
+        if (r.error) throw r.error;
+        const id = r.data && r.data[0] && r.data[0].id; if (!id) throw new Error('the database returned no id');
+        const s2 = await sb.from('maya_policy_sections').insert(rows(id));
+        if (s2.error) { await sb.from('maya_policies').delete().eq('id', id); throw s2.error; }
+      } else {
+        const old = await sb.from('maya_policy_sections').select('id').eq('policy_id', d.id).limit(1000);
+        if (old.error) throw old.error;
+        rel = await relink(d.id, d.sections);   /* before the new sections replace the old ones */
+        const s2 = await sb.from('maya_policy_sections').insert(rows(d.id)); if (s2.error) throw s2.error;
+        const ids = (old.data || []).map(x => x.id);
+        if (ids.length) { const del = await sb.from('maya_policy_sections').delete().in('id', ids); if (del.error) throw del.error; }
+        const u = await sb.from('maya_policies').update({ version: d.version, effective_on: d.effective_on, updated_at: new Date().toISOString() }).eq('id', d.id); if (u.error) throw u.error;
+      }
+    } catch (e) {
+      S.flow = f;
+      return say(`I couldn't save it: ${escH((e && e.message) || String(e))}.${tableMissing(e) ? ' ' + SQL_MSG : ''}`, { pose: 'concern', noFb: true, chips: [{ label: '💾 Try again', run: () => { if (S.flow === f) savePolicy(); } }] });
+    }
+    await loadPolicies(true);
+    say(`<p>✅ Saved <b>${escH(d.title)}</b> ${escH(d.version)}, effective ${dMonY(d.effective_on)} — ${plural(d.sections.length, 'section')}.</p>`
+      + (rel && rel.reopened ? `<p>${plural(rel.reopened, 'linked question')} pointed to a section this version no longer has, so I put ${rel.reopened === 1 ? 'it' : 'them'} back on the unanswered list.</p>` : ''),
+      { pose: 'happy', noFb: true, chips: [{ label: '📚 Policy library', run: showPolicies }].concat(rel && rel.reopened ? [{ label: '📝 Unanswered questions', run: showUnanswered }] : []) });
+  }
+  /* A new version: links keep pointing at the same heading (numbering aside); a heading that's gone reopens its questions. */
+  async function relink(policyId, newSections) {
+    const out = { kept: 0, reopened: 0 }, sb = cloudLearn(), L = LEARNJ();
+    if (!sb || !L) return out;
+    const r = await sb.from('maya_policy_links').select('id,heading,question,qkey').eq('policy_id', policyId).limit(1000);
+    if (r.error) return out;
+    const have = {}; newSections.forEach(x => { const k = L.headKey(x.heading); if (!(k in have)) have[k] = x.heading; });
+    for (const l of r.data || []) {
+      const k = L.headKey(l.heading);
+      if (k in have) { out.kept++; if (have[k] !== l.heading) await sb.from('maya_policy_links').update({ heading: have[k] }).eq('id', l.id); continue; }
+      await sb.from('maya_policy_links').delete().eq('id', l.id);
+      await settleAsked(l.question, { status: 'open', policy_id: null, policy_heading: null, settled_by: null, settled_at: null }, ['linked']);
+      out.reopened++;
+    }
+    return out;
+  }
+  function removePolicy(p) {
+    if (!editor()) return say(ONLY_ED, { pose: 'concern', noFb: true });
+    return say(`<p>Remove <b>${escH(p.title)}</b> from the policy library? Questions linked to it go back on the unanswered list.</p>`, { pose: 'concern', hold: 0, noFb: true, chips: [
+      { label: '🗑 Remove ' + p.title, run: async () => {
+        const sb = cloudLearn(); if (!sb) return say(SQL_MSG, { pose: 'concern', noFb: true });
+        try {
+          const lk = await sb.from('maya_policy_links').select('question').eq('policy_id', p.id).limit(1000);
+          for (const l of (lk.data || [])) await settleAsked(l.question, { status: 'open', policy_id: null, policy_heading: null, settled_by: null, settled_at: null }, ['linked']);
+          try { await sb.from('maya_questions').update({ status: 'open', policy_id: null, policy_heading: null, settled_by: null, settled_at: null }).eq('policy_id', p.id).eq('status', 'linked'); } catch (e) { /* ignore */ }
+          const del = await sb.from('maya_policies').delete().eq('id', p.id); if (del.error) throw del.error;
+        } catch (e) { return say(`I couldn't remove it: ${escH((e && e.message) || String(e))}`, { pose: 'concern', noFb: true }); }
+        await loadPolicies(true);
+        say(`🗑 Removed <b>${escH(p.title)}</b>. Any questions linked to it are back on the unanswered list.`, { pose: 'idle', noFb: true, chips: [{ label: '📚 Policy library', run: showPolicies }] });
+      } },
+      { label: 'Cancel', run: () => say('Okay — I kept it.', { pose: 'idle', fast: true, noFb: true }) }] });
+  }
+  /* "It's in a policy": point an unanswered question at a section; everyone who asks it then gets that quote */
+  async function linkFlow(question) {
+    if (!editor()) return say(ONLY_ED, { pose: 'concern', noFb: true });
+    const P = await loadPolicies(true);
+    if (!P.ok) return say(SQL_MSG, { pose: 'concern', noFb: true });
+    if (!P.policies.length) return say('There are no policies in the library yet. Add one with “add a policy”.', { pose: 'talk', noFb: true });
+    const chips = P.policies.slice(0, 8).map(p => ({ label: '📜 ' + p.title, run: () => linkSection(question, p, 0) }));
+    return say(`<p>Which policy answers <b>“${escH(question)}”</b>?</p>${P.policies.length > 8 ? '<p class="m-muted">Showing the first 8.</p>' : ''}`, { pose: 'think', hold: 0, noFb: true, chips });
+  }
+  function linkSection(question, p, from) {
+    const secs = POL.sections.filter(x => x.policy_id === p.id);
+    if (!secs.length) return say(`<b>${escH(p.title)}</b> has no sections.`, { pose: 'concern', noFb: true });
+    const chips = secs.slice(from, from + 10).map(x => ({ label: '§ ' + (x.heading.length > 40 ? x.heading.slice(0, 38) + '…' : x.heading), run: () => linkConfirm(question, p, x) }));
+    if (secs.length > from + 10) chips.push({ label: 'More…', run: () => linkSection(question, p, from + 10) });
+    return say(`<p>Which section of <b>${escH(p.title)}</b>?</p>`, { pose: 'think', hold: 0, noFb: true, chips });
+  }
+  function linkConfirm(question, p, sec) {
+    const narrow = p.audience && p.audience !== 'all' ? `<p class="m-muted">⚠️ Only ${escH((AUD_L[p.audience] || p.audience).toLowerCase())} can read this policy — anyone else who asks won't see the answer.</p>` : '';
+    return say(`<p>When someone asks <b>“${escH(question)}”</b>, I'll quote:</p>` + quoteHtml(LEARNJ().bestPara(sec.body, question)) + polSource(sec) + narrow, { pose: 'talk', hold: 0, noFb: true, chips: [
+      { label: '🔗 Link', cls: 'solid', run: async () => {
+        const sb = cloudLearn(); if (!sb) return say(SQL_MSG, { pose: 'concern', noFb: true });
+        const key = qk(question), row = { policy_id: p.id, heading: sec.heading, qkey: key, question: String(question).slice(0, 300) };
+        let r = await sb.from('maya_policy_links').insert([row]);
+        if (r.error && r.error.code === '23505') r = await sb.from('maya_policy_links').update({ heading: sec.heading, question: row.question }).eq('policy_id', p.id).eq('qkey', key);
+        if (r.error) return say(`I couldn't link it: ${escH(r.error.message)}${tableMissing(r.error) ? '. ' + SQL_MSG : ''}`, { pose: 'concern', noFb: true });
+        await settleAsked(question, { status: 'linked', policy_id: p.id, policy_heading: sec.heading });
+        await loadPolicies(true);
+        say(`<p>🔗 Linked. Everyone who asks <b>“${escH(question)}”</b> now gets <b>${escH(p.title)} › ${escH(sec.heading)}</b>.</p>`, { pose: 'happy', noFb: true, chips: [{ label: '📝 Next unanswered question', run: showUnanswered }] });
+      } },
+      { label: 'Cancel', run: () => questionMenu(question) }] });
+  }
+
   function startTeach(question, existing) {
     if (!admin()) return say('Only the System Admin can teach me new answers. If I got something wrong, tap 👎 under my answer and the admin will see it. 🙏', { pose: 'concern' });
     const d = { question: question ? String(question).trim() : '', answer: '', keywords: existing ? existing.keywords || '' : null, id: existing ? existing.id : null };
@@ -1392,7 +1736,8 @@
     const row = { question: d.question, keywords: d.keywords || null, answer: d.answer };
     if (sb) {
       const now = new Date().toISOString();
-      const res = d.id ? await sb.from('maya_answers').update(Object.assign({ updated_at: now }, row)).eq('id', d.id) : await sb.from('maya_answers').insert([row]);
+      const res = d.id ? await sb.from('maya_answers').update(Object.assign({ updated_at: now }, row)).eq('id', d.id) : await sb.from('maya_answers').insert([row]).select('id');
+      if (!res.error && !d.id && res.data && res.data[0]) d.id = res.data[0].id;
       if (res.error) { S.flow = f; return say(`I couldn't save it: ${escH(res.error.message)}. Has the latest <code>supabase/maya.sql</code> been run?`, { pose: 'concern', chips: [{ label: 'Try again', run: saveTeach }] }); }
     } else {
       const l = lsGet('learned', []);
@@ -1401,23 +1746,37 @@
       if (i !== -1) l[i] = rec; else l.unshift(rec);
       lsSet('learned', l.slice(0, 300));
     }
-    await clearAsked(d.question);
+    await settleAsked(d.question, { status: 'answered', answer_id: sb && d.id ? d.id : null });
     await loadLearned(true);
     say(`<p>✅ Learned! From now on, when someone asks <b>“${escH(d.question)}”</b>${d.keywords ? ' or something similar' : ''}, I'll give that answer.${sb ? '' : ' <span class="m-muted">(Saved in this browser only: sign in to share it with everyone.)</span>'}</p>`,
       { pose: 'happy', chips: [{ label: '📝 Next unanswered question', run: showUnanswered }, { label: '📚 What I\'ve learned', run: showLearned }] });
   }
-  /* Drop a question (and its near-identical copies) from the unanswered log. */
-  async function clearAsked(question) {
-    const k = norm(question).trim();
+  /* A question (and the same wording asked again) is settled: answered, linked to a policy, ignored, or back to open.
+     from: the statuses it may be settled from. With the older maya.sql (no status column) an answered question is deleted, as before. */
+  async function settleAsked(question, patch, from) {
+    const k = norm(question).trim(), key = qk(question), okFrom = from || ['open'];
     lsSet('unanswered', lsGet('unanswered', []).filter(x => norm(x.q).trim() !== k));
     const sb = cloudLearn();
-    if (!sb || !admin()) return;
+    if (!sb || !(editor() || admin())) return;
     try {
-      const r = await sb.from('maya_questions').select('id,question').limit(1000);
-      const ids = (r.data || []).filter(x => norm(x.question).trim() === k).map(x => x.id);
-      if (ids.length) await sb.from('maya_questions').delete().in('id', ids);
+      /* filtered by the server: a page holds at most 1000 rows and the log keeps every question */
+      const r = await sb.from('maya_questions').select('id,question,qkey,status').eq('qkey', key).in('status', okFrom).limit(1000);
+      if (r.error && oldCols(r.error)) {
+        if (!admin() || patch.status === 'open') return;
+        const r2 = await sb.from('maya_questions').select('id,question').limit(1000);
+        const ids = (r2.data || []).filter(x => norm(x.question).trim() === k).map(x => x.id);
+        if (ids.length) await sb.from('maya_questions').delete().in('id', ids);
+        return;
+      }
+      if (r.error) return;
+      const ids = (r.data || []).map(x => x.id);
+      /* rows logged before supabase/maya_learning.sql have no qkey */
+      const r2 = await sb.from('maya_questions').select('id,question,qkey,status').is('qkey', null).in('status', okFrom).limit(1000);
+      if (!r2.error) (r2.data || []).forEach(x => { if (norm(x.question).trim() === k && ids.indexOf(x.id) === -1) ids.push(x.id); });
+      if (ids.length) await sb.from('maya_questions').update(Object.assign({ settled_by: myEnroll(), settled_at: new Date().toISOString() }, patch)).in('id', ids);
     } catch (e) { /* ignore */ }
   }
+
   async function showLearned() {
     const rows = await loadLearned(true);
     if (!rows.length) return ans('I haven\'t been taught any answers yet.' + (admin() ? ' Type <i>teach</i> to add one.' : ''), { pose: 'talk', chips: admin() ? [{ label: '➕ Teach me something', run: () => startTeach() }] : [] });
@@ -3508,6 +3867,12 @@
   }
   async function feedChips() {
     const out = [];
+    const dm = S.file && S.file.model;
+    if (dm && dm.kind === 'doc' && editor()) {
+      const f = S.flow;
+      if (f && f.name === 'policy' && f.step === 'text') out.push({ label: T('📜 Use this for the policy', '📜 এটা নীতিমালায় ব্যবহার করুন'), run: () => { if (S.flow === f && useDoc(f.data, dm)) policyNext(); } });
+      else out.push({ label: T('📜 Add to the policy library', '📜 নীতিমালা লাইব্রেরিতে যোগ করুন'), run: () => startPolicy('add') });
+    }
     if (planSheet()) out.push({ label: T('📅 Add these to my calendar', '📅 আমার ক্যালেন্ডারে যোগ করুন'), run: planConfirm, cls: 'solid' });
     if (signedIn() && cloudObj().sb && !guest()) {
       const sbus = await loadSbus();
@@ -3725,7 +4090,7 @@
          database function, and only after the person taps confirm.
      ===================================================================== */
   const ACT_Q = /^ (how|what|whats|who|whom|where|when|why|which|can i|could i|should i|do i|does|is|are|will|tell me|explain|show me how)\b/;
-  const BN_Q = /(কিভাবে|কীভাবে|কি করে|কী করে|কোথায়|কেন|কারা|কাকে|কার |নিয়ম|মানে|অবস্থা|স্ট্যাটাস|(?:^|\s)(?:কী|কি|কে)(?=\s|$|\?|।)|\?)/;
+  const BN_Q = /(কিভাবে|কীভাবে|কি করে|কী করে|কোথায়|কেন|কারা|কাকে|কার |নিয়ম|মানে|অবস্থা|স্ট্যাটাস|(?:^|\s)কত|(?:^|\s)(?:কী|কি|কে)(?=\s|$|\?|।)|\?)/;   /* কত: “কত দিন ছুটি” asks, it doesn't request */
   /* teach-me / how-to wording anywhere in the message: an answer, not an action */
   const ACT_HOWTO = /\b(how (do|can|should|would) (i|we|you)|how to|walk me through|teach me|guide me|steps (to|for)|show me (how|the steps)|what are the steps|explain|i want to know)\b/;
   const BN_MON_A = [['জানুয়ারি', 'jan'], ['জানুয়ারী', 'jan'], ['ফেব্রুয়ারি', 'feb'], ['ফেব্রুয়ারী', 'feb'], ['মার্চ', 'mar'], ['এপ্রিল', 'apr'], ['জুলাই', 'jul'], ['জুন', 'jun'], ['আগস্ট', 'aug'], ['আগষ্ট', 'aug'],
@@ -4391,11 +4756,14 @@
   /* ---------- MAYA's alerts (maya/alerts.js): stop, restart and list them ---------- */
   const AL = () => window.MAYAALERTS || null;
   const AL_NAME = { brief: ['Morning brief', 'সকালের ব্রিফ'], deadline: ['Report deadline reminders', 'রিপোর্টের শেষ তারিখের রিমাইন্ডার'], kpi: ['KPI deadline reminders', 'KPI-র শেষ তারিখের রিমাইন্ডার'],
-    team: ['Weekly team note', 'টিমের সাপ্তাহিক নোট'], figures: ['Figure alerts', 'হিসাবের বড় পরিবর্তনের অ্যালার্ট'] };
+    team: ['Weekly team note', 'টিমের সাপ্তাহিক নোট'], figures: ['Figure alerts', 'হিসাবের বড় পরিবর্তনের অ্যালার্ট'],
+    learn: ['Unanswered questions (weekly)', 'উত্তর না পাওয়া প্রশ্ন (সাপ্তাহিক)'], answered: ['Answers to your questions', 'আপনার প্রশ্নের উত্তর'] };
   const alName = k => T(AL_NAME[k][0], AL_NAME[k][1]);
   /* which alert a command names. English needs the alert's own name; Bangla needs an alert noun */
   function alertKind(q, o) {
     if (o) {
+      if (/উত্তর না পাওয়া/.test(o)) return 'learn';
+      if (/প্রশ্নের উত্তর/.test(o)) return 'answered';
       if (/ব্রিফ/.test(o)) return 'brief';
       if (/kpi|কেপিআই/i.test(o) && /রিমাইন্ডার|অ্যালার্ট/.test(o)) return 'kpi';
       if (/(রিপোর্ট|শেষ তারিখ)\S*\s*(রিমাইন্ডার|অ্যালার্ট)/.test(o)) return 'deadline';
@@ -4404,6 +4772,8 @@
       return '';
     }
     const remind = /\b(reminders?|alerts?|notices?|notifications?|nudges?)\b/.test(q);
+    if (/\bunanswered questions? (alerts?|notes?|reminders?|notifications?)\b|\bunanswered questions? \(?weekly\)?\b|\bweekly (unanswered )?questions? (alerts?|notes?)\b/.test(q)) return 'learn';
+    if (/\banswers to (my|your) questions\b/.test(q)) return 'answered';
     if (/\b(morning|daily) brief(ing)?s?\b|\b(the|my) brief(ing)?s?\b/.test(q)) return 'brief';
     if (/\bkpis?\b/.test(q)) return remind ? 'kpi' : '';
     if (/\b(deadline|due date|leadership report|mlr|report)s?\b/.test(q)) return remind ? 'deadline' : '';
@@ -4418,11 +4788,12 @@
   async function showAlertSettings() {
     const A = AL(); if (!A) return;
     if (A.signedIn() && A.loadedFor !== (cloudObj().me || {}).enroll) await A.reload();
-    const rows = A.KINDS.map(k => `${alName(k)} — <b>${A.muted(k) ? T('off', 'বন্ধ') : T('on', 'চালু')}</b>`);
+    const kinds = A.KINDS.filter(k => AL_NAME[k] && (k !== 'learn' || editor()));   /* the weekly questions note is for editors only */
+    const rows = kinds.map(k => `${alName(k)} — <b>${A.muted(k) ? T('off', 'বন্ধ') : T('on', 'চালু')}</b>`);
     const n = A.unseen().length;
-    const chips = A.KINDS.map(k => ({ label: (A.muted(k) ? '🔔 ' + T('Turn on: ', 'চালু: ') : '🔕 ' + T('Turn off: ', 'বন্ধ: ')) + alName(k), run: () => setAlert(k, A.muted(k)) }));
+    const chips = kinds.map(k => ({ label: (A.muted(k) ? '🔔 ' + T('Turn on: ', 'চালু: ') : '🔕 ' + T('Turn off: ', 'বন্ধ: ')) + alName(k), run: () => setAlert(k, A.muted(k)) }));
     if (n || A.list().length) chips.unshift({ label: T('🔔 See my MAYA alerts', '🔔 MAYA-র অ্যালার্ট দেখুন'), run: openAlertsTab, cls: 'solid' });
-    return ans(`<p>${T('Your alerts from MAYA:', 'MAYA-র অ্যালার্ট:')}</p>${listHtml(rows, 5)}${n ? `<p>${T(`${plural(n, 'alert')} you haven't seen yet.`, `${nB(n, 'অ্যালার্ট')} এখনো দেখেননি।`)}</p>` : ''}<p class="m-muted">${T('They appear in the 🔔 bell under “MAYA”.', 'এগুলো 🔔 বেলের “MAYA” ট্যাবে আসে।')}</p>`, { pose: 'point', chips });
+    return ans(`<p>${T('Your alerts from MAYA:', 'MAYA-র অ্যালার্ট:')}</p>${listHtml(rows, 7)}${n ? `<p>${T(`${plural(n, 'alert')} you haven't seen yet.`, `${nB(n, 'অ্যালার্ট')} এখনো দেখেননি।`)}</p>` : ''}<p class="m-muted">${T('They appear in the 🔔 bell under “MAYA”.', 'এগুলো 🔔 বেলের “MAYA” ট্যাবে আসে।')}</p>`, { pose: 'point', chips });
   }
   async function setAlert(kind, on) {
     const A = AL(); if (!A) return;
@@ -4531,6 +4902,6 @@
     setInterval(() => { if (!S.open) nudge(); }, 10 * 60 * 1000);   /* new day, end-of-day reminder, fresh badge */
     document.addEventListener('keydown', e => { if (e.altKey && (e.key === 'm' || e.key === 'M')) { e.preventDefault(); toggle(); } });
   }
-  window.MAYA = { _brief: briefData, openFile: f => openFile(f), file: () => S.file, setLang: l => { setLang(l); }, lang: () => LANG.v, live: LIVE, open: openPanel, close: closePanel, ask: t => { openPanel(); addMe(t); respond(t); }, pose, report: startReport, toEnglish, walk: k => walkStart(WALKS.find(w => w.k === k)) };
+  window.MAYA = { _brief: briefData, openFile: f => openFile(f), file: () => S.file, setLang: l => { setLang(l); }, lang: () => LANG.v, live: LIVE, open: openPanel, close: closePanel, ask: t => { openPanel(); addMe(t); respond(t); }, refreshLearning: () => Promise.all([loadLearned(true), loadPolicies(true)]), pose, report: startReport, toEnglish, walk: k => walkStart(WALKS.find(w => w.k === k)) };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
