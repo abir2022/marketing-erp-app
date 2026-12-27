@@ -1768,6 +1768,8 @@ body.org-dnd, body.org-dnd * { cursor: grabbing !important; user-select: none; }
 .bu-pf { margin: 12px 0 0; display: grid; gap: 8px; }
 .bu-pf dt { font-size: 12px; color: var(--text-3); }
 .bu-pf dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.acc-teams { margin-bottom: 10px; }
+.acc-teams + .card-sub { margin-bottom: 14px; }
 .acc-wrap { overflow-x: auto; margin-top: 16px; padding-bottom: 8px; }
 .acc-heads, .acc-map { position: relative; width: 768px; }
 .acc-heads { height: 28px; font-size: 12px; font-weight: 600; color: var(--text-3); }
@@ -8305,7 +8307,7 @@ function pfAction(action, id, el) {
   if (action === 'pf-add-sbu') pfOpen(id, () => buForm(null, id));
   if (action === 'pf-add-brand') pfOpen(id, () => brandForm(null, '', id));
   if (action === 'pf-brand') pfOpen(en, () => brandForm((state.sbus || []).find(s => s.id === id)));
-  if (action === 'pf-access') { closeModal(); ui.tabs.admin = 'access'; ui.filters['access.person'] = id; ui.filters['access.sbu'] = ''; if (ui.view === 'admin') renderView(); else location.hash = '#/admin'; }
+  if (action === 'pf-access') { closeModal(); ui.tabs.admin = 'access'; ui.filters['access.person'] = id; ui.filters['access.sbu'] = ''; ui.filters['access.team'] = ''; if (ui.view === 'admin') renderView(); else location.hash = '#/admin'; }
 }
 
 /* the profile pop-up of a system user */
@@ -9879,19 +9881,50 @@ function accWhy(e, s, links) {
   const via = links.filter(l => l.b && l.b.enroll === e.enroll).map(l => l.c.name);
   return via.length ? 'supervisor of ' + via.join(', ') : '';
 }
+/* the other teams are assigned per SBU (Marketing Led Revenue coverage), so they work on all brands of that SBU */
+function accTeam(u, fn) {
+  if (!u.mlrSbu || !acc.cover) return [];
+  return acc.cover.filter(c => c.sbu === u.mlrSbu).map(c => cloud.roster.find(e => e.enroll === c.enroll && e.active !== false && e.function_key === fn)).filter(Boolean)
+    .map(c => { const b = supervisorOf(c); return { c, b: b && !accAll(b) ? b : null }; })
+    .sort((x, y) => (x.b ? x.b.name : '~').localeCompare(y.b ? y.b.name : '~') || x.c.name.localeCompare(y.c.name));
+}
+/* the part of a team's SBU that this person sees: their own place, or the people who report to them */
+function accMine(links, who) { return !who || accAll(who) ? links : links.filter(l => l.c.enroll === who.enroll || (l.b && l.b.enroll === who.enroll)); }
+function accShort(k) { return FN_KEYS[k].split(/ & |, | \/ | Management/)[0]; }
 function renderAdminAccess() {
   accLoad();
   const act = cloud.roster.filter(e => e.active !== false), who = act.find(e => e.enroll === F('access.person')), unit = F('access.sbu');
+  /* the chosen team; when only a person is chosen, their own team */
+  const team = FN_KEYS[F('access.team')] ? F('access.team') : who && !accAll(who) && who.function_key !== CBDO_KEY ? who.function_key : 'brand', other = team !== 'brand';
   const info = (state.sbus || []).map(s => ({ s, u: buOf(s), links: accOf(s) }));
   const seen = info.filter(x => (!unit || x.u.id === unit) && (!who || accWhy(who, x.s, x.links)));
-  const units = buList().filter(u => (!unit || u.id === unit) && (!who || accAll(who) || seen.some(x => x.u.id === u.id)));
+  const units = buList().filter(u => (!unit || u.id === unit) && (!who || accAll(who) || (other ? accMine(accTeam(u, team), who).length : seen.some(x => x.u.id === u.id))));
   /* layout: one row per custodian; brand and SBU sit in the middle of their rows */
   const RH = 58, H = 46, X = [0, 184, 372, 592], W = [140, 146, 176, 176], paths = [], nodes = [];
   const curve = (c, y1, y2, cls) => { const x1 = X[c] + W[c], x2 = X[c + 1], m = (x1 + x2) / 2; paths.push(`<path class="acc-l ${cls || ''}" d="M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2 - 5} ${y2}" marker-end="url(#accArrow)"/>`); };
   const node = (c, y, cls, attrs, a, b) => nodes.push(`<button type="button" class="acc-n ${cls}" style="left:${X[c]}px;top:${y - H / 2}px;width:${W[c]}px;height:${H}px" ${attrs} title="${esc(a + (b ? ' · ' + b : ''))}"><strong>${esc(a)}</strong><small>${esc(b || '')}</small></button>`);
   const person = (c, y, e, cls, sub) => node(c, y, cls + (who && who.enroll === e.enroll ? ' on' : ''), `data-action="org-profile" data-id="${esc(e.enroll)}"`, e.name, sub);
   let top = 0;
-  units.forEach(u => {
+  if (other && acc.cover) units.forEach(u => {
+    const bs = info.filter(x => x.u.id === u.id).sort((a, b) => (a.s.no || 999) - (b.s.no || 999)), links = accMine(accTeam(u, team), who);
+    const h = Math.max(1, bs.length, links.length) * RH, at = (i, n) => top + (i + 0.5) * h / n, bosses = [];
+    node(0, top + h / 2, 'n-sbu', `data-action="edit-unit" data-id="${esc(u.id)}"`, u.name, bs.length + ' brand' + (bs.length === 1 ? '' : 's'));
+    links.forEach((l, i) => {
+      l.y = at(i, links.length);
+      person(2, l.y, l.c, 'n-cust', accAll(l.c) ? 'Sees every SBU' : l.c.designation || accShort(team));
+      if (l.b) { const k = bosses.find(z => z.b === l.b); if (k) k.ls.push(l); else bosses.push({ b: l.b, ls: [l] }); }
+    });
+    bs.forEach(({ s }, i) => {
+      const y = at(i, bs.length);
+      node(1, y, 'n-brand', `data-action="edit-brand" data-id="${esc(s.id)}"`, s.name, 'Gateway: ' + (GW_STATUS[s.gateway] || GW_STATUS.Activate).label);
+      curve(0, top + h / 2, y); links.forEach(l => curve(1, y, l.y));
+    });
+    if (!bs.length) nodes.push(`<span class="acc-none" style="left:${X[1]}px;top:${top + h / 2 - 11}px">No brand yet</span>`);
+    if (!links.length) nodes.push(`<span class="acc-none" style="left:${X[2]}px;top:${top + h / 2 - 11}px">${u.mlrSbu ? 'Nobody from this team yet' : 'Set its Marketing Led Revenue SBU first'}</span>`);
+    bosses.forEach(k => { const by = k.ls.reduce((t, l) => t + l.y, 0) / k.ls.length; k.ls.forEach(l => curve(2, l.y, by, 'sup')); person(3, by, k.b, 'n-boss', 'Supervisor'); });
+    top += h + 18;
+  });
+  if (!other) units.forEach(u => {
     const bs = seen.filter(x => x.u.id === u.id).sort((a, b) => (a.s.no || 999) - (b.s.no || 999)), start = top, ys = [];
     bs.forEach(({ s, links }) => {
       const n = Math.max(1, links.length), y = top + n * RH / 2;
@@ -9917,30 +9950,36 @@ function renderAdminAccess() {
   });
   const every = act.filter(accAll), sees = who ? seen.map(x => ({ x, why: accWhy(who, x.s, x.links) })) : [];
   const revenue = who && acc.cover ? acc.cover.filter(c => c.enroll === who.enroll).map(c => c.sbu).sort() : [];
-  const free = act.filter(e => e.function_key === 'brand' && !accAll(e) && !info.some(x => accWhy(e, x.s, x.links)));
-  const FN = ['brand', 'digital', 'pr'];
+  const free = act.filter(e => e.function_key === team && !accAll(e) && (other ? acc.cover && !buList().some(u => accMine(accTeam(u, team), e).length) : !info.some(x => accWhy(e, x.s, x.links))));
+  const FN = Object.keys(FN_KEYS), wait = other && !acc.cover;
+  const people = k => act.filter(e => e.function_key === k).length;
+  /* one sentence about the chosen person in another team's chart */
+  const whoOther = who && other && acc.cover && !accAll(who) ? units.map(u => { const l = accMine(accTeam(u, team), who), via = l.filter(z => z.c.enroll !== who.enroll).map(z => z.c.name); return u.name + (via.length < l.length ? '' : ' — supervisor of ' + via.join(', ')); }) : null;
+  const what = other ? (team === 'pr' ? 'PR reports the revenue of every SBU; the SBUs here make up each person\'s own result.' : 'The SBUs each person works on. Their Marketing Led Revenue result is the sum of these SBUs.') + ' They are assigned per SBU, so they work on all its brands. The Gateway and the sales registers open only for the Brand team.' : 'Custodians and their supervisors open these brands on the Gateway.';
   const covRows = acc.cover ? buList().filter(u => !unit || u.id === unit).map(u => {
     const ppl = u.mlrSbu ? acc.cover.filter(c => c.sbu === u.mlrSbu).map(c => act.find(e => e.enroll === c.enroll)).filter(Boolean) : [];
     const cell = l => l.length ? `<details><summary>${l.length}</summary><div class="pf-people mt-8">${l.map(e => personLink(e.enroll)).join('')}</div></details>` : '<span class="muted">—</span>';
-    return `<tr><td class="cell-title">${esc(u.name)}</td>${u.mlrSbu ? FN.map(f => `<td>${cell(ppl.filter(e => e.function_key === f))}</td>`).join('') + `<td>${cell(ppl.filter(e => FN.indexOf(e.function_key) === -1))}</td>` : '<td colspan="4" class="muted">Not reported in Marketing Led Revenue</td>'}</tr>`;
+    return `<tr><td class="cell-title">${esc(u.name)}</td>${u.mlrSbu ? FN.map(f => `<td>${cell(ppl.filter(e => e.function_key === f))}</td>`).join('') : '<td colspan="9" class="muted">Not reported in Marketing Led Revenue</td>'}</tr>`;
   }).join('') : '';
   return `
     <div class="card mt-16">
-      <div class="card-head"><div><h3>Who sees which SBU and brand</h3><p class="card-sub">Drawn live from the custodians, supervisors and roles. Click a person to open their profile and change their function, team, supervisor or brands; click an SBU or brand to edit it. Choose a person below to see only their brands.</p></div><div class="bu-btns">${buAddBtns()}</div></div>
+      <div class="card-head"><div><h3>Who sees which SBU and brand</h3><p class="card-sub">Drawn live for every team. Click a person to open their profile and change their function, team, supervisor, SBUs or brands; click an SBU or brand to edit it. Choose a person below to see only their part.</p></div><div class="bu-btns">${buAddBtns()}</div></div>
+      <div class="chip-row acc-teams" role="group" aria-label="Team">${FN.map(k => `<button type="button" class="btn sm${k === team ? ' primary' : ''}" data-action="acc-team" data-id="${k}" aria-pressed="${k === team}">${icon(FN_ICONS[k], 13)}<span>${esc(FN_KEYS[k])} (${people(k)})</span></button>`).join('')}</div>
+      <p class="card-sub">${what}</p>
       <div class="toolbar">
         ${filterSelect('access.person', act.slice().sort((a, b) => a.name.localeCompare(b.name)).map(e => ({ value: e.enroll, label: e.name })), 'Everyone')}
         ${filterSelect('access.sbu', buList().map(u => ({ value: u.id, label: u.name })), 'All SBUs')}
         ${who || unit ? '<button type="button" class="btn" data-action="acc-clear">Show all</button>' : ''}
       </div>
-      ${who ? `<div class="callout">${icon('users', 18)}<div>${personLink(who.enroll)} <strong>${accAll(who) ? 'sees every SBU and brand' : sees.length ? 'sees ' + units.length + ' SBU' + (units.length === 1 ? '' : 's') + ' and ' + sees.length + ' brand' + (sees.length === 1 ? '' : 's') : 'sees no brand on the Gateway'}</strong>${accAll(who) ? ' (' + esc(ROLE_LABELS[who.role] || who.role) + ').' : sees.length ? ': ' + sees.map(z => esc(buLabel(z.x.s) + ' — ' + z.why)).join('; ') + '.' : who.function_key === 'brand' ? '. Tag them on a brand to give access.' : '. Only the Brand function and management open it.'}${acc.cover ? ` Marketing Led Revenue: ${revenue.length ? esc(revenue.join(', ')) : 'none assigned'}.` : ''}</div></div>`
+      ${whoOther ? `<div class="callout">${icon('users', 18)}<div>${personLink(who.enroll)} <strong>${whoOther.length ? 'is on ' + whoOther.length + ' SBU' + (whoOther.length === 1 ? '' : 's') + ' in ' + esc(FN_KEYS[team]) : 'has no SBU in ' + esc(FN_KEYS[team])}</strong>${whoOther.length ? ': ' + esc(whoOther.join('; ')) + '.' : '. Open their profile to add one.'}</div></div>` : who ? `<div class="callout">${icon('users', 18)}<div>${personLink(who.enroll)} <strong>${accAll(who) ? 'sees every SBU and brand' : sees.length ? 'sees ' + units.length + ' SBU' + (units.length === 1 ? '' : 's') + ' and ' + sees.length + ' brand' + (sees.length === 1 ? '' : 's') : 'sees no brand on the Gateway'}</strong>${accAll(who) ? ' (' + esc(ROLE_LABELS[who.role] || who.role) + ').' : sees.length ? ': ' + sees.map(z => esc(buLabel(z.x.s) + ' — ' + z.why)).join('; ') + '.' : who.function_key === 'brand' ? '. Tag them on a brand to give access.' : '. Only the Brand function and management open it.'}${acc.cover ? ` Marketing Led Revenue: ${revenue.length ? esc(revenue.join(', ')) : 'none assigned'}.` : ''}</div></div>`
         : `<div class="callout">${icon('shield', 18)}<div><strong>See every SBU and brand:</strong><div class="pf-people mt-8">${every.map(e => personLink(e.enroll, e.name + ' (' + (ROLE_LABELS[e.role] || e.role) + ')')).join('')}</div></div></div>`}
-      ${top ? `<div class="acc-wrap" tabindex="0" role="region" aria-label="Flow chart: SBU, brand, custodian, supervisor"><div class="acc-heads">${['SBU', 'Brand', 'Brand custodian', 'Also sees it'].map((t, i) => `<span style="left:${X[i]}px">${t}</span>`).join('')}</div>
-        <div class="acc-map" style="height:${top}px"><svg width="768" height="${top}" aria-hidden="true"><defs><marker id="accArrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>${paths.join('')}</svg>${nodes.join('')}</div></div>` : emptyState('building', 'Nothing to show', 'This person sees no SBU or brand here.')}
-      ${free.length && !who && !unit ? `<div class="callout mt-16">${icon('alert', 18)}<div><strong>Brand people who see no brand yet:</strong><div class="pf-people mt-8">${free.map(e => personLink(e.enroll)).join('')}</div></div></div>` : ''}
+      ${top ? `<div class="acc-wrap" tabindex="0" role="region" aria-label="Flow chart: SBU, brand, custodian, supervisor"><div class="acc-heads">${['SBU', 'Brand', other ? accShort(team) + ' team' : 'Brand custodian', other ? 'Supervisor' : 'Also sees it'].map((t, i) => `<span style="left:${X[i]}px">${t}</span>`).join('')}</div>
+        <div class="acc-map" style="height:${top}px"><svg width="768" height="${top}" aria-hidden="true"><defs><marker id="accArrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>${paths.join('')}</svg>${nodes.join('')}</div></div>` : wait ? `<p class="muted mt-16">${acc.cover === false ? 'Could not load the SBUs of this team. Open the page again.' : 'Loading…'}</p>` : emptyState('building', 'Nothing to show', who ? 'This person has no SBU or brand in this team.' : 'No SBU here yet.')}
+      ${free.length && !who && !unit ? `<div class="callout mt-16">${icon('alert', 18)}<div><strong>${other ? esc(FN_KEYS[team]) + ' people with no SBU yet:' : 'Brand people who see no brand yet:'}</strong><div class="pf-people mt-8">${free.map(e => personLink(e.enroll)).join('')}</div></div></div>` : ''}
     </div>
     <div class="card mt-16">
-      <div class="card-head"><div><h3>Marketing Led Revenue and the sales registers</h3><p class="card-sub">Who works on each SBU's revenue, demarcation, campaigns and offers. This is per SBU, not per brand. Open a number to see the names.</p></div></div>
-      ${acc.cover ? `<div class="table-wrap flat"><table class="data-table"><thead><tr><th scope="col">SBU</th><th scope="col">Brand</th><th scope="col">Digital</th><th scope="col">PR</th><th scope="col">Other functions</th></tr></thead><tbody>${covRows}</tbody></table></div>` : `<p class="muted">${acc.cover === false ? 'Could not load the coverage. Open the page again.' : 'Loading…'}</p>`}
+      <div class="card-head"><div><h3>All teams at a glance</h3><p class="card-sub">How many people of each team are on each SBU in Marketing Led Revenue. Open a number to see the names.</p></div></div>
+      ${acc.cover ? `<div class="table-wrap flat"><table class="data-table"><thead><tr><th scope="col">SBU</th>${FN.map(k => `<th scope="col" title="${esc(FN_KEYS[k])}">${esc(accShort(k))}</th>`).join('')}</tr></thead><tbody>${covRows}</tbody></table></div>` : `<p class="muted">${acc.cover === false ? 'Could not load the coverage. Open the page again.' : 'Loading…'}</p>`}
     </div>`;
 }
 
@@ -15675,6 +15714,7 @@ function handleAction(action, id, el) {
     case 'delete-unit': if (gwDecider()) buDelete(id); return;
     case 'add-brand': if (gwMayEdit(null) && gwDecider()) brandForm(null, id); return;
     case 'edit-brand': { const sb = find(state.sbus); if (sb && gwDecider()) brandForm(sb); return; }
+    case 'acc-team': ui.filters['access.team'] = id; renderView(); return;
     case 'acc-clear': ui.filters['access.person'] = ''; ui.filters['access.sbu'] = ''; renderView(); return;
     case 'edit-sbu': { const sb = find(state.sbus); if (sb && gwMayEdit(sb) && (gwLimited() || gwDecider())) sbuForm(sb); return; }
     case 'gw-ask': case 'gw-unask': case 'gw-activate': case 'gw-sendback': gwAction(action, id); return;
@@ -30566,6 +30606,7 @@ function init() {
     }
     if (el.matches && el.matches('select[data-filter]')) {
       ui.filters[el.dataset.filter] = el.value;
+      if (el.dataset.filter === 'access.person' && el.value) ui.filters['access.team'] = '';   /* show the person's own team */
       renderView();
       return;
     }
