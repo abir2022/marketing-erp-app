@@ -13584,12 +13584,16 @@ function renderSubmittedDocs() {
 
 /* ---------------- System Architecture: how the MMS runs, for the CBDO's presentation to the MD ----------------
    Every activity is tagged to one of three objectives (Marketing Led Revenue, Market Share, Brand Equity).
-   The business figures (revenue targets, market share, brand health) live in the database document
+   Every employee can open the page. The business figures (revenue targets, market share, brand health) live in the database document
    'architecture' (Strategic Planning document), so only Strategic Planning and the see-all roles
    (oversight, leadership including the CBDO, admin) can read them; they are never in this public page. */
 const ARCH_TABS = [
   { id: 'overview', label: 'Objectives' }, { id: 'flow', label: 'How it runs' }, { id: 'journey', label: 'User journey' },
   { id: 'evaluation', label: 'How people are evaluated' }, { id: 'figures', label: 'Revenue · Share · Equity' }, { id: 'martech', label: 'MarTech' }];
+/* who may read the business figures (the database checks the same rule) */
+function archFiguresOk() { return cloudSignedIn() && !isGuest() && (seesAll() || isStrategic()); }
+function archTabs() { return ARCH_TABS.filter(t => t.id !== 'figures' || archFiguresOk()); }
+function archTab() { const t = activeTab('architecture', 'overview'); return archTabs().some(x => x.id === t) ? t : 'overview'; }
 const ARCH_OBJ = {
   revenue: { label: 'Marketing Led Revenue', tag: 'Revenue', tone: 'success', icon: 'chart',
     what: 'Sales that marketing activity creates or speeds up: campaigns, trade schemes, digital leads, CRM follow-ups and events that move an SBU towards its monthly revenue target.',
@@ -13664,7 +13668,7 @@ function archDropRetired(d) {
   return d;
 }
 async function archLoad(force) {
-  if (!cloudSignedIn() || ARCH.loading || (!force && ARCH.at && Date.now() - ARCH.at < 300000)) return;
+  if (!archFiguresOk() || ARCH.loading || (!force && ARCH.at && Date.now() - ARCH.at < 300000)) return;
   ARCH.loading = true;
   try {
     const r = await cloud.sb.from('docs').select('data').eq('key', 'architecture').maybeSingle();
@@ -13685,7 +13689,7 @@ function archMonthLabel(m) { const d = new Date(m + '-01T00:00:00'); return isNa
 
 /* how many activities in everyone's calendars are tagged to each objective (same reach as Evidence & Docs) */
 function archLiveCounts() {
-  if (!evidenceScope()) return null;
+  if (!archFiguresOk()) return null;
   if (!evDataFresh()) setTimeout(() => evDataLoad(), 0);
   if (evData.key !== evDataKey()) return null;
   const out = { Revenue: { all: 0, done: 0 }, 'Market Share': { all: 0, done: 0 }, 'Brand Equity': { all: 0, done: 0 }, untagged: 0 };
@@ -13696,8 +13700,8 @@ function archLiveCounts() {
 }
 
 function renderArchitecture() {
-  const tab = activeTab('architecture', 'overview');
-  if (!ARCH.at && !ARCH.loading) setTimeout(() => archLoad(), 0);
+  const tab = archTab(), tabs = archTabs();
+  if (archFiguresOk() && !ARCH.at && !ARCH.loading) setTimeout(() => archLoad(), 0);
   if (tab !== 'flow') archStop();
   const present = document.body.classList.contains('arch-present');
   const head = pageHead('Strategic Planning', 'System Architecture',
@@ -13705,11 +13709,11 @@ function renderArchitecture() {
     `<button type="button" class="btn${present ? ' primary' : ''}" data-action="arch-present">${icon(present ? 'close' : 'dashboard', 16)}<span>${present ? 'Exit presentation' : 'Present'}</span></button>`);
   const body = tab === 'flow' ? archFlowTab() : tab === 'journey' ? archJourneyTab() : tab === 'evaluation' ? archEvalTab()
     : tab === 'figures' ? archFiguresTab() : tab === 'martech' ? archMartechTab() : archOverviewTab();
-  const idx = ARCH_TABS.findIndex(t => t.id === tab);
-  const hint = present ? `<p class="muted small arch-keys">Use ← and → to move between sections · Esc to leave the presentation · ${idx + 1} / ${ARCH_TABS.length}</p>` : '';
+  const idx = tabs.findIndex(t => t.id === tab);
+  const hint = present ? `<p class="muted small arch-keys">Use ← and → to move between sections · Esc to leave the presentation · ${idx + 1} / ${tabs.length}</p>` : '';
   const enter = ARCH.lastTab !== tab;
   ARCH.lastTab = tab;
-  return head + renderTabs('architecture', ARCH_TABS, tab) + hint + `<div class="arch-body${enter ? ' arch-enter' : ''}" data-arch-tab="${esc(tab)}">${body}</div>`;
+  return head + renderTabs('architecture', tabs, tab) + hint + `<div class="arch-body${enter ? ' arch-enter' : ''}" data-arch-tab="${esc(tab)}">${body}</div>`;
 }
 
 /* ---- tab 1: the three objectives, with the animated engine diagram ---- */
@@ -13757,6 +13761,7 @@ function archEngineSvg() {
 }
 /* achievement against the baseline or target, for each objective's box in the diagram ("--" until it is reported) */
 function archBoxFigure(k) {
+  if (!archFiguresOk()) return { revenue: { text: 'Target by SBU, monthly', tip: ARCH_OBJ.revenue.measure }, share: { text: 'Share by brand, monthly', tip: ARCH_OBJ.share.measure }, equity: { text: 'Brand health score', tip: ARCH_OBJ.equity.measure } }[k];
   const d = ARCH.data, NA = '--';
   /* the month being reported: this month if it has a revenue target, else the first target month */
   const m = d && d.revenue ? archRevMonth(d.revenue.months || []) : todayISO().slice(0, 7);
@@ -13780,7 +13785,7 @@ function archShareAvg(d) {
   return { avg: Math.round(v.reduce((a, x) => a + x, 0) / v.length * 100) / 100, n: v.length, lo: Math.min.apply(null, v), hi: Math.max.apply(null, v) };
 }
 function archHeadline(k) {
-  const d = ARCH.data;
+  const d = archFiguresOk() ? ARCH.data : null;
   if (!d) return '';
   if (k === 'revenue' && d.revenue) {
     const m = archRevMonth(d.revenue.months || []);
@@ -13799,6 +13804,7 @@ function archHeadline(k) {
 }
 /* live count of calendar activities tagged to one objective, for its pop-up */
 function archPopCount(o) {
+  if (!archFiguresOk()) return '';   /* others can read only their own team's calendars */
   const live = archLiveCounts(), n = live && live[o.tag];
   const txt = !live ? 'Counting the activities tagged to this objective…'
     : n && n.all ? `<strong>${n.all}</strong> ${n.all === 1 ? 'activity' : 'activities'} in everyone's calendars ${n.all === 1 ? 'is' : 'are'} tagged ${esc(o.tag)} · <strong>${n.done}</strong> done`
@@ -14155,7 +14161,7 @@ function archSystemPop(view, sys) {
         </div>
         <div class="modal-foot"><button type="button" class="btn" data-action="close-modal">Close</button>${key === 'mlr' ? `
           <button type="button" class="btn" data-action="arch-pick" data-key="revenue">${icon('target', 15)}<span>What it means</span></button>
-          <button type="button" class="btn primary" data-action="arch-figures" data-key="revenue">${icon('chart', 15)}<span>See the figures</span></button>` : ''}</div>
+          ${archFiguresOk() ? `<button type="button" class="btn primary" data-action="arch-figures" data-key="revenue">${icon('chart', 15)}<span>See the figures</span></button>` : ''}` : ''}</div>
       </div>
     </div>`;
   document.body.classList.add('modal-open');
@@ -14195,7 +14201,7 @@ function archPick(k) {
         <div class="modal-foot">
           <button type="button" class="btn" data-action="close-modal">Close</button>
           ${k === 'revenue' ? `<button type="button" class="btn" data-action="arch-system" data-sys="mlr">${icon('trophy', 15)}<span>System architecture</span></button>` : ''}
-          <button type="button" class="btn primary" data-action="arch-figures" data-key="${k}">${icon('chart', 15)}<span>See the figures</span></button>
+          ${archFiguresOk() ? `<button type="button" class="btn primary" data-action="arch-figures" data-key="${k}">${icon('chart', 15)}<span>See the figures</span></button>` : ''}
         </div>
       </div>
     </div>`;
@@ -14314,7 +14320,7 @@ function archEvalTab() {
 
 /* ---- tab 5: the figures behind the three objectives ---- */
 function archFiguresTab() {
-  if (!cloudSignedIn()) return emptyState('shield', 'Sign in to see the figures', 'The revenue, market share and brand equity figures are kept in the database and shown only after sign-in.');
+  if (!archFiguresOk()) return emptyState('shield', 'Sign in to see the figures', 'The revenue, market share and brand equity figures are kept in the database and shown only after sign-in.');
   if (!ARCH.at || (ARCH.loading && !ARCH.data)) return `<p class="muted small">Loading the figures…</p>`;
   if (ARCH.error) return `<p class="muted small">Could not load the figures: ${esc(ARCH.error)}</p>`;
   const d = ARCH.data;
@@ -14455,8 +14461,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && document.body.classList.contains('arch-present')) { archPresent(false); return; }
   if (!document.body.classList.contains('arch-present') || (t && t.type === 'range')) return;
   if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-  const i = ARCH_TABS.findIndex(x => x.id === activeTab('architecture', 'overview'));
-  const n = ARCH_TABS[(i + (e.key === 'ArrowRight' ? 1 : -1) + ARCH_TABS.length) % ARCH_TABS.length];
+  const tabs = archTabs(), i = tabs.findIndex(x => x.id === archTab());
+  const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
   ui.tabs.architecture = n.id;
   try { history.replaceState(null, '', '#/architecture/' + n.id); } catch (err) { /* file:// */ }
   e.preventDefault();
@@ -28507,7 +28513,7 @@ function canWriteOp(op) {
 function navVisible(view) { return viewAllowed(view) && (view !== 'users' || cloudSignedIn()); }
 function viewAllowed(view) {
   if (view === 'fn-sp/workregister') return viewAllowed('fn-sp') && canReadDoc('workregister');
-  if (view === 'architecture') return cloudSignedIn() && !isGuest() && (seesAll() || isStrategic());
+  if (view === 'architecture') return cloudSignedIn() && !isGuest();   /* every employee; the figures tab checks archFiguresOk */
   if (view === 'cbdo') return cloudSignedIn() && !isGuest() && (seesAll() || isStrategic());
   if (view === 'org') return cloudSignedIn() && !isGuest() && (seesAll() || isStrategic());   /* Strategic Planning & Analysis, and the CBDO and above */
   if (view === 'requests') return cloudSignedIn() && !isGuest() && (isAdmin() || cloud.me.function_key === 'sp');   /* Request to submit: senders only */
