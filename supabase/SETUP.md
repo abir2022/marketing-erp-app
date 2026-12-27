@@ -206,6 +206,14 @@ Anyone signed in can call a meeting (Planning → Meetings, the bell's Meetings 
 1. SQL Editor: run `supabase/meetings.sql` (safe to re-run; run it again to add offline meetings to an older database). It adds the `meeting_invites` table, its rules, the `meeting_respond` and `meeting_cancel` functions and live notifications.
 2. Deploy the site with `meetings.js` next to `index.html` (the page loads it).
 
+## Request to submit (Marketing Led Revenue and KPIs)
+
+The System Admin (Admin Panel → Request to submit) and Strategic Planning (Request to submit in the menu) send a request for a month to all of Marketing or chosen teams. Each person sees it in the bell and on the dashboard with a built-in "How to submit" guide for their role: Brand Custodians and PR first their Marketing Led Revenue, then KPIs; everyone else KPIs only. Senders track who is done, remind those who are not, and close the request. "Send by email" gives the guide PDF to download and attach, a formatted message to copy, and Gmail / mail-app links with everyone in Bcc; nothing is sent from MMS.
+
+1. SQL Editor: run `supabase/submit_requests.sql` after `kpi_approvals.sql` and `mlr.sql` (safe to re-run).
+2. Deploy the site with `requests.js` and the `guides/` folder next to `index.html` (`.vercelignore` publishes both).
+3. The guide PDF is made from `docs/guides/submit-guide.html` (the command is at the top of that file). Keep its steps in the same words as `GUIDE` in `requests.js`.
+
 ## Evidence requests (MAYA team performance)
 
 Strategic Planning, the CBDO and the System Admin can ask MAYA about the team: "team performance", "who needs attention", "brand team progress today", "how is Rasel doing", "activities without evidence this week". Scores are the People Scorecard's live scores (never the confidential audit scores). Next to each done activity without evidence there is "↩ Ask for evidence" (or "Ask all"): the person gets a request in the bell's Evidence tab, opens the activity from there, adds a link or note as evidence and saves. The request then closes by itself and the person who asked is told. Employees can ask about their own score and requests only.
