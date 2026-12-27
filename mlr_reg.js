@@ -405,7 +405,7 @@
   VIEWS.demarc = { title: 'Demarcation Register', render: renderDemarc };
   VIEWS.campaigns = { title: 'Campaign Register', render: () => recPage('camp') };
   VIEWS.offers = { title: 'Commission / Trade Offer / Offer', render: () => recPage('offer') };
-  FN_SECTIONS.brand = [['gateway', 'Brand Custodian Gateway', 'building'], ['demarc', 'Demarcation Register', 'target'], ['campaigns', 'Campaign Register', 'send'], ['offers', 'Commission / Trade Offer / Offer', 'flag']];
+  FN_SECTIONS.brand = [['brands', 'SBUs & Brands', 'building'], ['gateway', 'Brand Custodian Gateway', 'shield'], ['demarc', 'Demarcation Register', 'target'], ['campaigns', 'Campaign Register', 'send'], ['offers', 'Commission / Trade Offer / Offer', 'flag']];
   if (typeof buildNav === 'function') try { buildNav(); } catch (e) { /* later */ }
 
   document.addEventListener('click', e => {

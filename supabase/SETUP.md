@@ -209,6 +209,7 @@ Run `supabase/people_profiles.sql` after `schema.sql` and `mlr.sql` (safe to re-
 - Tagging or removing a Brand person also adds or removes that brand in Marketing Led Revenue coverage.
 - When a name changes in `employees`, saved calendars, function logs, documents and the organogram follow.
 - `profile_details.sql` adds `employee_details`: an optional Role Profile and Job Description per person. Only the System Admin can change them.
+- `brands_by_sbu.sql`: SBUs (`bizUnits` in the brand document) hold one or more brands (`sbus`, one gateway record each). Only the System Admin changes the SBU list.
 - `employee_photos` holds one small profile picture per person. Only that person and the System Admin can change it.
 
 ## Meetings
