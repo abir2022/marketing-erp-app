@@ -106,13 +106,13 @@
   });
 
   add('arch', 'Home pages', 'System Architecture', {
-    v: 'architecture', who: 'Strategic Planning, the CBDO, leadership, System Admin',
-    p: 'The page to explain the MMS to management. It shows how daily work connects to the three objectives: Revenue, Market Share and Brand Equity.',
+    v: 'architecture', who: 'Everyone; the figures tab: Strategic Planning, the CBDO, leadership, System Admin',
+    p: 'The page that explains the MMS to everyone, from a new employee to management. It shows how daily work connects to the three objectives: Revenue, Market Share and Brand Equity.',
     fig: [screen('System Architecture', [{ n: 1, tabs: ['Objectives', 'How it runs', 'User journey', 'How people are evaluated', 'Revenue · Share · Equity', 'MarTech'] }, { n: 2, cols: [['Marketing Led Revenue', 'Click the card'], ['Market Share', 'Click the card'], ['Brand Equity', 'Click the card']] }, { n: 3, note: 'Animated flow: Employee → Calendar → Sign-off → Scorecard' }],
       ['Six tabs. **How people are evaluated** has sliders to try a sample score.', 'The three objectives. The **Marketing Led Revenue** card opens its own architecture in a pop-up.', 'The animated flow. You change its boxes and steps in Admin Panel → Process Architecture.'])],
     steps: ['Start on **Objectives** and click a card to show what drives it.', 'Open **How it runs** and press a step to highlight its path.', 'Use **User journey** to show one role’s month: Employee, Team lead, Strategic Planner, CBDO or MD.'],
     ex: ['Presenting to management in five minutes', ['Objectives → Marketing Led Revenue card → the pop-up shows who reports and who approves.', 'User journey → **CBDO**.', 'How people are evaluated → move “Evidence attached” to 0% and watch the sample score fall.']],
-    admin: ['Edit the flow in **Admin Panel → Process Architecture**.', 'The figures on **Revenue · Share · Equity** live in the database and are shown only to the roles above.'],
+    admin: ['Edit the flow in **Admin Panel → Process Architecture**.', 'The figures on **Revenue · Share · Equity** live in the database. Other employees see the page without that tab and without the figures.'],
     fix: [['“No figures yet”', 'The revenue, share and brand health figures have not been loaded into the database by Strategic Planning.']]
   });
 
