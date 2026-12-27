@@ -1,7 +1,7 @@
 /* =========================================================================
    Marketing Led Revenue (ROMI) — loaded after the main app script.
    A brand's Marketing Led Revenue = Brand (Brand Custodians: offline and
-   digital together) + PR, reported per SBU each month on the 1st–5th and signed
+   digital together) + PR, reported per SBU each month (a month opens on the 27th and is due by the 28th) and signed
    off by the submitter's supervisor. Database rules: supabase/mlr.sql.
    ========================================================================= */
 (function () {
@@ -17,7 +17,8 @@
   const TRACE_WAYS = ['Dealer / retailer order list', 'Coupon or promo code', 'Hotline or toll-free number', 'Tracked link (UTM) or pixel',
     'MoU or corporate deal', 'CRM or customer list', 'Media monitoring or enquiry log', 'Other'];
   const ROMI_SHEET = 'https://docs.google.com/spreadsheets/d/12sGMJBre6zgjreVTylu3NLmBmmPDBSCLs14-e1rzZkk/edit';
-  const WINDOW_DAYS = 5;
+  /* A month's report opens on the 27th of that month and is due by the 28th; it can still be sent, marked late, until the next month opens on the 27th. */
+  const OPEN_DAY = 27, DUE_DAY = 28;
   const M = window.MLR = { sbus: [], cover: [], status: [], kpi: [], month: '', loadedFor: '', busy: false, shownPopup: false, tab: 'status' };
   M.kinds = []; M.channels = [];
 
@@ -29,13 +30,13 @@
     const d = new Date(Date.now() + (6 * 60 + new Date().getTimezoneOffset()) * 60000);
     return { y: d.getFullYear(), m: d.getMonth(), d: d.getDate() };
   }
-  function reportMonth() { const t = dhakaToday(); const d = new Date(t.y, t.m - 1, 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-01'; }
+  function reportMonth() { const t = dhakaToday(); const d = new Date(t.y, t.m - (t.d >= OPEN_DAY ? 0 : 1), 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-01'; }
   function monthLabel(iso) { const [y, m] = String(iso).split('-').map(Number); return new Date(y, m - 1, 1).toLocaleString('en-GB', { month: 'long', year: 'numeric' }); }
-  /* November 2026 was the first month, opened after its 1st–5th window: it is never marked late */
+  /* November 2026 was the first month, reported under the old 1st–5th rule: it is never marked late */
   const LATE_FROM = '2026-12-01';
   function lateExempt(month) { return String(month) < LATE_FROM; }
-  function inWindow() { return dhakaToday().d <= WINDOW_DAYS; }
-  function deadlineLabel(month) { const [y, m] = month.split('-').map(Number); return '5 ' + new Date(y, m, 1).toLocaleString('en-GB', { month: 'long', year: 'numeric' }); }
+  function inWindow() { const d = dhakaToday().d; return d >= OPEN_DAY && d <= DUE_DAY; }
+  function deadlineLabel(month) { return DUE_DAY + ' ' + monthLabel(month); }
   function on() { return typeof cloudSignedIn === 'function' && cloudSignedIn() && cloud.sb; }
   function myGate() { return on() && !isGuest() ? GATE_OF_FN[cloud.me.function_key] || '' : ''; }
   function sbuLabel(s) { const x = M.sbus.find(o => o.sbu === s); return x ? x.label : s; }
@@ -107,17 +108,22 @@
     let c = state.calendar.find(a => a.mlr || a.id === CAL_ID);
     const ap = approverOf(cloud.me.enroll);
     if (!c) {
-      const t = dhakaToday();
       c = {
         id: CAL_ID, mlr: true, activity: 'Marketing Led Revenue', owner: cloud.me.name, signoff: ap ? ap.name : '',
-        status: 'not_started', date: t.y + '-' + pad(t.m + 1) + '-01', timeline: 'single', frequency: 'monthly',
-        monthlyMode: 'first_days', lastDays: WINDOW_DAYS, weekdays: [], hours: 1, category: 'Repetitive', objective: 'Revenue',
-        details: 'Report last month\'s marketing-led revenue (' + GATES[myGate()].label + ') for each SBU you cover, with evidence, by the 5th.',
+        status: 'not_started', date: reportMonth().slice(0, 8) + pad(DUE_DAY), timeline: 'single', frequency: 'monthly',
+        monthlyMode: 'day', lastDays: '', weekdays: [], hours: 1, category: 'Repetitive', objective: 'Revenue',
+        details: 'Report this month\'s marketing-led revenue (' + GATES[myGate()].label + ') for each SBU you cover, with evidence. It opens on the 27th and is due by the 28th.',
         evidence: '', statusOverrides: {}
       };
       state.calendar.push(c);
       save();
-    } else if (ap && c.signoff !== ap.name) { c.signoff = ap.name; save(); }
+    } else {
+      let ch = false;
+      /* the activity used to sit on the 1st–5th: move it to the 28th */
+      if (c.monthlyMode === 'first_days') { Object.assign(c, { monthlyMode: 'day', lastDays: '', date: String(c.date).slice(0, 8) + pad(DUE_DAY), details: 'Report this month\'s marketing-led revenue (' + GATES[myGate()].label + ') for each SBU you cover, with evidence. It opens on the 27th and is due by the 28th.' }); ch = true; }
+      if (ap && c.signoff !== ap.name) { c.signoff = ap.name; ch = true; }
+      if (ch) save();
+    }
     return c;
   }
   /* Digital no longer reports: take the old monthly report activity out of their own calendar */
@@ -132,10 +138,11 @@
     const c = ensureCalendarTask();
     if (!c || M.loadedFor !== reportMonth() || !mySbus().length) return;
     const done = !openSbus().length;
-    const t = dhakaToday();
     let changed = false;
-    for (let d = 1; d <= 10; d++) {
-      const ds = t.y + '-' + pad(t.m + 1) + '-' + pad(d);
+    /* the activity sits on the 28th of the month being reported (moved to the next working day off a weekend or holiday) */
+    const rm = reportMonth(), [ry, rmo] = rm.split('-').map(Number), last = new Date(ry, rmo, 0).getDate();
+    for (let d = DUE_DAY; d <= Math.min(last, DUE_DAY + 6); d++) {
+      const ds = rm.slice(0, 8) + pad(d);
       if (!calOccursOn(c, ds)) continue;
       const cur = (c.statusOverrides && c.statusOverrides[ds]) || c.status || 'not_started';
       if (done && cur !== 'done') { calSetStatus(c, ds, 'done'); changed = true; }
@@ -869,7 +876,7 @@
       </div><button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon('close', 18)}</button></div>
       <div class="modal-body" style="overflow:auto;max-height:calc(92vh - 150px)">
         ${prev && prev.decision_note ? `<div class="callout warning mb-12">${icon('alert', 18)}<div><b>${esc(nameOfEnroll(prev.signoff_enroll))} asked:</b> ${esc(prev.decision_note)}</div></div>` : ''}
-        ${late ? `<div class="callout warning mb-12">${icon('clock', 18)}<div>The window was the 1st–5th. You can still send it; it will be marked late.</div></div>` : ''}
+        ${late ? `<div class="callout warning mb-12">${icon('clock', 18)}<div>It was due by the 28th. You can still send it; it will be marked late.</div></div>` : ''}
         ${gate === 'offline' ? `<p class="muted small">For each SBU enter the month's <b>total sales</b>, <b>gross profit %</b> and, if you have it, <b>new customers</b>. Your registered campaigns, commissions, trade offers and offers that are valid this month are listed for you: you cannot change them here, only enter what each one cost this month. Digital campaigns belong here too; only PR is reported separately. The MMS works out the Brand Marketing Led Revenue and the ROMI as you type. Your supervisor approves it; only approved figures count in the KPI.</p>` :
         `<p class="muted small">List each marketing activity of ${esc(monthLabel(month))} with what it cost and the sales it brought, how you traced those sales and a link to the evidence. Only sales traced to PR work. Your supervisor approves it; only approved figures count in the KPI.</p>`}
         ${done.length ? `<p class="small">${icon('check', 14)} Already sent: ${done.map(x => esc(sbuLabel(x.sbu)) + ' (' + esc(x.submitter || '') + ', ' + esc((DECISIONS[x.status] || {}).label || x.status) + ')').join(' · ')}</p>` : ''}
@@ -1114,7 +1121,7 @@
     const month = M.month, gate = myGate(), rm = reportMonth();
     const canSeeFigures = M.status.some(x => x.revenue != null);
     const head = pageHead('Performance', 'Marketing Led Revenue',
-      'Each brand\'s marketing-led revenue = Brand (offline and digital together, by the Brand Custodians) + PR, reported per SBU by the 5th of the next month and signed off by the supervisor. Every employee\'s Marketing-Led Revenue KPI comes from these approved figures.',
+      'Each brand\'s marketing-led revenue = Brand (offline and digital together, by the Brand Custodians) + PR, reported per SBU each month (it opens on the 27th and is due by the 28th) and signed off by the supervisor. Every employee\'s Marketing-Led Revenue KPI comes from these approved figures.',
       `<select id="mlrMonth" class="btn">${monthOptions().map(m => `<option value="${m}"${m === month ? ' selected' : ''}>${esc(monthLabel(m))}</option>`).join('')}</select>
        ${gate && month === rm ? `<button type="button" class="btn primary" data-action="mlr-open">${icon('send', 15)}<span>Submit ${esc(GATES[gate].label)}</span></button>` : ''}
        <a class="btn" href="${ROMI_SHEET}" target="_blank" rel="noopener">${icon('external', 15)}<span>Detailed ROMI sheet</span></a>`);

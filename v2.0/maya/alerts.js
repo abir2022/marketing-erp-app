@@ -214,15 +214,15 @@
     };
   }
 
-  /* Monthly Leadership Report: Brand reports the SBUs it covers, PR reports every SBU; due the 5th */
+  /* Monthly Leadership Report: Brand reports the SBUs it covers, PR reports every SBU; a month opens on the 27th, due the 28th */
   const GATE_OF_FN = { brand: 'offline', pr: 'pr' };
   async function ruleMlr(ctx) {
     const ds = ctx.today, day = +ds.slice(8, 10), m = ctx.me;
-    if (day < 2) return null;
-    const step = day < 5 ? 2 : 5;   /* 2nd–4th: 3 days left · 5th and after: due today / late — once each */
+    const step = day === 27 ? 1 : day === 28 ? 2 : 3;   /* 27th: due tomorrow · 28th: due today · after: late — once each */
     const gate = m && GATE_OF_FN[m.function_key];
     if (!gate) return null;
-    const month = ymAdd(ds.slice(0, 7), -1), mdate = month + '-01';
+    const month = day >= 27 ? ds.slice(0, 7) : ymAdd(ds.slice(0, 7), -1), mdate = month + '-01';
+    if (mdate < '2026-11-01') return null;   /* reporting began with November 2026 */
     let sbus;
     if (gate === 'pr') { const r = await cloud.sb.from('mlr_sbus').select('*'); if (r.error) return null; sbus = (r.data || []).filter(x => x.active !== false).map(x => x.sbu); }
     else { const r = await cloud.sb.from('mlr_cover').select('*').eq('enroll', m.enroll); if (r.error) return null; sbus = (r.data || []).map(x => x.sbu); }
@@ -232,14 +232,14 @@
     const left = (st.data || []).filter(x => x.gate === gate && sbus.indexOf(x.sbu) !== -1 && x.status === 'missing');
     if (!left.length) return null;
     const names = left.map(x => escA(x.label || x.sbu)).join(', ');
-    const due = ymAdd(month, 1) + '-05';
+    const due = month + '-28';
     return {
       key: 'mlr:' + mdate + ':' + step, kind: 'deadline',
-      title: day > 5
+      title: step === 3
         ? { en: `${MON_EN[+month.slice(5, 7) - 1]}'s Monthly Leadership Report was due ${dayEn(due)} — it's late`, bn: `${MON_BN[+month.slice(5, 7) - 1]} মাসের Monthly Leadership Report জমার শেষ তারিখ ছিল ${dayBn(due)} — দেরি হয়ে গেছে` }
-        : day === 5
+        : step === 2
         ? { en: `${MON_EN[+month.slice(5, 7) - 1]}'s Monthly Leadership Report is due today`, bn: `${MON_BN[+month.slice(5, 7) - 1]} মাসের Monthly Leadership Report আজই জমা দেওয়ার শেষ দিন` }
-        : { en: `${MON_EN[+month.slice(5, 7) - 1]}'s Monthly Leadership Report is due ${dayEn(due)} — 3 days left`, bn: `${MON_BN[+month.slice(5, 7) - 1]} মাসের Monthly Leadership Report জমার শেষ তারিখ ${dayBn(due)} — আর ৩ দিন` },
+        : { en: `${MON_EN[+month.slice(5, 7) - 1]}'s Monthly Leadership Report is due tomorrow, ${dayEn(due)}`, bn: `${MON_BN[+month.slice(5, 7) - 1]} মাসের Monthly Leadership Report জমার শেষ তারিখ আগামীকাল, ${dayBn(due)}` },
       body: { en: 'Not sent yet: ' + names, bn: 'এখনো পাঠানো হয়নি: ' + names },
       action: { go: 'mlr', label: { en: 'Open the report', bn: 'রিপোর্ট খুলুন' } }
     };
