@@ -81,6 +81,29 @@ drop trigger if exists submit_to_guard on public.submit_request_to;
 create trigger submit_to_guard before update on public.submit_request_to
   for each row execute function app.submit_to_guard();
 
+-- Tracking: which recipients of a request have any KPI row for its month. Senders only; it exists
+-- because Strategic Planning cannot read every kpi_approvals row under that table's own rules.
+create or replace function public.submit_request_kpi_done(p_request bigint) returns setof text
+language sql stable security definer set search_path = public, app as $$
+  select distinct t.enroll
+    from public.submit_request_to t
+    join public.submit_requests r on r.id = t.request_id
+    join public.kpi_approvals k on k.enroll = t.enroll and k.month = r.month
+   where t.request_id = p_request and app.is_sp_or_admin()
+$$;
+revoke all on function public.submit_request_kpi_done(bigint) from public, anon;
+grant execute on function public.submit_request_kpi_done(bigint) to authenticated;
+
+-- Live updates: a new request or reminder reaches the person's bell at once.
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables
+                     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'submit_request_to') then
+    alter publication supabase_realtime add table public.submit_request_to;
+  end if;
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- Guideline PDFs: private bucket, PDF only, 10 MB at most. Path: <request id>/<file name>.
 -- ---------------------------------------------------------------------------

@@ -7709,6 +7709,7 @@ function renderDashboard() {
 
   return `
     ${pageHead('Marketing Management System · FY 2026-27 → FY 2030-31', 'Marketing Control Tower', 'One full-Marketing management system — 11 processes, 13 brands, one Brand Custodian Gateway, monthly Control Tower' + (cloudSignedIn() ? '' : ' · single local user'), (!cloudSignedIn() || canWriteDoc('brand') ? addBtn('add-campaign', 'Campaign') : '') + addBtn('add-calendar', 'Activity'))}
+    ${window.REQS ? window.REQS.bannerHtml() : ''}
     <div class="kpi-grid">${kpis}</div>
 
     <div class="callout mt-16">${icon('shield', 18)}<div><strong>Guardrails:</strong> no currency (use %, ratios, counts, tiers, timeframes) — one approved exception: the Marketing Led Revenue reports, seen only by the reporting team, approvers, Strategic Planning and management · aligned, not certified (ISO 9001 clause families) · role-title owners only, no personal data · targets are variables re-set each cycle · decision rights respected (CBDO / CFO / Legal / Internal Audit).</div></div>
@@ -8994,8 +8995,8 @@ function renderAdminPanel() {
       ${link('org', 'org', 'People Management', 'the organogram and profiles')}
       ${window.MANUAL ? link('admin/manual', 'file', 'Admin Manual', 'every section explained, with examples') : ''}
     </div>
-    ${renderTabs('admin', [{ id: 'process', label: 'Process Architecture' }, { id: 'org', label: 'Organogram' }].concat(window.KPIM ? [{ id: 'kpi', label: 'KPI Responses' }, { id: 'kpiset', label: 'Employee KPIs' }] : []).concat(window.TRACKER ? [{ id: 'tracker', label: 'Time Tracker' }] : []).concat(window.MANUAL ? [{ id: 'manual', label: 'Manual' }] : []), tab)}
-    ${tab === 'manual' && window.MANUAL ? window.MANUAL.render() : tab === 'tracker' && window.TRACKER ? window.TRACKER.renderAdmin() : tab === 'kpiset' && window.KPIM ? window.KPIM.renderKpiSetup() : tab === 'kpi' && window.KPIM ? window.KPIM.renderAdmin() : tab === 'org' ? renderAdminOrgTab() : renderAdminProcessTab()}`;
+    ${renderTabs('admin', [{ id: 'process', label: 'Process Architecture' }, { id: 'org', label: 'Organogram' }].concat(window.KPIM ? [{ id: 'kpi', label: 'KPI Responses' }, { id: 'kpiset', label: 'Employee KPIs' }] : []).concat(window.REQS && window.REQS.isEditor() ? [{ id: 'req', label: 'Request to submit' }] : []).concat(window.TRACKER ? [{ id: 'tracker', label: 'Time Tracker' }] : []).concat(window.MANUAL ? [{ id: 'manual', label: 'Manual' }] : []), tab)}
+    ${tab === 'manual' && window.MANUAL ? window.MANUAL.render() : tab === 'tracker' && window.TRACKER ? window.TRACKER.renderAdmin() : tab === 'kpiset' && window.KPIM ? window.KPIM.renderKpiSetup() : tab === 'kpi' && window.KPIM ? window.KPIM.renderAdmin() : tab === 'req' && window.REQS ? window.REQS.renderAdmin() : tab === 'org' ? renderAdminOrgTab() : renderAdminProcessTab()}`;
 }
 /* Process Architecture: the system flow (drives the System Architecture animation) and the process register */
 function renderAdminProcessTab() {
@@ -29397,6 +29398,7 @@ function viewAllowed(view) {
   if (view === 'architecture') return cloudSignedIn() && !isGuest() && (seesAll() || isStrategic());
   if (view === 'cbdo') return cloudSignedIn() && !isGuest() && (seesAll() || isStrategic());
   if (view === 'org') return cloudSignedIn() && !isGuest() && (seesAll() || isStrategic());   /* Strategic Planning & Analysis, and the CBDO and above */
+  if (view === 'requests') return cloudSignedIn() && !isGuest() && (isAdmin() || cloud.me.function_key === 'sp');   /* Request to submit: senders only */
   if (view === 'users' || view === 'admin' || view === 'processes' || view === 'settings') return !cloudSignedIn() || isAdmin();
   if (!cloudSignedIn()) return true;
   const m = /^fn-(\w+)$/.exec(view);
@@ -30581,6 +30583,7 @@ async function ordersLoad(notify) {
   if (window.meetLoad) { try { await window.meetLoad(notify); } catch (err) { /* meetings are optional */ } }
   if (window.evidLoad) { try { await window.evidLoad(notify); } catch (err) { /* evidence requests are optional */ } }
   if (window.mayaAlertLoad) { try { await window.mayaAlertLoad(notify); } catch (err) { /* MAYA alerts are optional */ } }
+  if (window.reqLoad) { try { await window.reqLoad(notify); } catch (err) { /* requests to submit are optional */ } }
   renderOrdersBell();
   if ($('#ordersModal')) renderOrdersModal();
   /* review badges on the calendar: redraw only when a result changed */
@@ -30611,7 +30614,7 @@ function ordersLive() {
   const kick = () => { clearTimeout(t); t = setTimeout(() => ordersLoad(true), 300); };
   try {
     const ch = cloud.sb.channel('notify-' + me);
-    [['task_orders', 'to_enroll'], ['task_orders', 'from_enroll'], ['signoff_events', 'signoff_enroll'], ['signoff_events', 'owner_enroll'], ['meeting_invites', 'to_enroll'], ['meeting_invites', 'from_enroll'], ['evidence_requests', 'to_enroll'], ['evidence_requests', 'from_enroll']]
+    [['task_orders', 'to_enroll'], ['task_orders', 'from_enroll'], ['signoff_events', 'signoff_enroll'], ['signoff_events', 'owner_enroll'], ['submit_request_to', 'enroll'], ['meeting_invites', 'to_enroll'], ['meeting_invites', 'from_enroll'], ['evidence_requests', 'to_enroll'], ['evidence_requests', 'from_enroll']]
       .forEach(([table, col]) => ch.on('postgres_changes', { event: '*', schema: 'public', table, filter: col + '=eq.' + me }, kick));
     /* a withdrawn order arrives as a delete, which cannot be filtered by person */
     ch.on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'task_orders' }, kick);
@@ -30634,13 +30637,13 @@ function soMineUnseen() { return soMine().filter(x => x.decision !== 'pending' &
 /* the resubmission that answers an item sent back for revision, if any */
 function soResubOf(x) { return orders.so.find(o => o.prev_id === x.id) || null; }
 function notifCounts() {
-  return { orders: ordersWaiting().length, so: soToDecide().length + soUnseen().length, mine: soMineUnseen().length, leave: leaveToDecide().length + leaveMineUnseen().length, move: mvToDecide().length + mvMineUnseen().length, meet: window.meetCount ? window.meetCount() : 0, evid: window.evidCount ? window.evidCount() : 0, maya: window.mayaAlertCount ? window.mayaAlertCount() : 0 };
+  return { req: window.reqCount ? window.reqCount() : 0, orders: ordersWaiting().length, so: soToDecide().length + soUnseen().length, mine: soMineUnseen().length, leave: leaveToDecide().length + leaveMineUnseen().length, move: mvToDecide().length + mvMineUnseen().length, meet: window.meetCount ? window.meetCount() : 0, evid: window.evidCount ? window.evidCount() : 0, maya: window.mayaAlertCount ? window.mayaAlertCount() : 0 };
 }
 function renderOrdersBell() {
   const b = $('#ordersBell');
   if (!b) return;
   if (!cloudSignedIn() || isGuest()) { b.hidden = true; return; }
-  const c = notifCounts(), n = c.orders + c.so + c.mine + c.leave + c.move + (c.meet || 0) + (c.evid || 0) + (c.maya || 0);
+  const c = notifCounts(), n = c.orders + c.so + c.mine + c.leave + c.move + (c.meet || 0) + (c.evid || 0) + (c.maya || 0) + (c.req || 0);
   const parts = [];
   if (c.meet) parts.push(c.meet + ' meeting invite(s) to answer');
   if (c.maya) parts.push(c.maya + ' alert(s) from MAYA');
@@ -30933,7 +30936,7 @@ async function signoffMarkSeen(ids) {
 function openOrdersModal() {
   const c = notifCounts();
   if (!orders.tab || !document.querySelector('#ordersModal')) {
-    orders.tab = c.maya && !(c.meet || c.evid || c.orders || soToDecide().length || c.mine) ? 'maya' : c.meet ? 'meet' : c.evid ? 'evid' : c.orders ? 'in' : soToDecide().length || soUnseen().length ? 'so' : c.mine ? 'mine' : (orders.tab || 'in');
+    orders.tab = c.req ? 'req' : c.maya && !(c.meet || c.evid || c.orders || soToDecide().length || c.mine) ? 'maya' : c.meet ? 'meet' : c.evid ? 'evid' : c.orders ? 'in' : soToDecide().length || soUnseen().length ? 'so' : c.mine ? 'mine' : (orders.tab || 'in');
   }
   $('#modalRoot').innerHTML = `<div class="modal-overlay" data-modal-overlay><div class="modal lg" role="dialog" aria-modal="true" id="ordersModal"></div></div>`;
   document.body.classList.add('modal-open');
@@ -31006,12 +31009,15 @@ function renderOrdersModal() {
   const sent = orders.list.filter(o => o.from_enroll === me);
   const soList = soForMe().slice().sort((a, b) => ((b.kind === 'done' && b.decision === 'pending') - (a.kind === 'done' && a.decision === 'pending')) || String(b.created_at).localeCompare(String(a.created_at)));
   const mine = soMine().slice().sort((a, b) => ((b.decision === 'revision' && !soResubOf(b)) - (a.decision === 'revision' && !soResubOf(a))) || String(b.created_at).localeCompare(String(a.created_at)));
-  const tab = ['in', 'so', 'mine', 'out', 'leave', 'move', 'meet', 'evid', 'maya'].indexOf(orders.tab) !== -1 ? orders.tab : 'in';
+  const tab = ['in', 'so', 'mine', 'out', 'leave', 'move', 'meet', 'evid', 'maya', 'req'].indexOf(orders.tab) !== -1 ? orders.tab : 'in';
   const c = notifCounts();
   const toDecide = soToDecide(), unseen = soUnseen(), mineUnseen = soMineUnseen();
   const tabBtn = (id, label, n) => `<button type="button" class="tab${tab === id ? ' active' : ''}" data-action="orders-tab" data-tab="${id}">${esc(label)}${n ? ' (' + n + ')' : ''}</button>`;
   let body = '', tools = '';
-  if (tab === 'meet' && window.meetTabHtml) {
+  if (tab === 'req' && window.reqTabHtml) {
+    const rt = window.reqTabHtml();
+    tools = rt.tools; body = rt.body;
+  } else if (tab === 'meet' && window.meetTabHtml) {
     const mt = window.meetTabHtml();
     tools = mt.tools; body = mt.body;
   } else if (tab === 'maya' && window.mayaAlertTabHtml) {
@@ -31054,7 +31060,7 @@ function renderOrdersModal() {
       <button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon('close', 18)}</button>
     </div>
     <div class="modal-body">
-      <div class="tabs">${window.mayaAlertTabHtml ? tabBtn('maya', 'MAYA', c.maya) : ''}${window.meetTabHtml ? tabBtn('meet', 'Meetings', c.meet) : ''}${window.evidTabHtml ? tabBtn('evid', 'Evidence', c.evid) : ''}${tabBtn('in', 'Task orders', c.orders)}${tabBtn('so', 'Sign-off', c.so)}${tabBtn('mine', 'My reviews', c.mine)}${tabBtn('leave', 'Leave', c.leave)}${tabBtn('move', 'Movement', c.move)}${tabBtn('out', 'Sent by me', 0)}</div>
+      <div class="tabs">${window.reqTabHtml && window.REQS && window.REQS.hasTab() ? tabBtn('req', 'Requests', c.req) : ''}${window.mayaAlertTabHtml ? tabBtn('maya', 'MAYA', c.maya) : ''}${window.meetTabHtml ? tabBtn('meet', 'Meetings', c.meet) : ''}${window.evidTabHtml ? tabBtn('evid', 'Evidence', c.evid) : ''}${tabBtn('in', 'Task orders', c.orders)}${tabBtn('so', 'Sign-off', c.so)}${tabBtn('mine', 'My reviews', c.mine)}${tabBtn('leave', 'Leave', c.leave)}${tabBtn('move', 'Movement', c.move)}${tabBtn('out', 'Sent by me', 0)}</div>
       ${(tools || desktopButton()) ? `<div class="order-actions mt-12" style="justify-content:flex-start">${tools}<span style="flex:1"></span>${desktopButton()}</div>` : ''}
       <div class="table-wrap flat mt-12">${body}</div>
     </div>
@@ -31538,6 +31544,7 @@ if (document.readyState === 'loading') {
   <script src="meetings.js"></script>
   <script src="evidence.js"></script>
   <script src="kpi.js"></script>
+  <script src="requests.js"></script>
   <script src="maya/files.js"></script>
   <script src="maya/feed.js"></script>
   <script src="maya/alerts.js"></script>
