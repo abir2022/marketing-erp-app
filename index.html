@@ -1393,6 +1393,20 @@ html, body { overscroll-behavior-y: contain; }
     body.auth-locked { overflow: hidden; }
     body.auth-locked #app { visibility: hidden; }
     #authGate { position: fixed; inset: 0; z-index: 2000; overflow: auto; background: var(--surface, #fff); }
+    /* reload / first load: the animated logo while the saved sign-in is checked (no sign-in form flash) */
+    .auth-splash { min-height: 100vh; display: grid; place-items: center; align-content: center; gap: 18px; padding: 24px; color: #cfe0ff;
+      background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(37, 99, 235, .28), transparent 70%), linear-gradient(180deg, #0c2245, #071730); }
+    .auth-splash .auth-plate { width: min(320px, 80vw); min-height: 96px; margin: 0; animation: splashIn .5s ease-out both, splashBreathe 2.6s ease-in-out .5s infinite; }
+    .auth-splash .auth-plate::before { content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+      background: linear-gradient(105deg, transparent 35%, rgba(255, 236, 170, .35) 50%, transparent 65%); background-size: 250% 100%; animation: splashShine 2.4s ease-in-out infinite; }
+    .auth-splash-bar { width: min(180px, 50vw); height: 3px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, .12); }
+    .auth-splash-bar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #a8771f, #f6dc8c, #a8771f); animation: splashBar 1.3s ease-in-out infinite; }
+    .auth-splash p { margin: 0; font-size: 13px; color: #9fb6d9; letter-spacing: .02em; }
+    @keyframes splashIn { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+    @keyframes splashBreathe { 0%, 100% { transform: scale(1); box-shadow: 0 14px 30px -16px rgba(8, 26, 51, .8); } 50% { transform: scale(1.025); box-shadow: 0 18px 44px -14px rgba(37, 99, 235, .55); } }
+    @keyframes splashShine { 0% { background-position: 120% 0; } 60%, 100% { background-position: -120% 0; } }
+    @keyframes splashBar { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+    @media (prefers-reduced-motion: reduce) { .auth-splash .auth-plate, .auth-splash .auth-plate::before, .auth-splash-bar i { animation: none; } }
     /* two panels: the marketing-functions map on the left, sign-in on the right (on small screens the form comes first) */
     .auth-split { height: 100vh; min-height: 600px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 470px); }
     .auth-split > .auth-right { order: -1; }
@@ -1996,7 +2010,13 @@ body.arch-present .arch-body { font-size: 1.06em; }
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@700&family=Pinyon+Script&display=swap&text=ARMS1.0">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap">
 </head>
-<body>
+<body class="auth-locked">
+  <!-- launch screen from the first frame; the boot script replaces it (sign-in) or removes it (app ready) -->
+  <div id="authGate"><div class="auth-splash" role="status" aria-live="polite">
+    <div class="brand armms auth-plate" aria-label="AR MMS 1.0 — AKIJ Resource Marketing Management System">
+      <svg class="armms-bg" data-armms-art viewBox="0 0 262 78" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+      <span class="armms-ar">AR</span><span class="armms-mms">MMS</span><span class="armms-ver"><i class="armms-tip top"></i>1.0<i class="armms-tip bot"></i></span></div>
+    <div class="auth-splash-bar" aria-hidden="true"><i></i></div><p>Opening AR MMS…</p></div></div>
   <a class="skip-link" href="#view" data-skip-main>Skip to main content</a>
   <div id="app">
     <aside class="sidebar" id="sidebar">
@@ -29459,7 +29479,11 @@ function authGate(mode, msg) {
         <button type="button" class="auth-eye" data-auth="toggle-pw" data-for="${id}" aria-label="Show password">Show</button></div>${hint ? `<small class="auth-hint">${hint}</small>` : ''}`;
   let body = '';
   if (mode === 'loading') {
-    body = `<p class="auth-sub">${esc(msg || 'Connecting…')}</p>`;
+    /* a launch screen, not the sign-in layout: most reloads go straight on into the app */
+    gate.innerHTML = `<div class="auth-splash" role="status" aria-live="polite">${brand.replace('<p class="auth-welcome">', '<p class="auth-welcome" hidden>')}
+      <div class="auth-splash-bar" aria-hidden="true"><i></i></div><p>${esc(msg || 'Opening AR MMS…')}</p></div>`;
+    armmsPaint(gate);
+    return;
   } else if (mode === 'error') {
     body = `<div class="auth-msg danger">${esc(msg)}</div><button type="button" class="btn primary auth-wide" data-auth="retry">Try again</button>`;
   } else if (mode === 'unregistered') {
@@ -29910,7 +29934,7 @@ async function cloudSignOut() {
 /* ---- boot: sign in, then load what this person may see ---- */
 async function cloudBoot() {
   bindAuthGate();
-  authGate('loading', 'Connecting to the sign-in service…');
+  authGate('loading', 'Opening AR MMS…');
   try {
     cloud.sb = await loadSupabaseLib();
   } catch (err) {
@@ -31541,7 +31565,7 @@ function init() {
   });
 }
 
-function bootApp() { if (cloudOn()) cloudBoot(); else init(); }
+function bootApp() { if (cloudOn()) cloudBoot(); else { closeAuthGate(); init(); } }
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', bootApp);
 } else {
