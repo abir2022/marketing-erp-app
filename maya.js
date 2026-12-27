@@ -1086,7 +1086,7 @@
     }
     if (/\bcustodian\b/.test(t)) {
       const nm = findPeople(q.toks);
-      if (nm.length === 1) { const mine = sb.filter(s => norm(s.custodian).indexOf(' ' + nm[0].toks[0]) !== -1); if (mine.length) return () => ans(`<p>${escH(nm[0].name)} is Brand Custodian for:</p>` + listHtml(mine.map(s => `<b>${escH(s.name)}</b> — ${escH(s.sector)}`)), { pose: 'talk' }); }
+      if (nm.length === 1) { const mine = sb.filter(s => { const e = window.gwIds && nm[0].r; return e ? window.gwIds(s).indexOf(e.enroll) !== -1 : norm(s.custodian).indexOf(' ' + nm[0].toks[0]) !== -1; }); if (mine.length) return () => ans(`<p>${escH(nm[0].name)} is Brand Custodian for:</p>` + listHtml(mine.map(s => `<b>${escH(s.name)}</b> — ${escH(s.sector)}`)), { pose: 'talk' }); }
     }
     return null;
   }

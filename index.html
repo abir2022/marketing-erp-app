@@ -1554,7 +1554,7 @@ html, body { overscroll-behavior-y: contain; }
     .user-email { min-width: 220px; padding: 6px 9px; font-size: 13px; }
     .save-state.danger { color: #b91c1c; }
     #topbarTitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-    @media (max-width: 1100px) { .cu-name { display: none; } }
+    @media (max-width: 1100px) { .cu-name, .cu-chip .org-av ~ .cu-role { display: none; } }
     @media (max-width: 720px) { .cu-role { display: none; } }
 /* ---- System Architecture ---- */
 .kpi-icon.success { background: var(--success-soft); color: var(--success); }
@@ -1750,6 +1750,14 @@ body.org-dnd, body.org-dnd * { cursor: grabbing !important; user-select: none; }
 .org-post.org-user:focus-visible { box-shadow: 0 0 0 3px var(--primary-soft), 0 0 0 5px var(--primary); }
 .org-av { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; background: var(--neutral-soft); color: var(--text-2); text-transform: uppercase; }
 .org-user .org-av { background: var(--primary); color: #fff; }
+.org-av.pf-img { object-fit: cover; background: var(--neutral-soft); }
+.org-av.sm { width: 22px; height: 22px; font-size: 10px; }
+.org-av.xl { width: 84px; height: 84px; font-size: 26px; background: var(--primary); color: #fff; }
+.pf-link { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pf-link:hover .pf-n, .pf-link:focus-visible .pf-n { text-decoration: underline; color: var(--primary); }
+.pf-people { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.pf-photo-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.gw-ask { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; white-space: normal; }
 .org-av.vacant { background: transparent; border: 2px dashed var(--org-line); }
 .org-av.lg { width: 46px; height: 46px; font-size: 16px; background: var(--primary); color: #fff; }
 .org-txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -7819,6 +7827,86 @@ function orgTone(id) {
   if (!f) return 'top';
   return /business/i.test(f.title) ? 'bd' : 'mkt';
 }
+/* ---- Employee profiles: one per person, found by enroll. Any section shows a person with personLink(enroll);
+   names printed by other sections become links to the same profile in linkPeople(), as each page is drawn. ---- */
+const photos = { map: {}, loaded: false };
+async function photosLoad() {
+  if (!cloudSignedIn() || isGuest()) return;
+  const r = await cloud.sb.from('employee_photos').select('enroll,photo');
+  if (r.error || !r.data) return;   /* people_profiles.sql not run yet: initials are shown */
+  photos.map = {};
+  r.data.forEach(p => { if (/^data:image\/(jpeg|png|webp);base64,/.test(p.photo)) photos.map[p.enroll] = p.photo; });
+  photos.loaded = true;
+  renderCloudUser();
+  if (r.data.length && !document.body.classList.contains('modal-open') && !typingNow()) renderView();
+}
+function typingNow() { const a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
+function avatarHtml(enroll, name, cls) {
+  const p = enroll && photos.map[enroll];
+  return p ? `<img class="org-av pf-img ${cls || ''}" src="${esc(p)}" alt="">` : `<span class="org-av ${cls || ''}" aria-hidden="true">${esc(orgInitials(name))}</span>`;
+}
+function personLink(enroll, label) {
+  const e = rosterBy('enroll', enroll);
+  if (!e) return esc(label || enroll);
+  return `<button type="button" class="pf-link" data-action="org-profile" data-id="${esc(e.enroll)}" title="Open profile · ${esc(e.enroll)}">${avatarHtml(e.enroll, e.name, 'sm')}<span class="pf-n">${esc(label || e.name)}</span></button>`;
+}
+/* also lists a section draws or reloads after the page has opened */
+function linkPeopleWatch() {
+  const v = $('#view');
+  if (!v || !window.MutationObserver) return;
+  new MutationObserver(ms => { new Set(ms.filter(m => m.addedNodes.length).map(m => m.target)).forEach(t => { if (t.isConnected) linkPeople(t); }); }).observe(v, { childList: true, subtree: true });
+}
+function linkPeople(root) {
+  if (!root || !cloudSignedIn() || isGuest()) return;
+  const by = {}, hits = [];
+  cloud.roster.forEach(e => { by[e.name] = e.enroll; });
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) {
+    const t = w.currentNode, en = by[t.nodeValue.trim()];
+    if (en && !t.parentElement.closest('button,a,select,label,textarea,h1,h2,h3,svg,[data-action],[contenteditable]')) hits.push([t, en]);
+  }
+  hits.forEach(([t, en]) => { const s = document.createElement('span'); s.innerHTML = personLink(en); t.replaceWith(s.firstChild); });
+}
+/* the chosen file, cropped to a square and shrunk, so it is small enough to load everywhere */
+async function photoFrom(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error('Choose a JPG, PNG or WebP picture.');
+  const img = await createImageBitmap(file), n = Math.min(img.width, img.height), c = document.createElement('canvas');
+  c.width = c.height = 192;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, 192, 192);
+  x.drawImage(img, (img.width - n) / 2, (img.height - n) / 2, n, n, 0, 0, 192, 192);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+function photoMayEdit(enroll) { return cloudSignedIn() && !isGuest() && (enroll === cloud.me.enroll || isAdmin()); }
+async function photoSave(enroll, file) {
+  if (!photoMayEdit(enroll)) return;
+  let r, photo = '';
+  try {
+    if (file) photo = await photoFrom(file);
+    r = file ? await cloud.sb.from('employee_photos').upsert({ enroll, photo, updated_at: new Date().toISOString() }).select('enroll')
+      : await cloud.sb.from('employee_photos').delete().eq('enroll', enroll).select('enroll');
+    if (r.error) throw r.error;
+  } catch (e) {
+    toast(/employee_photos|schema cache/i.test(e.message || '') ? 'Pictures are not switched on yet: the System Admin needs to run people_profiles.sql.' : 'Picture not saved: ' + (e.message || 'please try another file.'), 'warning');
+    return;
+  }
+  if (file) photos.map[enroll] = photo; else delete photos.map[enroll];
+  renderCloudUser(); renderView();
+  if ($('#pfModal')) orgProfileModal(enroll);
+  toast(file ? 'Profile picture saved.' : 'Profile picture removed.');
+}
+/* the parts of a profile that live in other sections' tables; row security decides what comes back */
+async function profileLinksLoad(enroll) {
+  const box = () => { const b = $('#pfLinks'); return b && b.dataset.id === enroll ? b : null; };
+  const [cov, kp] = await Promise.all([
+    cloud.sb.from('mlr_cover').select('sbu').eq('enroll', enroll),
+    cloud.sb.from('kpi_defs').select('code').eq('enroll', enroll).eq('active', true)]).catch(() => [{}, {}]);
+  const b = box();
+  if (!b) return;
+  const row = (k, v) => `<div class="org-pf-row"><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
+  b.innerHTML = ((cov && cov.data && cov.data.length) ? row('Marketing Led Revenue', esc(cov.data.map(c => c.sbu).sort().join(', '))) : '')
+    + ((kp && kp.data && kp.data.length) ? row('KPIs', kp.data.length + ' active') : '');
+}
 function orgInitials(name) {
   const w = String(name || '').replace(/^(Md\.?|MD\.?|Mohammad|Mohammed|Dr\.)\s+/i, '').split(/\s+/).filter(Boolean);
   return ((w[0] || '')[0] || '') + ((w[1] || '')[0] || '');
@@ -7850,7 +7938,7 @@ function orgCard(n, kids, ctx) {
   }
   const user = orgUser(n.enroll);
   const vacant = !n.name;
-  const avatar = vacant ? `<span class="org-av vacant" aria-hidden="true">—</span>` : `<span class="org-av" aria-hidden="true">${esc(orgInitials(n.name))}</span>`;
+  const avatar = vacant ? `<span class="org-av vacant" aria-hidden="true">—</span>` : avatarHtml(user && user.enroll, n.name);
   const meta = [n.enroll ? `<span class="org-enroll">${esc(n.enroll)}</span>` : '', n.company ? `<span class="org-co">${esc(n.company)}</span>` : ''].join('');
   const body = `${avatar}<span class="org-txt"><span class="org-name">${vacant ? 'Vacant' : esc(n.name)}</span><span class="org-title">${esc(n.title)}</span>${meta ? `<span class="org-meta">${meta}</span>` : ''}</span>`;
   const cls = `org-node org-post org-${tone}${vacant ? ' org-vacant' : ''}${user ? ' org-user' : ''}${hit}`;
@@ -7973,7 +8061,7 @@ function orgDirectoryHtml() {
 
 /* the profile pop-up of a system user */
 function orgProfileModal(enroll) {
-  const e = orgUser(enroll);
+  const e = orgUser(enroll) || (typeof cloud !== 'undefined' && cloud.roster && rosterBy('enroll', enroll));
   if (!e) return;
   const jd = orgJd(enroll) || {};
   const post = orgList().find(n => String(n.enroll) === String(enroll));
@@ -7982,22 +8070,31 @@ function orgProfileModal(enroll) {
   const path = anc.filter(a => a.kind === 'unit').reverse().map(a => a.title.replace(/^(Section|Function):\s*/i, '')).join(' › ');
   const team = post ? orgList().filter(n => n.parent === post.id) : [];
   const teamDeep = post ? orgCount(post.id, orgKids()) : { filled: 0, total: 0 };
+  const sup = supervisorOf(e), reps = cloud.roster.filter(x => x.active !== false && x.enroll !== e.enroll && reportsToEnroll(x, e));
+  /* what someone works on is shown to their own team, Strategic Planning, the CBDO and the System Admin */
+  const near = seesAll() || isStrategic() || myTeamPeople().some(x => x.enroll === e.enroll);
+  const brands = near && canReadDoc('brand') ? gwVisible(state.sbus).filter(s => gwIds(s).indexOf(e.enroll) !== -1) : [];
   const row = (k, v) => v ? `<div class="org-pf-row"><dt>${esc(k)}</dt><dd>${v}</dd></div>` : '';
   const roleName = { admin: 'System Admin', oversight: 'Oversight', leadership: 'Leadership', lead: 'Function Lead', employee: 'Employee' }[e.role] || e.role || '';
-  $('#modalRoot').innerHTML = `<div class="modal-overlay" data-modal-overlay><div class="modal" role="dialog" aria-modal="true">
+  $('#modalRoot').innerHTML = `<div class="modal-overlay" data-modal-overlay><div class="modal" id="pfModal" role="dialog" aria-modal="true" aria-label="Profile of ${esc(e.name)}">
     <div class="modal-head">
-      <div class="org-pf-head"><span class="org-av lg" aria-hidden="true">${esc(orgInitials(e.name))}</span>
-        <div><h2>${esc(e.name)}</h2><p>${esc((post && post.title) || e.designation || jd.designation || '')}</p></div></div>
+      <div class="org-pf-head">${avatarHtml(e.enroll, e.name, 'xl')}
+        <div><h2>${esc(e.name)}</h2><p>${esc((post && post.title) || e.designation || jd.designation || '')}</p>
+          ${photoMayEdit(e.enroll) ? `<div class="pf-photo-btns"><button type="button" class="btn sm" data-action="pf-photo-pick">${photos.map[e.enroll] ? 'Change picture' : 'Add picture'}</button>${photos.map[e.enroll] ? `<button type="button" class="btn sm" data-action="pf-photo-del" data-id="${esc(e.enroll)}">Remove</button>` : ''}<input type="file" id="pfPhoto" accept="image/jpeg,image/png,image/webp" data-change="pf-photo" data-id="${esc(e.enroll)}" aria-label="Profile picture" hidden></div>` : ''}</div></div>
       <button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon('close', 18)}</button>
     </div>
     <div class="modal-body">
       <dl class="org-pf">
-        ${row('Enroll no.', esc(e.enroll))}
+        ${row('Enroll ID', esc(e.enroll) + (e.active === false ? ' ' + badge('Not active', 'neutral') : ''))}
         ${row('Designation', esc(e.designation || jd.designation || ''))}
         ${row('Function in the system', esc(FN_KEYS[e.function_key] || e.function_key || ''))}
         ${row('Role in the system', esc(roleName))}
         ${row('Place in the organogram', esc(path))}
-        ${row('Reports to', boss ? esc(boss.name ? boss.name + ' — ' + boss.title : boss.title + ' (vacant)') : esc(e.supervisor || jd.supervisor || ''))}
+        ${row('Supervisor', sup ? personLink(sup.enroll) : esc(e.supervisor ? e.supervisor + ' (not linked to a profile)' : ''))}
+        ${row('Direct reports', reps.length ? `<div class="pf-people">${reps.map(x => personLink(x.enroll)).join('')}</div>` : '')}
+        ${row('Brand Custodian Gateway', esc(brands.map(s => s.name + ' (' + (GW_STATUS[s.gateway] || GW_STATUS.Activate).label + ')').join(', ')))}
+        ${near ? `<div id="pfLinks" data-id="${esc(e.enroll)}"></div>` : ''}
+        ${row('Position above in the organogram', boss && !(sup && boss.enroll === sup.enroll) ? esc(boss.name ? boss.name + ' — ' + boss.title : boss.title + ' (vacant)') : '')}
         ${row('Team under them', teamDeep.total ? esc(teamDeep.filled + ' in post · ' + teamDeep.total + ' position' + (teamDeep.total === 1 ? '' : 's') + (team.length ? ' (' + team.length + ' direct)' : '')) : '')}
         ${row('Section', esc(jd.section || ''))}
         ${row('SBU / brand', esc(jd.sbu || ''))}
@@ -8007,9 +8104,10 @@ function orgProfileModal(enroll) {
       </dl>
       ${jd.purpose ? `<h4 class="org-pf-h">Job purpose</h4><p class="org-pf-purpose">${esc(jd.purpose)}</p>` : ''}
     </div>
-    <div class="modal-foot"><button type="button" class="btn" data-action="close-modal">Close</button></div>
+    <div class="modal-foot">${EMPLOYEE_DATA[e.name] && canViewPerson(e.name) ? `<button type="button" class="btn" data-action="pf-calendar" data-name="${esc(e.name)}">Open calendar</button>` : ''}<button type="button" class="btn" data-action="close-modal">Close</button></div>
   </div></div>`;
   document.body.classList.add('modal-open');
+  if (near) profileLinksLoad(e.enroll);
 }
 
 /* ---- Admin Panel → Organogram: add, change, move and remove boxes ---- */
@@ -8304,7 +8402,7 @@ function orgPeopleHtml() {
     const key = [e.name, e.designation, e.enroll].join(' ').toLowerCase();
     const hide = (q && !key.includes(q)) || (org.pfree && at);
     return `<li class="org-person${at ? ' is-placed' : ''}" data-org-drag="person" data-enroll="${esc(e.enroll)}" data-q="${esc(key)}"${hide ? ' hidden' : ''} title="${esc(at ? 'In the chart as ' + at.title + ' — drag to move them' : 'Drag onto a box to add ' + e.name)}">
-      <span class="org-av" aria-hidden="true">${esc(orgInitials(e.name))}</span>
+      ${avatarHtml(e.enroll, e.name)}
       <span class="org-txt"><span class="org-name">${esc(e.name)}</span><span class="org-title">${esc(e.designation || '')}</span><span class="org-meta"><span class="org-enroll">${esc(e.enroll)}</span>${at ? '<span class="org-placed">In the chart</span>' : ''}</span></span></li>`;
   }).join('');
   return `<aside class="org-people" aria-label="Employees to add">
@@ -9174,59 +9272,168 @@ function flowAction(action, id, el) {
 }
 
 /* ---------------- Brand Custodian Gateway ---------------- */
-function sbuForm(sb) {
-  const isEdit = !!sb;
-  const o = sb || { no: (state.sbus || []).reduce((mx, x) => Math.max(mx, Number(x.no) || 0), 0) + 1, name: '', sector: 'Building Materials', custodian: '', gateway: 'Activate', gate: 'G0', guide: false, icp: false, kb: false, audit: false, kpiTemplate: 'L1 / N1 / ER / SR / pSoV', notes: '' };
+async function sbuForm(sb) {
+  const isEdit = !!sb, own = gwLimited();
+  const o = sb || { no: (state.sbus || []).reduce((mx, x) => Math.max(mx, Number(x.no) || 0), 0) + 1, name: '', sector: 'Building Materials', custodian: '', custodianIds: [], mlrSbu: '', gateway: 'Activate', gate: 'G0', guide: false, icp: false, kb: false, audit: false, kpiTemplate: 'L1 / N1 / ER / SR / pSoV', notes: '' };
+  const links = GW_FILES.map(f => ({ name: f[1], label: f[3] + ' — file link', type: 'text', full: true, placeholder: 'https://…' }));
+  const readLinks = v => {
+    for (const f of GW_FILES) {
+      v[f[1]] = String(v[f[1]] || '').trim();
+      if (v[f[1]] && !/^https?:\/\//i.test(v[f[1]])) { toast(f[3] + ': the link must start with http:// or https://', 'warning'); return false; }
+      if (v[f[1]]) v[f[0]] = true;
+      else if (own && o[f[1]]) v[f[0]] = false;   /* the custodian took their link away */
+    }
+    return true;
+  };
+  if (own) {
+    openFormModal({
+      title: 'Gateway files — ' + o.name, subtitle: 'Paste the link of each file, then ask the System Admin to activate the gateway.',
+      fields: links, values: o, submitLabel: 'Save links',
+      onSubmit(v) { if (!readLinks(v)) return false; Object.assign(sb, v); toast('File links saved.'); save(); renderView(); }
+    });
+    return;
+  }
+  let rev = [];
+  try { const r = await cloud.sb.from('mlr_sbus').select('sbu,label').order('sort'); rev = r.data || []; } catch (e) { /* signed out, or Marketing Led Revenue is not set up */ }
+  if (o.mlrSbu && !rev.some(x => x.sbu === o.mlrSbu)) rev.push({ sbu: o.mlrSbu, label: o.mlrSbu });
+  /* profiles by enroll: Brand people on no gateway first; the tick box shows everyone else */
+  const ids = gwIds(o), others = {};
+  (state.sbus || []).filter(x => x !== sb).forEach(x => gwIds(x).forEach(en => { (others[en] = others[en] || []).push(x.name); }));
+  const rank = e => ids.indexOf(e.enroll) !== -1 ? 0 : e.function_key === 'brand' ? (others[e.enroll] ? 2 : 1) : 3;
+  const GROUPS = ['On this brand', 'Not on any brand yet', 'Already on another brand', 'Other functions'];
+  const ppl = cloud.roster.filter(e => e.active !== false || ids.indexOf(e.enroll) !== -1).map(e => ({ e, k: rank(e) })).sort((a, b) => a.k - b.k || a.e.name.localeCompare(b.e.name));
+  const free = ppl.filter(p => p.k === 1).length;
   openFormModal({
-    title: isEdit ? 'Edit gateway record' + (gwLimited() ? ' — ' + o.name : '') : 'Add SBU to gateway',
-    subtitle: gwLimited() ? 'Paste the link of each gateway file. A file with a link counts as attached.' : 'One gateway record per SBU · the custodian names decide who can see and edit it.',
+    title: isEdit ? 'Edit gateway record' : 'Add SBU to gateway',
+    subtitle: 'One gateway record per SBU · the people tagged here see it, add its files and ask for activation.',
     fields: [
       { name: 'name', label: 'SBU / business', type: 'text', required: true, full: true },
+      { name: 'people', label: 'Brand custodians', type: 'multi', full: true, placeholder: 'Search a name or enroll…', options: ppl.map(p => ({ name: p.e.enroll, label: p.e.name + ' · ' + p.e.enroll, chip: p.e.name, group: GROUPS[p.k], sub: others[p.e.enroll] ? 'on ' + others[p.e.enroll].join(', ') : (p.e.designation || '') })),
+        hint: (free ? free + ' Brand ' + (free === 1 ? 'person is' : 'people are') + ' not on any brand yet.' : 'Every Brand person is already on a brand.') + ' To move someone: remove them from the wrong brand and save, then tag them on the right one.' },
+      { name: 'everyone', label: 'Also list people who are already on another brand, or in another function', type: 'checkbox', full: true },
       { name: 'sector', label: 'Sector', type: 'select', required: true, options: SECTOR_OPTIONS.map(v => ({ value: v, label: v })) },
-      { name: 'custodian', label: 'Brand custodians', type: 'text', full: true, placeholder: 'Full names, separated by ·', hint: 'Names exactly as in Users & Roles. These people (and their supervisor) can see and edit this record.' },
-      { name: 'gateway', label: 'Gateway status', type: 'select', required: true, options: Object.keys(GW_STATUS).map(k => ({ value: k, label: GW_STATUS[k].label })), hint: 'Only Active is counted on the Control Tower. Attaching the files does not change it.' },
+      { name: 'mlrSbu', label: 'Brand in Marketing Led Revenue', type: 'select', options: [{ value: '', label: 'Not reported there' }].concat(rev.map(x => ({ value: x.sbu, label: x.label || x.sbu }))), hint: 'People you tag or remove here get or lose this brand there too.' },
+      { name: 'gateway', label: 'Gateway status', type: 'select', required: true, options: Object.keys(GW_STATUS).map(k => ({ value: k, label: GW_STATUS[k].label })), hint: 'Only Active is counted on the Control Tower. You can activate without a request.' },
       { name: 'gate', label: 'Current gate', type: 'select', required: true, options: ['G0', 'G1', 'G2', 'G3', 'G4'].map(g => ({ value: g, label: g + ' — ' + ({ G0: 'Register', G1: 'Plan', G2: 'Evidence', G3: 'Review', G4: 'Renew' })[g] })) },
       { name: 'kpiTemplate', label: 'Per-SBU KPI template', type: 'text', placeholder: 'L1 / N1 / ER / SR / pSoV' },
       { name: 'guide', label: 'Brand guideline attached', type: 'checkbox' },
       { name: 'icp', label: 'ICP evidence attached', type: 'checkbox' },
       { name: 'kb', label: 'Knowledge base attached', type: 'checkbox' },
       { name: 'audit', label: 'Audit evidence attached', type: 'checkbox' }
-    ].filter(f => !gwLimited() || ['name', 'sector', 'custodian', 'guide', 'icp', 'kb', 'audit'].indexOf(f.name) === -1)
-      .concat(GW_FILES.map(f => ({ name: f[1], label: f[3] + ' — file link', type: 'text', full: true, placeholder: 'https://…' })))
-      .concat([{ name: 'notes', label: 'Notes', type: 'textarea', full: true, rows: 2 }]),
-    values: o,
+    ].concat(links, [{ name: 'notes', label: 'Notes', type: 'textarea', full: true, rows: 2 }]),
+    values: Object.assign({}, o, { people: ids.reduce((m, en) => { m[en] = true; return m; }, {}), everyone: false }),
     submitLabel: isEdit ? 'Save changes' : 'Add to gateway',
     onSubmit(v) {
-      for (const f of GW_FILES) {
-        v[f[1]] = String(v[f[1]] || '').trim();
-        if (v[f[1]] && !/^https?:\/\//i.test(v[f[1]])) { toast(f[3] + ': the link must start with http:// or https://', 'warning'); return false; }
-        if (v[f[1]]) v[f[0]] = true;
-        else if (gwLimited() && o[f[1]]) v[f[0]] = false;   /* the custodian took their link away */
-      }
-      if (gwLimited()) { Object.assign(sb, v); toast('Gateway record updated.'); save(); renderView(); return; }
+      if (!readLinks(v)) return false;
+      const want = Object.keys(v.people).filter(en => v.people[en]);
+      v.custodianIds = ids.filter(en => want.indexOf(en) !== -1).concat(want.filter(en => ids.indexOf(en) === -1));
+      v.custodian = v.custodianIds.map(en => gwLabel(o, en)).join(' · ');
+      delete v.people; delete v.everyone;
       /* the form has no number field: keep the record's own number, unless it is missing, repeated or past the end */
       const taken = state.sbus.filter(x => x !== sb).map(x => Number(x.no));
       const last = state.sbus.length + (isEdit ? 0 : 1);
       v.no = Number(o.no);
       if (!v.no || v.no > last || taken.indexOf(v.no) !== -1) { v.no = 1; while (taken.indexOf(v.no) !== -1) v.no++; }
       if (isEdit) { Object.assign(sb, v); toast('Gateway record updated.'); }
-      else { state.sbus.push(Object.assign({ id: uid('sbu') }, v)); toast('SBU added to the gateway.'); }
+      else { sb = Object.assign({ id: uid('sbu') }, v); state.sbus.push(sb); toast('SBU added to the gateway.'); }
+      gwSettle(sb);
       save(); renderView();
     }
   });
+  const all = $('#modalForm input[name=everyone]'), reg = multiReg.f_people;
+  if (reg) reg.show = p => { const e = ppl.find(x => x.e.enroll === p.name); return e.k < 2 || (all && all.checked); };
 }
 
-/* Who works on which brand: the names on each Gateway record. A Brand team member sees and edits the records that
-   name them or someone who reports to them; Strategic Planning, the CBDO and the System Admin see every record.
-   The database applies the same rule to every save (supabase/gateway_own_brand.sql). */
+/* Who works on which brand: the profiles (enrolls) tagged on each Gateway record. A Brand team member sees the records
+   that tag them or someone who reports to them, gives their file links and asks for activation; Strategic Planning,
+   the CBDO and the System Admin see every record, and the System Admin decides.
+   The database applies the same rule to every save (supabase/people_profiles.sql). */
 const GW_FILES = [['guide', 'guideLink', 'Guide', 'Brand guideline'], ['icp', 'icpLink', 'ICP', 'ICP evidence'], ['kb', 'kbLink', 'KB', 'Knowledge base'], ['audit', 'auditLink', 'Audit', 'Audit evidence']];
 const BRAND_FULL = { AAFL: 'Akij Agro Feed Ltd.', ACCL: 'Akij Cement Company Ltd.', AEL: 'Akij Essentials Ltd.', AIL: 'Akij Ispat Ltd.', APDL: 'Akij Property Development Ltd.',
   ARMCL: 'Akij Ready Mix Concrete Ltd.', 'Akij Air': 'Akij Air Service Ltd.', 'Akij Mediplex': 'Akij Mediplex Ltd.', Benzol: 'Benzol Lubricants', Tyre: 'Akij Tyre' };
-function gwNames(s) { return String((s && s.custodian) || '').split(/\s*[·,;\/&]\s*/).map(normName).filter(Boolean); }
+function gwParts(s) { return String((s && s.custodian) || '').split(/\s*[·,;\/&]\s*/).filter(Boolean); }
+function gwIds(s) {
+  if (s && Array.isArray(s.custodianIds)) return s.custodianIds;
+  /* a record from before people_profiles.sql: find the profiles by name */
+  return gwParts(s).map(p => (cloud.roster.find(e => normName(p) && normName(e.name) === normName(p)) || {}).enroll).filter(Boolean);
+}
+/* the name shown on the record, with its title if it has one: "… (Brand Lead)" */
+function gwLabel(s, en) {
+  const e = rosterBy('enroll', en);
+  return e ? gwParts(s).find(p => normName(p) === normName(e.name)) || e.name : en;
+}
+function gwPeopleHtml(s) {
+  if (!cloudSignedIn()) return esc(s.custodian || '—');
+  const ids = gwIds(s);
+  return ids.length ? `<div class="pf-people">${ids.map(en => personLink(en, gwLabel(s, en))).join('')}</div>` : esc(s.custodian || '—');
+}
+/* an active gateway has no open request */
+function gwSettle(s) { if (s.gateway === 'Active') { delete s.activeAsk; delete s.activeNote; } }
+function gwDecider() { return !cloudSignedIn() || isAdmin(); }
+function gwAsks() { return isAdmin() ? (state.sbus || []).filter(s => s.activeAsk && s.gateway !== 'Active') : []; }
+function gwSentBack() { return gwLimited() ? (state.sbus || []).filter(s => gwMine(s) && s.activeNote && !s.activeAsk && s.gateway !== 'Active') : []; }
+function gwBellCount() { return gwAsks().length + gwSentBack().length; }
+function gwAskLine(s) { return 'Asked by ' + nameOfEnroll(s.activeAsk.by) + (s.activeAsk.at ? ' · ' + fmtStamp(s.activeAsk.at) : ''); }
+function gwDecideBtns(s) {
+  return `<button type="button" class="btn sm primary" data-action="gw-activate" data-id="${esc(s.id)}">Activate</button><button type="button" class="btn sm" data-action="gw-sendback" data-id="${esc(s.id)}">Send back</button>`;
+}
+function gwStatusHtml(s) {
+  const st = GW_STATUS[s.gateway] || GW_STATUS.Activate, open = s.activeAsk && s.gateway !== 'Active';
+  if (gwDecider()) return inlineSelect('gateway-status', s.id, Object.keys(GW_STATUS).map(k => ({ value: k, label: GW_STATUS[k].label })), s.gateway, 'gw-' + s.gateway)
+    + (open ? `<div class="cell-sub">${esc(gwAskLine(s))}</div><div class="gw-ask">${gwDecideBtns(s)}</div>` : '');
+  return badge(st.label, st.tone) + (open ? `<div class="cell-sub">${esc(gwAskLine(s))}. Waiting for the System Admin.</div>` : '')
+    + (s.activeNote && !open && s.gateway !== 'Active' ? `<div class="cell-sub"><strong>Sent back:</strong> ${esc(s.activeNote.text)}</div>` : '')
+    + (gwLimited() && s.gateway !== 'Active' ? `<div class="gw-ask">${open ? `<button type="button" class="btn sm" data-action="gw-unask" data-id="${esc(s.id)}">Cancel request</button>` : `<button type="button" class="btn sm primary" data-action="gw-ask" data-id="${esc(s.id)}">Ask for activation</button>`}</div>` : '');
+}
+function gwAction(action, id) {
+  const s = findById(state.sbus, id);
+  if (!s) return;
+  if (action === 'gw-ask' || action === 'gw-unask') {
+    if (!gwLimited() || !gwMayEdit(s) || s.gateway === 'Active') return;
+    if (action === 'gw-ask') { s.activeAsk = { by: cloud.me.enroll, at: new Date().toISOString() }; delete s.activeNote; } else delete s.activeAsk;
+    toast(action === 'gw-ask' ? 'Request sent to the System Admin.' : 'Request cancelled.');
+  } else {
+    if (!gwDecider()) return;
+    if (action === 'gw-sendback') {
+      openFormModal({ title: 'Send back — ' + s.name, subtitle: 'The custodians see your note and can ask again.', submitLabel: 'Send back',
+        fields: [{ name: 'text', label: 'What is missing?', type: 'textarea', full: true, rows: 3, required: true }], values: { text: '' },
+        onSubmit(v) { delete s.activeAsk; s.activeNote = { text: v.text, at: new Date().toISOString() }; toast('Sent back to the custodians.'); save(); renderView(); renderOrdersBell(); } });
+      return;
+    }
+    s.gateway = 'Active'; gwSettle(s);
+    toast(s.name + ' gateway is active.');
+  }
+  save(); renderView(); renderOrdersBell();
+  if ($('#ordersModal')) renderOrdersModal();
+}
+/* runs with the bell's regular check: picks up a new request, or the admin's answer, without a page reload */
+async function gwLoad(notify) {
+  if (!cloudSignedIn() || !(isAdmin() || gwLimited()) || !cloud.snap.ver.brand) return;
+  const v = await cloud.sb.from('docs').select('updated_at').eq('key', 'brand').maybeSingle();
+  if (v.error || !v.data || v.data.updated_at === cloud.snap.ver.brand || typingNow()) return;
+  const sig = () => (state.sbus || []).filter(s => isAdmin() || gwMine(s)).reduce((m, s) => { m[s.id] = [s.gateway, s.activeAsk ? s.activeAsk.at : '', s.activeNote ? s.activeNote.at : '']; return m; }, {});
+  const was = sig();
+  await cloudRefresh();
+  if (!notify) return;
+  const now = sig(), msgs = [];
+  (state.sbus || []).forEach(s => {
+    const a = was[s.id], b = now[s.id];
+    if (!a || !b) return;
+    if (isAdmin()) { if (b[1] && b[1] !== a[1]) msgs.push(nameOfEnroll(s.activeAsk.by) + ' asks to activate the ' + s.name + ' gateway'); }
+    else if (b[0] === 'Active' && a[0] !== 'Active') msgs.push('The ' + s.name + ' gateway is now active');
+    else if (b[2] && b[2] !== a[2]) msgs.push('The ' + s.name + ' gateway request was sent back');
+  });
+  if (msgs.length) { toast(msgs.join(' · '), 'info'); desktopNotify(msgs); }
+}
+function gwTabHtml() {
+  const rows = gwAsks().map(s => `<tr class="order-row"><td><div class="cell-title">Activate the ${esc(s.name)} gateway</div><div class="cell-sub">${esc(gwAskLine(s))}</div><div class="mt-8">${GW_FILES.map(f => evChip(f[2], s[f[0]], s[f[1]])).join(' ')}</div></td><td class="right"><div class="order-actions">${gwDecideBtns(s)}</div></td></tr>`)
+    .concat(gwSentBack().map(s => `<tr class="order-row"><td><div class="cell-title">${esc(s.name)} gateway request sent back</div><div class="cell-sub">${esc(s.activeNote.text)}</div></td><td class="right"><button type="button" class="btn sm" data-action="goto" data-view="gateway">Open the Gateway</button></td></tr>`));
+  return { tools: '', body: rows.length ? `<table class="data-table"><tbody>${rows.join('')}</tbody></table>` : emptyState('building', 'No gateway requests', isAdmin() ? 'When a Brand Custodian asks you to activate a gateway, it appears here.' : 'The System Admin\'s answer to your requests appears here.') };
+}
 function gwLimited() { return cloudSignedIn() && cloud.me.function_key === 'brand' && !seesAll(); }
 function gwMine(s) {
-  const mine = [cloud.me.name].concat(mySubordinates().map(e => e.name)).map(normName);
-  return gwNames(s).some(n => mine.indexOf(n) !== -1);
+  const mine = [cloud.me.enroll].concat(mySubordinates().map(e => e.enroll));
+  return gwIds(s).some(en => mine.indexOf(en) !== -1);
 }
 function gwVisible(list) { return gwLimited() ? (list || []).filter(gwMine) : (list || []); }
 /* false (with a message) when a Brand team member tries to change a record that is not theirs */
@@ -9239,16 +9446,15 @@ function gwMayEdit(s) {
 function myTeamPeople() {
   if (!cloudSignedIn() || isGuest()) return [];
   const act = cloud.roster.filter(e => e.active !== false), subs = mySubordinates().map(e => e.enroll), fn = cloud.me.function_key;
-  const names = {};
-  if (fn === 'brand') gwVisible(state.sbus).forEach(s => gwNames(s).forEach(n => { names[n] = 1; }));
+  const near = {};
+  if (fn === 'brand') gwVisible(state.sbus).forEach(s => gwIds(s).forEach(en => { near[en] = 1; }));
   return act.filter(e => e.enroll === cloud.me.enroll || subs.indexOf(e.enroll) !== -1
-    || (e.function_key === fn && (fn !== 'brand' || myRole() === 'lead' || names[normName(e.name)])));
+    || (e.function_key === fn && (fn !== 'brand' || myRole() === 'lead' || near[e.enroll])));
 }
 /* "Welcome to Akij Agro Feed Ltd." for a Brand Custodian; '' for everyone else */
 function brandWelcome() {
   if (!gwLimited()) return '';
-  const me = normName(cloud.me.name);
-  const own = (state.sbus || []).filter(s => gwNames(s).indexOf(me) !== -1).map(s => BRAND_FULL[s.name] || s.name);
+  const own = (state.sbus || []).filter(s => gwIds(s).indexOf(cloud.me.enroll) !== -1).map(s => BRAND_FULL[s.name] || s.name);
   if (!own.length) return '';
   return 'Welcome to ' + (own.length > 1 ? own.slice(0, -1).join(', ') + ' & ' + own[own.length - 1] : own[0]);
 }
@@ -9294,16 +9500,16 @@ function renderGateway() {
       <td>
         <div class="cell-title">${esc(s.name)}</div>
         ${s.notes ? `<div class="cell-sub">${esc(truncate(s.notes, 70))}</div>` : ''}
-        ${own ? `<button type="button" class="btn sm primary mt-8" data-action="edit-sbu" data-id="${esc(s.id)}">Edit &amp; add file links</button>` : ''}
+        ${own ? `<button type="button" class="btn sm primary mt-8" data-action="edit-sbu" data-id="${esc(s.id)}">Add file links</button>` : ''}
       </td>
       <td>${esc(s.sector || '—')}</td>
-      <td>${esc(s.custodian || '—')}</td>
-      <td>${inlineSelect('gateway-status', s.id, Object.keys(GW_STATUS).map(k => ({ value: k, label: GW_STATUS[k].label })), s.gateway, 'gw-' + s.gateway)}</td>
+      <td>${gwPeopleHtml(s)}</td>
+      <td>${gwStatusHtml(s)}</td>
       <td class="nowrap">${badge(s.gate || '—', 'neutral')}</td>
       <td class="nowrap">${GW_FILES.map(f => evChip(f[2], s[f[0]], s[f[1]])).join(' ')}</td>
       <td class="right nowrap">
-        ${iconBtn('edit-sbu', s.id, 'edit', 'Edit gateway record')}
-        ${own ? '' : iconBtn('delete-sbu', s.id, 'trash', 'Delete gateway record', 'danger-hover')}
+        ${own || gwDecider() ? iconBtn('edit-sbu', s.id, 'edit', own ? 'Add file links' : 'Edit gateway record') : ''}
+        ${!gwDecider() ? '' : iconBtn('delete-sbu', s.id, 'trash', 'Delete gateway record', 'danger-hover')}
       </td>
     </tr>`;
   }).join('');
@@ -9317,11 +9523,12 @@ function renderGateway() {
   }).join('');
 
   return `
-    ${pageHead('Brand Custodian Gateway', 'Brand Custodian Gateway', 'One gateway record per SBU · G0 Register → G1 Plan → G2 Evidence → G3 Review → G4 Renew · ' + (own ? 'your brand' + (recs.length === 1 ? '' : 's') : '13 brands across 5 sectors'), own ? '' : addBtn('add-sbu', 'SBU'))}
-    ${own ? `<div class="callout">${icon('folder', 18)}<div><strong>Your brand${recs.length === 1 ? '' : 's'} only.</strong> Press <em>Edit &amp; add file links</em> to paste the links of the brand guideline, ICP, knowledge base and audit files, and to update the status.</div></div>` : `<div class="stat-grid">
+    ${pageHead('Brand Custodian Gateway', 'Brand Custodian Gateway', 'One gateway record per SBU · G0 Register → G1 Plan → G2 Evidence → G3 Review → G4 Renew · ' + (own ? 'your brand' + (recs.length === 1 ? '' : 's') : '13 brands across 5 sectors'), gwDecider() ? addBtn('add-sbu', 'SBU') : '')}
+    ${own ? `<div class="callout">${icon('folder', 18)}<div><strong>Your brand${recs.length === 1 ? '' : 's'} only.</strong> Press <em>Add file links</em> to paste the links of the brand guideline, ICP, knowledge base and audit files, then <em>Ask for activation</em>. The System Admin checks the files and activates the gateway.</div></div>` : `<div class="stat-grid">
       ${statCard('Gateway records', String(mk.sbuTotal), '13 brands')}
       ${statCard('Active (ICP)', String(mk.gcount.Active), mk.gatewayRatio + '% of all records', 'tone-success')}
       ${statCard('Not active yet', String(mk.gcount.Activate), 'G0–G1 — activate by 28 Feb 2027', 'tone-warning')}
+      ${gwAsks().length ? statCard('Waiting for you', String(gwAsks().length), 'Custodians asking for activation', 'tone-warning') : ''}
       ${statCard('Amber / Lapsed', mk.gcount.Amber + ' / ' + mk.gcount.Lapsed, 'Evidence gap / no annual renewal', (mk.gcount.Amber + mk.gcount.Lapsed) ? 'tone-danger' : '')}
     </div>
     <div class="toolbar mt-16">
@@ -9332,7 +9539,7 @@ function renderGateway() {
     <div class="table-wrap${own ? ' mt-16' : ''}">
       <table class="data-table">
         <thead><tr><th scope="col">#</th><th scope="col">SBU / business</th><th scope="col">Sector</th><th scope="col">Brand custodians</th><th scope="col">Gateway status</th><th scope="col">Gate</th><th scope="col">Evidence</th><th scope="col" class="right">Actions</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="9">${own ? emptyState('building', 'No brand is linked to you yet', 'Ask the System Admin to add your name to your brand\'s gateway record.') : emptyState('building', 'No gateway records found', 'Adjust filters or add an SBU to the gateway.')}</td></tr>`}</tbody>
+        <tbody>${rows || `<tr><td colspan="9">${own ? emptyState('building', 'No brand is linked to you yet', 'Ask the System Admin to tag you on your brand\'s gateway record.') : emptyState('building', 'No gateway records found', 'Adjust filters or add an SBU to the gateway.')}</td></tr>`}</tbody>
       </table>
     </div>
     <div class="grid-2 mt-16">
@@ -14988,7 +15195,11 @@ function handleAction(action, id, el) {
     case 'flow-node-add': case 'flow-node-edit': case 'flow-node-del': case 'flow-reset': flowAction(el.dataset.action, id, el); return;
     case 'delete-process': { const p = find(state.processes); if (p) askDelete('process', p.name, () => { state.processes = state.processes.filter(x => x.id !== id); }); return; }
     case 'add-sbu': if (gwMayEdit(null)) sbuForm(null); return;
-    case 'edit-sbu': { const sb = find(state.sbus); if (sb && gwMayEdit(sb)) sbuForm(sb); return; }
+    case 'edit-sbu': { const sb = find(state.sbus); if (sb && gwMayEdit(sb) && (gwLimited() || gwDecider())) sbuForm(sb); return; }
+    case 'gw-ask': case 'gw-unask': case 'gw-activate': case 'gw-sendback': gwAction(action, id); return;
+    case 'pf-photo-pick': { const f = $('#pfPhoto'); if (f) f.click(); return; }
+    case 'pf-photo-del': photoSave(id, null); return;
+    case 'pf-calendar': closeModal(); location.hash = '#/calendar'; selectProfile(el.dataset.name); return;
     case 'delete-sbu': { const sb = find(state.sbus); if (sb && gwMayEdit(gwLimited() ? null : sb)) askDelete('SBU', sb.name, () => { state.sbus = state.sbus.filter(x => x.id !== id); }); return; }
     case 'add-campaign': campaignForm(null); return;
     case 'edit-campaign': { const cm = find(state.campaigns); if (cm) campaignForm(cm); return; }
@@ -15078,12 +15289,14 @@ function handleChange(el) {
     p.charter = el.value;
     save(); renderView();
     toast('Charter status updated.');
+  } else if (change === 'pf-photo') {
+    if (el.files && el.files[0]) photoSave(id, el.files[0]);
   } else if (change === 'gateway-status') {
     const sb = findById(state.sbus, id);
     if (!sb) return;
-    if (!gwMayEdit(sb)) { renderView(); return; }
-    sb.gateway = el.value;
-    save(); renderView();
+    if (!gwDecider()) { renderView(); return; }
+    sb.gateway = el.value; gwSettle(sb);
+    save(); renderView(); renderOrdersBell();
     toast('Gateway status updated.');
   } else if (change === 'campaign-status') {
     const cm = findById(state.campaigns, id);
@@ -30274,7 +30487,7 @@ function renderCloudUser() {
   const wasOpen = !!($('#cuTray') && !$('#cuTray').hidden);
   const onLeave = !isGuest() && leaveOnDay(cloud.me.enroll, todayISO());
   box.innerHTML = `<button type="button" class="cu-chip" data-action="cu-tray" aria-haspopup="true" aria-expanded="${wasOpen}" aria-controls="cuTray" title="Your account, leave and movement">
-      <span class="cu-name">${esc(cloud.me.name)}</span><span class="cu-role">${esc(ROLE_LABELS[myRole()] || myRole())}</span>${onLeave ? '<span class="cu-leave">On leave</span>' : (!isGuest() && mvOnDay(cloud.me.enroll, todayISO()) ? '<span class="cu-leave cu-move">' + esc(MOVE_SHORT[mvOnDay(cloud.me.enroll, todayISO()).kind]) + '</span>' : '')}${icon('chevron', 12)}</button>
+      ${isGuest() ? '' : avatarHtml(cloud.me.enroll, cloud.me.name)}<span class="cu-name">${esc(cloud.me.name)}</span><span class="cu-role">${esc(ROLE_LABELS[myRole()] || myRole())}</span>${onLeave ? '<span class="cu-leave">On leave</span>' : (!isGuest() && mvOnDay(cloud.me.enroll, todayISO()) ? '<span class="cu-leave cu-move">' + esc(MOVE_SHORT[mvOnDay(cloud.me.enroll, todayISO()).kind]) + '</span>' : '')}${icon('chevron', 12)}</button>
     <button type="button" class="icon-btn" data-action="cloud-signout" title="Sign out" aria-label="Sign out"><svg class="icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l5-5-5-5"/><path d="M15 12H4"/></svg></button>
     <div class="cu-tray" id="cuTray" role="dialog" aria-label="Your account"${wasOpen ? '' : ' hidden'}>${cuTrayHtml()}</div>`;
 }
@@ -30289,7 +30502,7 @@ function cuTrayHtml() {
   const mvNow = guest ? null : mvOnDay(me.enroll, today);
   const mvLst = (guest ? [] : mvMine().slice(0, 4)).map(m => `<div class="cu-t-leave"><span class="grow">${esc(MOVE_SHORT[m.kind] || mvKind(m))} · ${esc(mvRange(m))}</span>${mvBadge(m)}${mvCanCancel(m) ? `<button type="button" class="btn sm" data-action="movement-cancel" data-id="${esc(m.id)}">Cancel</button>` : ''}</div>`).join('');
   return `<div class="cu-t-role">${esc(ROLE_LABELS[myRole()] || myRole())}</div>
-    <div class="cu-t-name">${esc(me.name)}</div>
+    <div class="cu-t-name">${guest ? esc(me.name) : personLink(me.enroll)}</div>
     <div class="cu-t-mail">${esc(email)}</div>
     ${guest ? '' : `<div class="cu-t-meta">${me.joined_on ? 'Start day in the app: ' + esc(fmtDate(me.joined_on)) + '<br>' : ''}Leave and movement go to: ${esc(appr ? appr.name : 'System Admin (no supervisor on file)')}</div>
     <div class="cu-t-sec">
@@ -30302,6 +30515,7 @@ function cuTrayHtml() {
       <button type="button" class="btn" data-action="movement-new">${icon('send', 15)}<span>Movement</span></button>
       ${mvLst ? `<div class="muted small">Your movement</div>${mvLst}` : ''}
     </div>`}
+    ${guest ? '' : `<div class="cu-t-sec"><button type="button" class="btn" data-action="org-profile" data-id="${esc(me.enroll)}">My profile</button></div>`}
     <div class="cu-t-sec"><button type="button" class="btn" data-action="cloud-signout">Sign out</button></div>`;
 }
 function cuTrayToggle(force) {
@@ -30327,8 +30541,7 @@ function leaveDays(l) { const n = Math.round((parseLocalDate(l.to_date) - parseL
 function leaveRange(l) { return l.from_date === l.to_date ? fmtDate(l.from_date) : fmtDate(l.from_date) + ' – ' + fmtDate(l.to_date) + ' (' + leaveDays(l) + ' days)'; }
 function leaveOnDay(enroll, ds) { return leave.list.some(l => l.enroll === enroll && l.status === 'approved' && l.from_date <= ds && ds <= l.to_date); }
 function leaveApprover() {
-  const sup = normName(cloud.me && cloud.me.supervisor);
-  return sup ? cloud.roster.find(e => e.active !== false && e.enroll !== cloud.me.enroll && normName(e.name) === sup) || null : null;
+  return supervisorOf(cloud.me);
 }
 function leaveMine() { return leave.list.filter(l => l.enroll === cloud.me.enroll).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); }
 function leaveMineUnseen() { return leaveMine().filter(l => (l.status === 'approved' || l.status === 'rejected') && !l.owner_seen_at); }
@@ -30538,8 +30751,11 @@ function isStrategic() { return cloudSignedIn() && !isGuest() && cloud.me.functi
 /* people whose recorded supervisor is the signed-in person (the database checks the same rule) */
 function mySubordinates() {
   if (!cloudSignedIn() || isGuest()) return [];
-  const me = normName(cloud.me.name);
-  return cloud.roster.filter(e => e.active !== false && e.enroll !== cloud.me.enroll && normName(e.supervisor) && normName(e.supervisor) === me);
+  return cloud.roster.filter(e => e.active !== false && e.enroll !== cloud.me.enroll && reportsToEnroll(e, cloud.me));
+}
+/* by enroll; by name only while the database has no supervisor_enroll yet */
+function reportsToEnroll(e, boss) {
+  return e.supervisor_enroll !== undefined ? !!e.supervisor_enroll && e.supervisor_enroll === boss.enroll : !!normName(e.supervisor) && normName(e.supervisor) === normName(boss.name);
 }
 function isCbdo() { return cloudSignedIn() && !isGuest() && cloud.me.function_key === 'cbdo'; }
 /* Strategic Planning and the CBDO may send a task to any employee or whole function */
@@ -30678,6 +30894,7 @@ async function ordersLoad(notify) {
     if (msgs.length) { toast(msgs.join(' · ') + ' — open the bell to see.', 'info'); desktopNotify(msgs); }
   }
   orders.loaded = true;
+  try { await gwLoad(notify); } catch (err) { /* checked again next time */ }
   if (window.meetLoad) { try { await window.meetLoad(notify); } catch (err) { /* meetings are optional */ } }
   if (window.evidLoad) { try { await window.evidLoad(notify); } catch (err) { /* evidence requests are optional */ } }
   if (window.kpiLoad) { try { await window.kpiLoad(notify); } catch (err) { /* KPI notices are optional */ } }
@@ -30694,6 +30911,8 @@ function ordersStart() {
   orders.started = true;
   ordersLoad(false);
   ordersLive();
+  if (!photos.watch) { photos.watch = true; linkPeopleWatch(); linkPeople($('#view')); }
+  photosLoad().catch(() => { /* initials are shown */ });
   if (desktopState() === 'ask' && !localStorage.getItem(DESKTOP_KEY + '_hinted')) {
     localStorage.setItem(DESKTOP_KEY + '_hinted', '1');
     setTimeout(() => toast('Tip: open the bell and turn on desktop notifications to get Windows notices for new tasks and sign-offs.', 'info'), 2500);
@@ -30736,18 +30955,19 @@ function soMineUnseen() { return soMine().filter(x => x.decision !== 'pending' &
 /* the resubmission that answers an item sent back for revision, if any */
 function soResubOf(x) { return orders.so.find(o => o.prev_id === x.id) || null; }
 function notifCounts() {
-  return { req: window.reqCount ? window.reqCount() : 0, orders: ordersWaiting().length, so: soToDecide().length + soUnseen().length, mine: soMineUnseen().length, leave: leaveToDecide().length + leaveMineUnseen().length, move: mvToDecide().length + mvMineUnseen().length, meet: window.meetCount ? window.meetCount() : 0, evid: window.evidCount ? window.evidCount() : 0, kpi: window.kpiCount ? window.kpiCount() : 0, maya: window.mayaAlertCount ? window.mayaAlertCount() : 0 };
+  return { req: window.reqCount ? window.reqCount() : 0, orders: ordersWaiting().length, so: soToDecide().length + soUnseen().length, mine: soMineUnseen().length, leave: leaveToDecide().length + leaveMineUnseen().length, move: mvToDecide().length + mvMineUnseen().length, meet: window.meetCount ? window.meetCount() : 0, evid: window.evidCount ? window.evidCount() : 0, kpi: window.kpiCount ? window.kpiCount() : 0, maya: window.mayaAlertCount ? window.mayaAlertCount() : 0, gw: gwBellCount() };
 }
 function renderOrdersBell() {
   const b = $('#ordersBell');
   if (!b) return;
   if (!cloudSignedIn() || isGuest()) { b.hidden = true; return; }
-  const c = notifCounts(), n = c.orders + c.so + c.mine + c.leave + c.move + (c.meet || 0) + (c.evid || 0) + (c.kpi || 0) + (c.maya || 0) + (c.req || 0);
+  const c = notifCounts(), n = c.orders + c.so + c.mine + c.leave + c.move + (c.meet || 0) + (c.evid || 0) + (c.kpi || 0) + (c.maya || 0) + (c.req || 0) + (c.gw || 0);
   const parts = [];
   if (c.meet) parts.push(c.meet + ' meeting invite(s) to answer');
   if (c.evid) parts.push(c.evid + ' request(s) to add evidence');
   if (c.maya) parts.push(c.maya + ' alert(s) from MAYA');
   if (c.req) parts.push('a request to submit your reports');
+  if (c.gw) parts.push(c.gw + ' gateway request(s)');
   if (c.kpi) parts.push(c.kpi + ' KPI notice(s)');
   if (c.orders) parts.push(c.orders + ' task order(s) to receive');
   if (soToDecide().length) parts.push(soToDecide().length + ' activity(ies) to sign off');
@@ -31114,7 +31334,7 @@ function renderOrdersModal() {
   const sent = orders.list.filter(o => o.from_enroll === me);
   const soList = soForMe().slice().sort((a, b) => ((b.kind === 'done' && b.decision === 'pending') - (a.kind === 'done' && a.decision === 'pending')) || String(b.created_at).localeCompare(String(a.created_at)));
   const mine = soMine().slice().sort((a, b) => ((b.decision === 'revision' && !soResubOf(b)) - (a.decision === 'revision' && !soResubOf(a))) || String(b.created_at).localeCompare(String(a.created_at)));
-  const tab = ['in', 'so', 'mine', 'out', 'leave', 'move', 'meet', 'evid', 'kpi', 'maya', 'req'].indexOf(orders.tab) !== -1 ? orders.tab : 'in';
+  const tab = ['in', 'so', 'mine', 'out', 'leave', 'move', 'meet', 'evid', 'kpi', 'maya', 'req', 'gw'].indexOf(orders.tab) !== -1 ? orders.tab : 'in';
   const c = notifCounts();
   const toDecide = soToDecide(), unseen = soUnseen(), mineUnseen = soMineUnseen();
   const tabBtn = (id, label, n) => `<button type="button" class="tab${tab === id ? ' active' : ''}" data-action="orders-tab" data-tab="${id}">${esc(label)}${n ? ' (' + n + ')' : ''}</button>`;
@@ -31122,6 +31342,8 @@ function renderOrdersModal() {
   if (tab === 'req' && window.reqTabHtml) {
     const rt = window.reqTabHtml();
     tools = rt.tools; body = rt.body;
+  } else if (tab === 'gw') {
+    body = gwTabHtml().body;
   } else if (tab === 'meet' && window.meetTabHtml) {
     const mt = window.meetTabHtml();
     tools = mt.tools; body = mt.body;
@@ -31168,7 +31390,7 @@ function renderOrdersModal() {
       <button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon('close', 18)}</button>
     </div>
     <div class="modal-body">
-      <div class="tabs">${window.reqTabHtml && window.REQS && window.REQS.hasTab() ? tabBtn('req', 'Requests', c.req) : ''}${window.mayaAlertTabHtml ? tabBtn('maya', 'MAYA', c.maya) : ''}${window.kpiTabHtml ? tabBtn('kpi', 'KPIs', c.kpi) : ''}${window.meetTabHtml ? tabBtn('meet', 'Meetings', c.meet) : ''}${window.evidTabHtml ? tabBtn('evid', 'Evidence', c.evid) : ''}${tabBtn('in', 'Task orders', c.orders)}${tabBtn('so', 'Sign-off', c.so)}${tabBtn('mine', 'My reviews', c.mine)}${tabBtn('leave', 'Leave', c.leave)}${tabBtn('move', 'Movement', c.move)}${tabBtn('out', 'Sent by me', 0)}</div>
+      <div class="tabs">${window.reqTabHtml && window.REQS && window.REQS.hasTab() ? tabBtn('req', 'Requests', c.req) : ''}${isAdmin() || gwLimited() ? tabBtn('gw', 'Gateway', c.gw) : ''}${window.mayaAlertTabHtml ? tabBtn('maya', 'MAYA', c.maya) : ''}${window.kpiTabHtml ? tabBtn('kpi', 'KPIs', c.kpi) : ''}${window.meetTabHtml ? tabBtn('meet', 'Meetings', c.meet) : ''}${window.evidTabHtml ? tabBtn('evid', 'Evidence', c.evid) : ''}${tabBtn('in', 'Task orders', c.orders)}${tabBtn('so', 'Sign-off', c.so)}${tabBtn('mine', 'My reviews', c.mine)}${tabBtn('leave', 'Leave', c.leave)}${tabBtn('move', 'Movement', c.move)}${tabBtn('out', 'Sent by me', 0)}</div>
       ${(tools || desktopButton()) ? `<div class="order-actions mt-12" style="justify-content:flex-start">${tools}<span style="flex:1"></span>${desktopButton()}</div>` : ''}
       <div class="table-wrap flat mt-12">${body}</div>
     </div>
@@ -31235,11 +31457,10 @@ function renderAccessBanner(view) {
 }
 
 /* ---- Users & Roles (System Admin) ---- */
-/* The person e reports to, when that name is an active person on the list. The database finds
-   approvers the same way: by name, active people only. */
+/* The person e reports to, when they are active. The database links them by enroll and keeps the
+   supervisor's name in step, so its approval rules find the same person. */
 function supervisorOf(e) {
-  const k = normName(e && e.supervisor);
-  return k ? cloud.roster.find(x => x.active !== false && x.enroll !== e.enroll && normName(x.name) === k) || null : null;
+  return e ? cloud.roster.find(x => x.active !== false && x.enroll !== e.enroll && reportsToEnroll(e, x)) || null : null;
 }
 /* The team list decides who reports to whom; the job profiles inside the app follow it, so the
    Calendar's sign-off default and the profile pages show the same supervisor as the approvals. */
@@ -31265,7 +31486,7 @@ async function userSetSupervisor(enroll, supEnroll) {
     if (x.enroll === enroll) { toast('Not saved: ' + sup.name + ' already reports to ' + e.name + ', directly or through others.', 'warning'); renderView(); return; }
   }
   await cloudUpdateUser(enroll, { supervisor: sup ? sup.name : null });
-  if (enroll === cloud.me.enroll) cloud.me.supervisor = e.supervisor;   /* the signed-in person is kept apart from the list */
+  if (enroll === cloud.me.enroll) Object.assign(cloud.me, { supervisor: e.supervisor, supervisor_enroll: e.supervisor_enroll });   /* the signed-in person is kept apart from the list */
   syncSupervisors();
   perf.key = '';
 }
