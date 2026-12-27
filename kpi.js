@@ -384,6 +384,8 @@
     }).catch(e => { K.initErr = e.message; })
       .finally(() => { K.busy = false; if (K.init && K.init.kpis) loadMonth(K.month); else refresh('kpi'); });
   }
+  /* one month of the signed-in person's KPIs, for the Control Tower; leaves this page's own state alone */
+  K.homeMonth = m => call('load', { month: m });
   function loadMonth(m) {
     K.month = m; K.data = null; K.err = ''; K.draft = null; K.loading = true; refresh('kpi');
     call('load', { month: m }).then(d => { K.data = d; }).catch(e => { K.err = e.message; })
