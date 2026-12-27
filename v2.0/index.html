@@ -7542,7 +7542,7 @@ const CAMPAIGN_STATUS = {
 };
 const GW_STATUS = {
   Active:   { label: 'Active',   tone: 'success' },
-  Activate: { label: 'Activate', tone: 'warning' },
+  Activate: { label: 'Not active yet', tone: 'warning' },
   Amber:    { label: 'Amber',    tone: 'info' },
   Lapsed:   { label: 'Lapsed',   tone: 'danger' }
 };
@@ -7677,7 +7677,7 @@ function renderDashboard() {
   ].map(r => `<div class="kv-row"><span>${esc(r[0])}<br><small class="muted">${esc(r[2])}</small></span><b><a href="#/${r[3]}">${esc(r[1])}</a></b></div>`).join('');
 
   const gMax = Math.max(1, mk.gcount.Active, mk.gcount.Activate, mk.gcount.Amber, mk.gcount.Lapsed);
-  const gwBars = mmsBar('Active (ICP)', mk.gcount.Active, gMax, 'green') + mmsBar('Activate', mk.gcount.Activate, gMax, 'blue') +
+  const gwBars = mmsBar('Active (ICP)', mk.gcount.Active, gMax, 'green') + mmsBar('Not active yet', mk.gcount.Activate, gMax, 'blue') +
     mmsBar('Amber (evidence gap)', mk.gcount.Amber, gMax, 'amber') + mmsBar('Lapsed', mk.gcount.Lapsed, gMax, 'red');
 
   const cMax = Math.max(1, mk.campaignTotal);
@@ -7731,7 +7731,7 @@ function renderDashboard() {
         ${gwBars}
         <div class="legend mt-12">
           <span><i class="dot positive"></i>Active <b>${mk.gcount.Active}</b></span>
-          <span><i class="dot warning"></i>Activate <b>${mk.gcount.Activate}</b></span>
+          <span><i class="dot warning"></i>Not active yet <b>${mk.gcount.Activate}</b></span>
           <span><i class="dot neutral"></i>Amber <b>${mk.gcount.Amber}</b></span>
           <span><i class="dot negative"></i>Lapsed <b>${mk.gcount.Lapsed}</b></span>
         </div>
@@ -9164,7 +9164,7 @@ function sbuForm(sb) {
       { name: 'name', label: 'SBU / business', type: 'text', required: true, full: true },
       { name: 'sector', label: 'Sector', type: 'select', required: true, options: SECTOR_OPTIONS.map(v => ({ value: v, label: v })) },
       { name: 'custodian', label: 'Brand custodian role', type: 'text', placeholder: 'Brand Custodian — ACCL' },
-      { name: 'gateway', label: 'Gateway status', type: 'select', required: true, options: Object.keys(GW_STATUS).map(k => ({ value: k, label: GW_STATUS[k].label })) },
+      { name: 'gateway', label: 'Gateway status', type: 'select', required: true, options: Object.keys(GW_STATUS).map(k => ({ value: k, label: GW_STATUS[k].label })), hint: 'Only Active is counted on the Control Tower. Ticking the evidence boxes does not change it.' },
       { name: 'gate', label: 'Current gate', type: 'select', required: true, options: ['G0', 'G1', 'G2', 'G3', 'G4'].map(g => ({ value: g, label: g + ' — ' + ({ G0: 'Register', G1: 'Plan', G2: 'Evidence', G3: 'Review', G4: 'Renew' })[g] })) },
       { name: 'kpiTemplate', label: 'Per-SBU KPI template', type: 'text', placeholder: 'L1 / N1 / ER / SR / pSoV' },
       { name: 'guide', label: 'Brand guideline attached', type: 'checkbox' },
@@ -9176,7 +9176,11 @@ function sbuForm(sb) {
     values: o,
     submitLabel: isEdit ? 'Save changes' : 'Add to gateway',
     onSubmit(v) {
-      v.no = Number(v.no) || (state.sbus.length + 1);
+      /* the form has no number field: keep the record's own number, unless it is missing, repeated or past the end */
+      const taken = state.sbus.filter(x => x !== sb).map(x => Number(x.no));
+      const last = state.sbus.length + (isEdit ? 0 : 1);
+      v.no = Number(o.no);
+      if (!v.no || v.no > last || taken.indexOf(v.no) !== -1) { v.no = 1; while (taken.indexOf(v.no) !== -1) v.no++; }
       if (isEdit) { Object.assign(sb, v); toast('Gateway record updated.'); }
       else { state.sbus.push(Object.assign({ id: uid('sbu') }, v)); toast('SBU added to the gateway.'); }
       save(); renderView();
@@ -9237,7 +9241,7 @@ function renderGateway() {
     <div class="stat-grid">
       ${statCard('Gateway records', String(mk.sbuTotal), '13 brands')}
       ${statCard('Active (ICP)', String(mk.gcount.Active), mk.gatewayRatio + '% of all records', 'tone-success')}
-      ${statCard('To activate', String(mk.gcount.Activate), 'G0–G1 — activate by 28 Feb 2027', 'tone-warning')}
+      ${statCard('Not active yet', String(mk.gcount.Activate), 'G0–G1 — activate by 28 Feb 2027', 'tone-warning')}
       ${statCard('Amber / Lapsed', mk.gcount.Amber + ' / ' + mk.gcount.Lapsed, 'Evidence gap / no annual renewal', (mk.gcount.Amber + mk.gcount.Lapsed) ? 'tone-danger' : '')}
     </div>
     <div class="toolbar mt-16">
