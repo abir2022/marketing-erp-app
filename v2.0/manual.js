@@ -117,14 +117,16 @@
   });
 
   add('tower', 'Home pages', 'Control Tower', {
-    v: 'dashboard', who: 'Everyone; most useful to leads and management',
-    p: 'The overview page: brand gateways, process charters, campaign ID coverage, PR measures and a summary of people’s scores, all counted from the registers.',
-    fig: [screen('Marketing Control Tower', [{ n: 1, stats: [['Gateway active', '10 / 13', 'g'], ['Campaign ID coverage', '92%', 'g'], ['Live campaigns', '6', 'p'], ['Process charters', '4 / 11', 'a']] }, { n: 2, note: 'People: effectiveness 34 / 50 · efficiency 40 / 50 · composite 71.6 / 100' }, { n: 3, bar: ['+Campaign', '+Activity', 'Open scorecard'] }],
-      ['Cards counted from the registers. A low card means the register needs work, not this page.', 'This month’s average from the People Scorecard.', 'Shortcuts. They appear only for people allowed to add those records.'])],
-    steps: ['Read the cards from left to right and find the amber or red one.', 'Open the register behind it and correct the records there.', 'Come back: the card updates by itself.'],
-    ex: ['Raising Campaign ID coverage', ['The card shows **92%**: 23 of 25 campaigns have an ID.', 'Open Brand → Campaign Register and search for the two without one.', 'Enter their IDs. The card goes to **100%**.']],
-    admin: ['Nothing is typed on this page. If a number looks wrong, check the source register.'],
-    fix: [['A card shows 0 or —', 'The register behind it is empty.']]
+    v: 'dashboard', who: 'Everyone; it is the home page after sign-in',
+    p: 'The home page. It greets each person by name, says which brands, team and SBUs they have access to, and shows what to do next. Supervisors and management also see the department cards.',
+    fig: [screen('My work', [{ n: 1, note: 'Good morning, Nadia Rahman · You have access to ACCL as Brand Custodian' }, { n: 2, stats: [['Effectiveness', '34 / 50', 'g'], ['Efficiency', '40 / 50', 'g'], ['Marketing Led Revenue', '62%', 'a']] }, { n: 3, cols: [['Dealer visits', '3 done · 1 planned · 5 needed'], ['Market share report', 'Enough done']] }, { n: 4, stats: [['Due today', '2', 'p'], ['Overdue', '0', 'g'], ['Live campaigns', '3', 'g'], ['MarTech live', '6 / 9', 'p']] }],
+      ['The greeting follows the time of day. The brands come from the Gateway; the SBUs of other teams from their profile.', 'The scorecard of this month, and approved revenue against the target.', 'How many activities each KPI needs this month. An activity counts when its **KPI this task supports** is chosen.', 'Practical counts from the person’s own calendar and SBUs.']),
+      screen('Team & department (supervisors and management)', [{ n: 1, tabs: ['Team & department', 'My work'] }, { n: 2, stats: [['Gateway active', '10 / 13', 'g'], ['Campaign ID coverage', '92%', 'g'], ['Process charters', '4 / 11', 'a']] }],
+      ['Supervisors have both tabs. Other employees see only **My work**.', 'Cards counted from the registers. A low card means the register needs work, not this page.'])],
+    steps: ['Read the greeting: it shows your brands or team.', 'In **Activities needed for each KPI**, press **Add activity** beside a KPI marked “Plan … more”.', 'Clear **Overdue** and **Due today** in the Calendar.'],
+    ex: ['A KPI with a target of 5 dealer visits', ['3 visits are done and 1 is planned, so the card says **Plan 1 more**.', 'Press **Add activity**, choose the date and save. The card changes to **Planned**.']],
+    admin: ['Nothing is typed on this page. Brands come from the Gateway, SBUs from the profile, KPIs from KPI setup.', 'A KPI counted in numbers with a target up to 30 needs one activity for each. Other KPIs need at least one activity. Revenue KPIs fill in from approved reports.', 'To count a MarTech tool for certain SBUs only, edit it in MarTech Stack and tick **SBU(s) using it**.'],
+    fix: [['“No brand is tagged to you yet”', 'Tag the person on their brand in Brand / Portfolio Management → SBUs & Brands.'], ['All activities show as not linked', 'Edit the activity in the Calendar and choose **KPI this task supports**.'], ['A department card shows 0 or —', 'The register behind it is empty.']]
   });
 
   add('cbdo', 'Home pages', 'Office of the CBDO', {

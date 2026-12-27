@@ -1768,6 +1768,47 @@ body.org-dnd, body.org-dnd * { cursor: grabbing !important; user-select: none; }
 .bu-pf { margin: 12px 0 0; display: grid; gap: 8px; }
 .bu-pf dt { font-size: 12px; color: var(--text-3); }
 .bu-pf dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Control Tower: each employee's start page */
+.home-hero { display: flex; gap: 20px; align-items: center; padding: 24px 26px; margin-bottom: 16px; border-radius: 18px; color: #fff; background: linear-gradient(120deg, #0d2547, #1d4ed8); }
+.home-hero h1 { font-size: 26px; line-height: 1.25; letter-spacing: -.02em; color: #fff; margin: 2px 0; }
+.home-hi { flex: 1; min-width: 0; }
+.home-day, .home-role { font-size: 13px; color: #dbe7ff; margin: 0; }
+.home-msg { font-size: 15px; line-height: 1.55; margin: 10px 0 0; }
+.home-av { border: 0; background: none; padding: 0; border-radius: 50%; cursor: pointer; flex: none; }
+.home-av .home-pic { width: 76px; height: 76px; font-size: 24px; border: 3px solid rgba(255, 255, 255, .55); }
+.home-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.home-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; color: #fff; background: rgba(255, 255, 255, .15); border: 1px solid rgba(255, 255, 255, .32); }
+button.home-chip { cursor: pointer; }
+button.home-chip:hover { background: rgba(255, 255, 255, .27); }
+.home-acts { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.home-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.home-gauges { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; text-align: center; }
+.home-gauge svg { display: block; width: 100%; max-width: 170px; margin: 0 auto; }
+.home-gauge path { fill: none; stroke-width: 10; stroke-linecap: round; }
+.home-gauge .g-track { stroke: var(--border); }
+.home-gauge .g-fill { stroke: var(--info); }
+.home-gauge .g-fill.success { stroke: var(--success); } .home-gauge .g-fill.warning { stroke: var(--warning); } .home-gauge .g-fill.danger { stroke: var(--danger); }
+.home-g-v { margin-top: -26px; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.home-g-v small { font-size: 12px; font-weight: 500; color: var(--text-2); }
+.home-gauge strong { display: block; margin-top: 8px; font-size: 14px; }
+.home-gauge p { margin: 2px 0 8px; font-size: 12px; color: var(--text-2); }
+.home-rev-v { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 14px 0 12px; }
+.home-rev-v b { font-size: 28px; letter-spacing: -.02em; } .home-rev-v span { color: var(--text-2); } .home-rev-v em { margin-left: auto; font-style: normal; font-size: 20px; font-weight: 700; }
+.home-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; background: var(--border); overflow: hidden; }
+.home-bar i { display: block; height: 100%; } .home-bar .done, .dot.home-d { background: var(--primary); } .home-bar .plan, .dot.home-p { background: color-mix(in srgb, var(--primary) 42%, var(--surface)); }
+.home-kpis { list-style: none; margin: 0; padding: 0; }
+.home-kpi { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 190px; gap: 18px; align-items: center; padding: 13px 0; border-top: 1px solid var(--border); }
+.home-k-n strong { display: block; font-size: 14px; } .home-k-n span { font-size: 12px; color: var(--text-2); }
+.home-k-s { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; min-width: 128px; }
+.home-tiles { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.home-tile { display: flex; flex-direction: column; } .home-tile .btn { margin-top: auto; align-self: flex-start; } .home-tile .kpi-sub { margin-bottom: 12px; }
+@media (max-width: 900px) { .home-two { grid-template-columns: 1fr; } }
+@media (max-width: 720px) {
+  .home-hero { flex-wrap: wrap; gap: 14px; padding: 18px; } .home-hero h1 { font-size: 21px; } .home-av .home-pic { width: 56px; height: 56px; font-size: 18px; }
+  .home-hi { flex-basis: 100%; } .home-acts { flex-direction: row; flex-wrap: wrap; }
+  .home-kpi { grid-template-columns: 1fr; gap: 9px; } .home-k-s { flex-direction: row; justify-content: space-between; align-items: center; }
+  .home-tiles { grid-template-columns: 1fr 1fr; gap: 10px; } .home-tile { padding: 14px; }
+}
 .acc-teams { margin-bottom: 10px; }
 .acc-teams + .card-sub { margin-bottom: 14px; }
 .acc-wrap { overflow-x: auto; margin-top: 16px; padding-bottom: 8px; }
@@ -7637,7 +7678,9 @@ function marketingMetrics() {
   const roleMapped = roles.filter(r => r.jd !== false && r.kpi && String(r.kpi).trim() !== '').length;
   const roleKpiCoverage = roleTotal ? Math.round((roleMapped / roleTotal) * 100) : 0;
 
-  const camps = state.campaigns || [];
+  /* the campaign register of each SBU (Brand → Campaign), which gives every record its ID, and any older record */
+  const today = todayISO();
+  const camps = (state.campaigns || []).concat((HOME.camps || []).map(c => ({ type: 'Campaign', refId: c.id, readout: c.readout, status: c.status === 'active' && c.start_date <= today && c.end_date >= today ? 'active' : c.status === 'active' ? 'approved' : c.status })));
   const campaignTotal = camps.length;
   const withId = camps.filter(c => c.refId && String(c.refId).trim() !== '').length;
   const campaignIdCov = campaignTotal ? Math.round((withId / campaignTotal) * 100) : 0;
@@ -7700,7 +7743,196 @@ function perfDashCard() {
     </div>`;
 }
 
+/* ---------------- Control Tower → My work: every employee's own start page ----------------
+   A greeting, what the person has access to, and cards worked out from their own calendar, KPIs, scorecard,
+   revenue and registers. Supervisors and management also get the "Team & department" tab. Nothing is typed in here. */
+const HOME = { key: '', at: 0, busy: false, kpi: null, kpiErr: '', mlr: undefined, camps: null, det: undefined, cover: null };
+const HOME_COUNT_MAX = 30;   /* a KPI counted in numbers up to this target needs one activity per unit; the others need at least one */
+function homeTeamView() { return seesAll() || myRole() === 'lead' || mySubordinates().length > 0; }
+function homeOwnView() { return myRole() !== 'leadership'; }
+async function homeLoad() {
+  if (!cloudSignedIn() || isGuest() || HOME.busy) return;
+  const me = cloud.me.enroll, month = todayISO().slice(0, 7), key = me + '|' + month;
+  if (HOME.key === key && Date.now() - HOME.at < 60000) return;
+  HOME.busy = true;
+  const soft = fn => Promise.resolve().then(fn).then(r => r && r.error ? { failed: r.error.message || 'Could not load' } : r, e => ({ failed: (e && e.message) || String(e) }));
+  const own = homeOwnView();
+  const [k, m, c, d, v] = await Promise.all([
+    soft(() => own && window.KPIM && window.KPIM.homeMonth ? window.KPIM.homeMonth(month) : null),
+    soft(() => own ? cloud.sb.rpc('mlr_kpi', { p_month: month + '-01' }) : null),
+    soft(() => cloud.sb.from('mlr_campaigns').select('id,sbu,name,status,start_date,end_date,readout')),
+    soft(() => cloud.sb.from('employee_details').select('*').eq('enroll', me)),
+    soft(() => cloud.sb.from('mlr_cover').select('enroll,sbu').eq('enroll', me)),
+    soft(() => window.MLR && window.MLR.loadBase ? window.MLR.loadBase() : null)]);
+  HOME.busy = false;
+  if (!cloud.me || cloud.me.enroll !== me) return;
+  const was = JSON.stringify([HOME.key, HOME.kpi, HOME.kpiErr, HOME.mlr, HOME.camps, HOME.det, HOME.cover]);
+  HOME.key = key; HOME.at = Date.now();
+  HOME.kpi = k && !k.failed ? k : { kpis: [] };
+  HOME.kpiErr = k && k.failed && !/^No KPIs are set/.test(k.failed) ? k.failed : '';
+  HOME.mlr = m && m.failed ? false : ((m && m.data) || []).find(x => x.enroll === me) || null;
+  HOME.camps = c && !c.failed ? c.data || [] : false;
+  HOME.det = d && d.failed ? false : ((d && d.data) || [])[0] || null;
+  HOME.cover = v && !v.failed ? (v.data || []).filter(x => x.enroll === me).map(x => x.sbu) : [];
+  if (was !== JSON.stringify([HOME.key, HOME.kpi, HOME.kpiErr, HOME.mlr, HOME.camps, HOME.det, HOME.cover]) && ui.view === 'dashboard' && !typingNow() && !document.body.classList.contains('modal-open')) renderView();
+}
+function homeSbuLabel(code) { const x = ((window.MLR && window.MLR.sbus) || []).find(s => s.sbu === code); return x ? x.label : code; }
+/* the brands this person holds as custodian, and those they see as a supervisor in Brand */
+function homeBrands() {
+  if (cloud.me.function_key !== 'brand') return { own: [], sup: [] };
+  const own = (state.sbus || []).filter(s => gwIds(s).indexOf(cloud.me.enroll) !== -1);
+  return { own, sup: (state.sbus || []).filter(s => own.indexOf(s) === -1 && gwMine(s)) };
+}
+function homeAnd(l) { return l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || ''; }
+function homeGreeting() {
+  const h = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dhaka', hour: '2-digit', hour12: false }).format(new Date()) % 24;
+  return h >= 4 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening';
+}
+function homeHero() {
+  const me = cloud.me, b = homeBrands(), team = FN_KEYS[me.function_key] || '', subs = mySubordinates().length, bold = l => homeAnd(l.map(n => '<strong>' + esc(n) + '</strong>'));
+  const uniq = l => l.filter((x, i) => l.indexOf(x) === i), names = l => uniq(l.map(gwBrandFull));
+  const brandChip = s => `<button type="button" class="home-chip" data-action="goto" data-view="gateway" title="Open the Brand Custodian Gateway">${icon('building', 13)}<span>${esc(buLabel(s))}</span></button>`;
+  let msg = '', chips = '';
+  if (seesAll()) msg = `You have access to <strong>every SBU and brand</strong> as <strong>${esc(ROLE_LABELS[me.role] || me.role)}</strong>.`;
+  else if (me.function_key === 'brand') {
+    msg = b.own.length ? `You have access to ${bold(names(b.own))} as <strong>Brand Custodian</strong>.` : b.sup.length ? '' : 'No brand is tagged to you yet. Ask the System Admin to add you to your brand.';
+    if (b.sup.length) msg += (msg ? ' You also see ' : 'You have access to ') + bold(names(b.sup)) + ' as <strong>supervisor</strong>.';
+    chips = b.own.concat(b.sup).map(brandChip).join('');
+  } else {
+    const l = (HOME.cover || []).map(homeSbuLabel);
+    msg = `You are in the <strong>${esc(team)}</strong> team${l.length ? ` and work on <strong>${l.length} SBU${l.length === 1 ? '' : 's'}</strong>.` : '.'}`;
+    chips = l.map(n => `<span class="home-chip">${icon('building', 13)}<span>${esc(n)}</span></span>`).join('');
+  }
+  if (subs && !seesAll()) msg += ` ${subs} ${subs === 1 ? 'person reports' : 'people report'} to you.`;
+  const day = new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return `<section class="home-hero" aria-label="Welcome">
+    <button type="button" class="home-av" data-action="org-profile" data-id="${esc(me.enroll)}" aria-label="Open your profile">${avatarHtml(me.enroll, me.name, 'home-pic')}</button>
+    <div class="home-hi"><p class="home-day">${esc(day)}</p><h1>${homeGreeting()}, ${esc(me.name)}</h1>
+      <p class="home-role">${esc([me.designation, team].filter(Boolean).join(' · '))}</p><p class="home-msg">${msg}</p>${chips ? `<div class="home-chips">${chips}</div>` : ''}</div>
+    <div class="home-acts">${homeOwnView() ? `<button type="button" class="btn" data-action="home-add">${icon('plus', 15)}<span>Add activity</span></button>${navVisible('kpi') ? `<button type="button" class="btn" data-action="goto" data-view="kpi">${icon('target', 15)}<span>My KPIs</span></button>` : ''}` : ''}</div>
+  </section>`;
+}
+/* the signed-in person's own calendar, also while they look at someone else's */
+function homeCal() {
+  if (cloud.viewing === cloud.me.name) return state.calendar || [];
+  const x = perf.rows.find(r => r.e.enroll === cloud.me.enroll);
+  return (x && x.cal) || [];
+}
+/* everything planned for the whole month, one entry per time it is due (a daily routine counts once a week) */
+function homeUnits(cal, month) {
+  const p = perfPeriod(month), days = perfDays(p.from, p.to), out = [];
+  cal.forEach(c => {
+    if (!c || !c.date || !perfIsOwn(c, cloud.me.name)) return;
+    const freq = c.frequency || 'once';
+    if (freq === 'once' && c.timeline === 'range' && c.endDate) {
+      if (c.endDate >= p.from && c.endDate <= p.to) out.push({ c, ds: c.endDate, done: calStatusOn(c, c.endDate) === 'done' || c.status === 'done' });
+      return;
+    }
+    const occ = days.filter(ds => ds >= c.date && calOccursOn(c, ds)), done = ds => calStatusOn(c, ds) === 'done';
+    if (freq !== 'daily') { occ.forEach(ds => out.push({ c, ds, done: done(ds) })); return; }
+    const w = {};
+    occ.forEach(ds => { const k = perfWeekStart(ds); (w[k] = w[k] || []).push(ds); });
+    Object.keys(w).forEach(k => out.push({ c, ds: w[k][w[k].length - 1], done: w[k].some(done) }));
+  });
+  return out;
+}
+function homeNum(v) { const n = parseFloat(String(v == null ? '' : v).replace(/[,%]/g, '')); return isFinite(n) ? n : null; }
+/* per KPI: how many activities it needs this month, done, planned and still to plan */
+function homeKpiRows(units) {
+  return ((HOME.kpi && HOME.kpi.kpis) || []).map(k => {
+    const mine = units.filter(u => { const t = String(u.c.kpi || '').trim(); return t === k.code || t.indexOf(k.code + ' ') === 0; });
+    const rev = !!k.rev || /marketing[\s-]*led revenue/i.test(k.name), min = String(k.dir || '').toLowerCase() === 'min';
+    const target = homeNum(k.target), ach = homeNum(k.saved && k.saved.ach), acts = ((k.saved && k.saved.acts) || []).filter(a => a.act).length;
+    const counted = !rev && !min && /^(#|number$)/i.test(String(k.uom || '').trim()) && target > 0 && target <= HOME_COUNT_MAX;
+    const reached = target != null && ach != null && (min ? ach <= target : ach >= target);
+    const need = counted ? Math.ceil(target) : 1, linked = mine.filter(u => u.done).length;
+    const done = counted ? Math.max(linked, Math.floor(ach || 0)) : Math.max(linked, acts), plan = mine.length - linked;
+    return { k, rev, counted, reached, need, done, plan, left: rev || reached ? 0 : Math.max(0, need - done - plan), ach: (k.saved && k.saved.ach) || '' };
+  });
+}
+function homeGauge(label, ask, v, none) {
+  const pct = none ? 0 : Math.max(0, Math.min(100, v * 2)), b = perfBand(v * 2);
+  return `<div class="home-gauge" title="${esc(label + ': ' + (none ? 'not scored yet' : v.toFixed(1) + ' out of 50'))}">
+    <svg viewBox="0 0 120 70" aria-hidden="true"><path class="g-track" d="M12 62A48 48 0 0 1 108 62" pathLength="100"/>${pct ? `<path class="g-fill ${b.tone}" d="M12 62A48 48 0 0 1 108 62" pathLength="100" stroke-dasharray="${pct.toFixed(1)} 200"/>` : ''}</svg>
+    <div class="home-g-v">${none ? '—' : v.toFixed(1)}<small> / 50</small></div><strong>${esc(label)}</strong><p>${esc(ask)}</p>${none ? badge('Not scored yet', 'neutral') : badge(b.label, b.tone)}</div>`;
+}
+function homeTile(ic, tone, label, value, sub, view, link) {
+  return `<div class="card kpi-card home-tile"><div class="kpi-top"><span class="kpi-icon ${tone}">${icon(ic, 18)}</span><span class="kpi-label">${esc(label)}</span></div>
+    <div class="kpi-value">${esc(value)}</div><div class="kpi-sub">${esc(sub)}</div>
+    ${view === 'profile' ? `<button type="button" class="btn sm" data-action="org-profile" data-id="${esc(cloud.me.enroll)}">${esc(link)}</button>` : view && navVisible(view) ? `<button type="button" class="btn sm" data-action="goto" data-view="${esc(view)}">${esc(link)}</button>` : ''}</div>`;
+}
+/* the MarTech tools of this person: their function's (and the shared ones), and those marked for their SBUs */
+function homeMartech() {
+  const b = homeBrands(), sbus = b.own.concat(b.sup).map(s => buOf(s).name).concat((HOME.cover || []).map(c => homeSbuLabel(c).split(' (')[0])).map(normName), fn = FN_KEYS[cloud.me.function_key];
+  const forMe = m => (m.sbus || []).some(s => sbus.indexOf(normName(s)) !== -1);
+  return martechList().filter(m => m.adopt !== 'Retired' && (forMe(m) || (!(m.sbus || []).length && ((m.fn || []).indexOf(fn) !== -1 || (m.fn || []).indexOf('All functions (cross-cutting)') !== -1))));
+}
+function homeMe() {
+  const me = cloud.me, today = todayISO(), month = today.slice(0, 7), mon = archMonthLabel(month), ready = HOME.key === me.enroll + '|' + month, pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  if (perf.key !== me.enroll + '|' + perfMonth()) setTimeout(() => perfLoad(false), 0);
+  const cal = homeCal(), units = homeUnits(cal, month), p = perfPeriod(month);
+  const off = typeof leave !== 'undefined' ? leaveSetOf(me.enroll, leave.list || []) : {};
+  const due = perfUnits(cal, p.from, p.cutoff, me.name, me.joined_on || '', off), late = due.filter(u => !u.done && u.ds < today).length;
+  const todayN = cal.filter(c => c && c.date && perfIsOwn(c, me.name) && calOccursOn(c, today) && calStatusOn(c, today) !== 'done').length;
+  const doneN = units.filter(u => u.done).length;
+  /* scorecard */
+  const row = perf.key === me.enroll + '|' + perfMonth() ? perf.rows.find(x => x.e.enroll === me.enroll) : null, none = !row || row.shown.none, sc = none ? { eff: 0, effi: 0 } : row.shown;
+  const score = `<div class="card home-score"><div class="card-head"><div><h3>Effectiveness &amp; efficiency</h3><p class="card-sub">${esc(archMonthLabel(perfMonth()))} · ${!row ? (perf.error ? 'could not load your score' : 'loading your score…') : none ? 'mark work done in your calendar to get a score' : 'composite <b>' + sc.composite.toFixed(1) + '</b> / 100 · ' + esc(perfBand(sc.composite).label)}</p></div>
+      <button type="button" class="btn sm" data-action="goto" data-view="people">Open scorecard</button></div>
+    <div class="home-gauges">${homeGauge('Effectiveness', 'Did the work matter?', sc.eff, none)}${homeGauge('Efficiency', 'Was it done well and on time?', sc.effi, none)}</div></div>`;
+  /* revenue */
+  const m = HOME.mlr, cr = v => archFmt((+v || 0) / 1e7), tg = m && +m.target_crore ? +m.target_crore : 0, pct = tg ? (+m.actual || 0) / (tg * 1e7) * 100 : 0, wp = tg ? (+m.waiting || 0) / (tg * 1e7) * 100 : 0;
+  const rev = `<div class="card home-rev"><div class="card-head"><div><h3>Marketing Led Revenue</h3><p class="card-sub">${esc(mon)} · achieved against target</p></div>${navVisible('mlr') ? '<button type="button" class="btn sm" data-action="goto" data-view="mlr">Open revenue</button>' : ''}</div>
+    ${!ready ? '<p class="muted small">Loading…</p>' : m === false ? '<p class="muted small">Could not load your revenue. Open the page again.</p>' : !m ? '<p class="muted small">No revenue target or SBU is set for you.</p>' : `
+    <div class="home-rev-v"><b>BDT ${cr(m.actual)} Cr</b><span>of ${tg ? archFmt(tg) + ' Cr target' : 'no target set'}</span>${tg ? `<em>${archFmt(Math.round(pct * 10) / 10)}%</em>` : ''}</div>
+    <div class="home-bar" role="img" aria-label="${esc(archFmt(pct))}% of target achieved" title="${esc('Approved BDT ' + cr(m.actual) + ' Cr · waiting for approval BDT ' + cr(m.waiting) + ' Cr')}">${pct ? `<i class="done" style="width:${Math.min(100, pct)}%"></i>` : ''}${wp && pct < 100 ? `<i class="plan" style="width:${Math.min(100 - pct, wp)}%"></i>` : ''}</div>
+    <p class="kpi-sub">${+m.waiting ? 'BDT ' + cr(m.waiting) + ' Cr waiting for approval. ' : ''}${tg && pct < 100 ? 'BDT ' + archFmt(Math.max(0, tg - (+m.actual || 0) / 1e7)) + ' Cr to go. ' : ''}${esc(m.basis || '')}${m.sbus && m.sbus.length ? ': ' + esc(m.sbus.map(homeSbuLabel).join(', ')) : ''}. Only approved reports count.</p>`}</div>`;
+  /* KPIs and the activities behind them */
+  const rows = homeKpiRows(units), codes = rows.map(r => r.k.code), linkedN = units.filter(u => { const t = String(u.c.kpi || '').trim(); return codes.some(c => t === c || t.indexOf(c + ' ') === 0); }).length;
+  const left = rows.reduce((a, r) => a + r.left, 0), short = rows.filter(r => r.left).length;
+  const line = r => {
+    const k = r.k, all = Math.max(r.need, r.done + r.plan), unit = /%/.test(k.uom || '') || !k.uom || k.uom === '#' ? '' : ' ' + k.uom;
+    const st = r.rev ? badge('From revenue reports', 'neutral') : r.reached ? badge('Target reached', 'success') : r.left ? badge('Plan ' + r.left + ' more', 'warning') : r.done >= r.need ? badge('Enough done', 'success') : badge('Planned', 'info');
+    return `<li class="home-kpi"><div class="home-k-n"><strong>${esc(k.name)}</strong><span>${esc(k.code)} · target ${k.target !== '' && k.target != null ? esc(k.target + unit) : 'not set'}${r.ach !== '' ? ' · reported ' + esc(r.ach + unit) : ''}${k.wt !== '' && k.wt != null ? ' · weight ' + esc(Math.round(+k.wt * 1000) / 10) + '%' : ''}</span></div>
+      <div class="home-k-b">${r.rev ? '<p class="kpi-sub">Fills in by itself when your SBU revenue is approved.</p>' : `<div class="home-bar" title="${esc(r.done + ' done · ' + r.plan + ' planned · ' + r.need + ' needed')}">${r.done ? `<i class="done" style="width:${r.done / all * 100}%"></i>` : ''}${r.plan ? `<i class="plan" style="width:${r.plan / all * 100}%"></i>` : ''}</div><p class="kpi-sub">${r.done} done · ${r.plan} planned · ${r.counted ? r.need + ' needed' : 'at least 1 needed'}</p>`}</div>
+      <div class="home-k-s">${st}${r.rev || r.reached ? '' : `<button type="button" class="btn sm" data-action="home-add" data-kpi="${esc(k.code)}" aria-label="${esc('Add an activity for ' + k.name)}">${icon('plus', 13)}<span>Add activity</span></button>`}</div></li>`;
+  };
+  const kpis = `<div class="card mt-16"><div class="card-head"><div><h3>Activities needed for each KPI</h3><p class="card-sub">${!ready ? 'Loading your KPIs…' : rows.length ? esc(mon) + ' · ' + (left ? '<b>' + left + ' more ' + (left === 1 ? 'activity' : 'activities') + '</b> to plan for ' + pl(short, 'KPI') : 'every KPI has its activities') : esc(HOME.kpiErr || 'No KPIs are set for you yet. Ask Strategic Planning to add them.')}</p></div>
+      ${rows.length ? '<div class="legend"><span><i class="dot home-d"></i>Done</span><span><i class="dot home-p"></i>Planned</span></div>' : ''}</div>
+    ${rows.length ? `<ul class="home-kpis">${rows.map(line).join('')}</ul><p class="kpi-sub mt-12">An activity counts for a KPI when you choose that KPI in "KPI this task supports". A KPI counted in numbers (target up to ${HOME_COUNT_MAX}) needs one activity for each; the others need at least one. Attach the evidence when you mark it done.</p>` : ''}</div>`;
+  /* practical tiles */
+  const live = HOME.camps ? HOME.camps.filter(c => c.status === 'active' && c.start_date <= today && c.end_date >= today && (!seesAll() || !(HOME.cover || []).length || HOME.cover.indexOf(c.sbu) !== -1)) : [], ending = live.filter(c => c.end_date <= p.to).length;
+  const mt = homeMartech(), mtLive = mt.filter(x => x.adopt === 'Live').length;
+  const det = HOME.det, has = k => !!(det && String(det[k] || '').trim()), have = (has('role_profile') ? 1 : 0) + (has('job_description') ? 1 : 0) + (rows.length ? 1 : 0);
+  const orders = typeof ordersWaiting === 'function' ? ordersWaiting().length : 0, revs = typeof soMine === 'function' ? soMine().filter(x => x.decision === 'revision' && !soResubOf(x)).length : 0;
+  const tiles = [
+    homeTile('calendar', 'blue', 'Due today', String(todayN), todayN ? 'activities still open today' : 'nothing open for today', 'calendar', 'Open calendar'),
+    homeTile('clock', late ? 'red' : 'green', 'Overdue', String(late), late ? 'finish or mark them done' : 'nothing is late', 'calendar', 'Open calendar'),
+    homeTile('check', 'green', 'Done this month', doneN + ' / ' + units.length, 'activities done, of those planned in ' + mon, 'tasks', 'Open My Tasks'),
+    homeTile('target', 'purple', 'Activities linked to a KPI', linkedN + ' / ' + units.length, units.length ? (units.length - linkedN ? (units.length - linkedN) + ' not linked: edit them and choose the KPI' : 'all of them support a KPI') : 'plan your first activity', 'calendar', 'Open calendar'),
+    homeTile('send', orders || revs ? 'amber' : 'blue', 'Waiting for you', String(orders + revs), pl(orders, 'task') + ' to receive · ' + pl(revs, 'revision') + ' asked', 'tasks', 'Open My Tasks'),
+    homeTile('activity', 'green', 'Live campaigns', HOME.camps === false ? '—' : ready ? String(live.length) : '…', HOME.camps === false ? 'could not load' : live.length ? 'running now in your SBUs' + (ending ? ' · ' + ending + ' end' + (ending === 1 ? 's' : '') + ' this month' : '') : 'none running now in your SBUs', 'campaigns', 'Open campaigns'),
+    homeTile('sparkle', 'purple', 'MarTech live', mtLive + ' / ' + mt.length, 'tools of your ' + (cloud.me.function_key === 'brand' ? 'brands' : 'team') + ' · ' + mt.filter(x => x.adopt === 'Pilot').length + ' in pilot', 'martech', 'Open stack'),
+    homeTile('users', have === 3 ? 'green' : 'amber', 'Role / JD / KPI', ready ? have + ' / 3' : '…', !ready ? '' : 'Role Profile ' + (has('role_profile') ? 'ready' : 'missing') + ' · JD ' + (has('job_description') ? 'ready' : 'missing') + ' · ' + pl(rows.length, 'KPI'), 'profile', 'Open my profile')
+  ].join('');
+  return `<div class="home-two">${score}${rev}</div>${kpis}<div class="kpi-grid home-tiles mt-16">${tiles}</div>`;
+}
 function renderDashboard() {
+  if (!cloudSignedIn() || isGuest()) return renderTower(false);
+  if (HOME.key !== cloud.me.enroll + '|' + todayISO().slice(0, 7) || Date.now() - HOME.at >= 60000) setTimeout(homeLoad, 0);
+  const team = homeTeamView(), own = homeOwnView(), tab = !team ? 'me' : !own ? 'team' : activeTab('dashboard', 'team') === 'me' ? 'me' : 'team';
+  return homeHero() + (window.REQS ? window.REQS.bannerHtml() : '') + (team && own ? renderTabs('dashboard', [{ id: 'team', label: 'Team & department' }, { id: 'me', label: 'My work' }], tab) : '')
+    + (tab === 'me' ? homeMe() : renderTower(true));
+}
+/* the same heading one level down, under the greeting */
+function homeHead(a, b, c, d) { return pageHead(a, b, c, d).replace('<h1>', '<h2>').replace('</h1>', '</h2>'); }
+function homeAdd(code) {
+  const go = () => calendarForm(null, { date: todayISO(), mode: 'activity', kpi: code || '' });
+  if (cloudSignedIn() && cloud.viewing !== cloud.me.name) Promise.resolve(cloudSelectProfile(cloud.me.name)).then(go); else go();   /* always the person's own calendar */
+}
+
+/* the department view: supervisors and management */
+function renderTower(embed) {
   const m = metrics();
   const mk = marketingMetrics();
 
@@ -7722,11 +7954,13 @@ function renderDashboard() {
   const mtLivePct = mt.length ? Math.round((mtCounts.Live / mt.length) * 100) : 0;
   const liveCamps = mk.camps.filter(c => c.status === 'active').length;
 
+  /* a supervisor outside Brand cannot read the gateway records: those cards are left out instead of showing 0 */
+  const brandOk = canReadDoc('brand'), prOk = canReadDoc('pr'), noCamp = 'no campaign records you can open';
   const kpis = [
-    kpiCard('building', 'blue', 'Gateway active', mk.sbuActive + ' / ' + mk.sbuTotal, mk.gatewayRatio + '% active · ' + mk.sbuTotal + ' gateway records'),
+    !brandOk ? '' : kpiCard('building', 'blue', 'Gateway active', mk.sbuActive + ' / ' + mk.sbuTotal, mk.gatewayRatio + '% active · ' + mk.sbuTotal + ' gateway records'),
     kpiCard('clipboard', 'purple', 'Process charters', mk.charterSigned + ' / ' + mk.processTotal, mk.charterCoverage + '% signed · ' + mk.charterDraft + ' in draft'),
-    kpiCard('send', 'green', 'Campaign ID coverage', mk.campaignIdCov + '%', mk.campaignTotal + ' campaigns · Scheme ID coverage ' + mk.schemeIdCov + '%'),
-    kpiCard('activity', 'blue', 'Live campaigns', liveCamps + ' / ' + mk.campaignTotal, mk.readoutDone + ' readout(s) completed'),
+    kpiCard('send', 'green', 'Campaign ID coverage', mk.campaignTotal ? mk.campaignIdCov + '%' : '—', !mk.campaignTotal ? noCamp : mk.campaignTotal + ' campaigns' + (mk.camps.some(c => c.type === 'Scheme') ? ' · Scheme ID coverage ' + mk.schemeIdCov + '%' : '')),
+    kpiCard('activity', 'blue', 'Live campaigns', mk.campaignTotal ? liveCamps + ' / ' + mk.campaignTotal : '—', mk.campaignTotal ? mk.readoutDone + ' readout(s) completed' : noCamp),
     kpiCard('sparkle', 'purple', 'MarTech live', mtLivePct + '%', mtCounts.Live + ' of ' + mt.length + ' categories · ' + mtCounts.Pilot + ' pilot · ' + mtCounts.Planned + ' planned'),
     kpiCard('users', 'amber', 'Role / JD / KPI', mk.roleKpiCoverage + '%', mk.roleTotal + ' roles mapped in the master')
   ].join('');
@@ -7773,15 +8007,15 @@ function renderDashboard() {
     : `<p class="muted small">Nothing needs attention right now.</p>`;
 
   return `
-    ${pageHead('Marketing Management System · FY 2026-27 → FY 2030-31', 'Marketing Control Tower', 'One full-Marketing management system — 11 processes, ' + mk.sbuTotal + ' brands, one Brand Custodian Gateway, monthly Control Tower' + (cloudSignedIn() ? '' : ' · single local user'), (!cloudSignedIn() || canWriteDoc('brand') ? addBtn('add-campaign', 'Campaign') : '') + addBtn('add-calendar', 'Activity'))}
-    ${window.REQS ? window.REQS.bannerHtml() : ''}
+    ${(embed ? homeHead : pageHead)('Marketing Management System · FY 2026-27 → FY 2030-31', 'Marketing Control Tower', 'One full-Marketing management system — 11 processes' + (mk.sbuTotal ? ', ' + mk.sbuTotal + ' brands' : '') + ', one Brand Custodian Gateway, monthly Control Tower' + (cloudSignedIn() ? '' : ' · single local user'), (!cloudSignedIn() || canWriteDoc('brand') ? addBtn('add-campaign', 'Campaign') : '') + addBtn('add-calendar', 'Activity'))}
+    ${!embed && window.REQS ? window.REQS.bannerHtml() : ''}
     <div class="kpi-grid">${kpis}</div>
 
     <div class="callout mt-16">${icon('shield', 18)}<div><strong>Guardrails:</strong> no currency (use %, ratios, counts, tiers, timeframes) — one approved exception: the Marketing Led Revenue reports, seen only by the reporting team, approvers, Strategic Planning and management · aligned, not certified (ISO 9001 clause families) · role-title owners only, no personal data · targets are variables re-set each cycle · decision rights respected (CBDO / CFO / Legal / Internal Audit).</div></div>
 
-    ${perfDashCard()}
+    ${embed && !(perfScope() || {}).all && !(perfScope() || {}).lead ? '' : perfDashCard()}
 
-    <div class="grid-2 mt-16">
+    <div class="${brandOk ? 'grid-2 ' : ''}mt-16">
       <div class="card">
         <div class="card-head">
           <div><h3>Marketing objectives</h3><p class="card-sub">Five durable objectives — targets set each planning cycle</p></div>
@@ -7789,7 +8023,7 @@ function renderDashboard() {
         </div>
         <div class="obj-list">${objRows}</div>
       </div>
-      <div class="card">
+      ${!brandOk ? '' : `<div class="card">
         <div class="card-head">
           <div><h3>Brand Custodian Gateway</h3><p class="card-sub">${mk.sbuTotal} gateway records · ${mk.gatewayRatio}% active</p></div>
           <button type="button" class="btn sm" data-action="goto" data-view="gateway">Open gateway</button>
@@ -7801,7 +8035,7 @@ function renderDashboard() {
           <span><i class="dot neutral"></i>Amber <b>${mk.gcount.Amber}</b></span>
           <span><i class="dot negative"></i>Lapsed <b>${mk.gcount.Lapsed}</b></span>
         </div>
-      </div>
+      </div>`}
     </div>
 
     <div class="grid-2 mt-16">
@@ -7828,13 +8062,13 @@ function renderDashboard() {
         </div>
         ${mtBars}
       </div>
-      <div class="card">
+      ${!prOk ? '' : `<div class="card">
         <div class="card-head">
           <div><h3>PR &amp; Media Management</h3><p class="card-sub">One of the ${FUNCTIONS.length} marketing functions · C4 Engage-to-Reputation</p></div>
           <button type="button" class="btn sm" data-action="goto" data-view="pipeline">Open PR</button>
         </div>
         ${prRows}
-      </div>
+      </div>`}
     </div>
   `;
 }
@@ -8980,7 +9214,7 @@ async function perfLoad(force) {
       live.leaveDays = Object.keys(lvDays).filter(d => d >= p.from && d <= p.cutoff).length;
       const b = base[e.enroll] || null;
       const shown = perfShown(live);
-      return { e, live, base: b, shown, logged, stats: stats[e.enroll] || {} };
+      return { e, live, base: b, shown, logged, stats: stats[e.enroll] || {}, cal: own || cal[e.enroll] || [] };
     }).sort((a, b) => (a.shown.none - b.shown.none) || (b.shown.composite - a.shown.composite));
     perfDeptApply(perf.rows);
     perf.from = p.from; perf.to = p.to; perf.key = key;
@@ -9685,10 +9919,11 @@ function myTeamPeople() {
     || (e.function_key === fn && (fn !== 'brand' || myRole() === 'lead' || near[e.enroll])));
 }
 /* "Welcome to Akij Agro Feed Ltd." for a Brand Custodian; '' for everyone else */
+function gwBrandFull(s) { const u = buOf(s), full = u.full || u.name; return buBrands(u.id).length > 1 && s.name !== u.name ? s.name + ' (' + full + ')' : full; }
 function brandWelcome() {
   if (!gwLimited()) return '';
   /* the company name; with the brand first when its SBU holds several */
-  const own = (state.sbus || []).filter(s => gwIds(s).indexOf(cloud.me.enroll) !== -1).map(s => { const u = buOf(s), full = u.full || u.name; return buBrands(u.id).length > 1 && s.name !== u.name ? s.name + ' (' + full + ')' : full; }).filter((n, i, a) => a.indexOf(n) === i);
+  const own = (state.sbus || []).filter(s => gwIds(s).indexOf(cloud.me.enroll) !== -1).map(gwBrandFull).filter((n, i, a) => a.indexOf(n) === i);
   if (!own.length) return '';
   return 'Welcome to ' + (own.length > 1 ? own.slice(0, -1).join(', ') + ' & ' + own[own.length - 1] : own[0]);
 }
@@ -11915,7 +12150,7 @@ const TASK_OBJECTIVES = ['Revenue', 'Market Share', 'Brand Equity'];
 const OBJECTIVE_TONE = { 'Revenue': 'success', 'Market Share': 'info', 'Brand Equity': 'purple' };
 /* The KPI a task supports: the person's own KPI list, once My KPIs has loaded it */
 function kpiLinkOptions(current) {
-  const ks = (window.KPIM && window.KPIM.data && window.KPIM.data.kpis) || [];
+  const ks = (window.KPIM && window.KPIM.data && window.KPIM.data.kpis) || (HOME.kpi && HOME.kpi.kpis) || [];
   const opts = [{ value: '', label: ks.length ? 'Not linked to a KPI' : 'Not linked — open My KPIs once to load your KPI list' }];
   ks.forEach(k => { if (k && k.code) opts.push({ value: k.code, label: k.code + (k.name ? ' — ' + k.name : '') }); });
   return ensureOpt(opts, current, 'Other');
@@ -12449,6 +12684,8 @@ function martechForm(mt) {
   const fnNames = FUNCTIONS.map(f => f.name).concat(['All functions (cross-cutting)']);
   const fnChecks = {};
   (base.fn || []).forEach(f => { fnChecks['fn' + fnNames.indexOf(f)] = true; });
+  const sbuNames = buNames().concat((base.sbus || []).filter(s => buNames().indexOf(s) === -1)), sbuChecks = {};
+  (base.sbus || []).forEach(s => { sbuChecks['s' + sbuNames.indexOf(s)] = true; });
   openFormModal({
     title: isEdit ? 'Edit MarTech category' : 'Add MarTech category',
     subtitle: 'One row per capability — list the tools in use and the functions that own them.',
@@ -12456,6 +12693,7 @@ function martechForm(mt) {
     fields: [
       { name: 'cat', label: 'Category', type: 'text', required: true, full: true, placeholder: 'e.g. Marketing Automation (MAP)' },
       { name: 'fnChecks', label: 'Function(s) using it', type: 'checks', full: true, options: fnNames.map((n, i) => ({ name: 'fn' + i, label: n })) },
+      ...(sbuNames.length ? [{ name: 'sbuChecks', label: 'SBU(s) using it', type: 'checks', full: true, options: sbuNames.map((n, i) => ({ name: 's' + i, label: n })), hint: 'Leave all empty when every SBU uses it. It decides whose Control Tower counts this tool.' }] : []),
       { name: 'tools', label: 'Tools (one per line)', type: 'textarea', required: true, full: true, rows: 4 },
       { name: 'adopt', label: 'Adoption status', type: 'select', required: true, options: ADOPT_LEVELS.map(v => ({ value: v, label: v })) },
       { name: 'owner', label: 'Tool owner (role)', type: 'text', placeholder: 'Head of Digital Management' },
@@ -12464,12 +12702,13 @@ function martechForm(mt) {
       { name: 'kpi', label: 'KPI it moves', type: 'text', full: true, placeholder: 'CTR / CPL / ROAS' },
       { name: 'notes', label: 'Notes', type: 'textarea', full: true, rows: 2 }
     ],
-    values: Object.assign({}, base, { tools: (base.tools || []).join('\n'), fnChecks }),
+    values: Object.assign({}, base, { tools: (base.tools || []).join('\n'), fnChecks, sbuChecks }),
     submitLabel: isEdit ? 'Save changes' : 'Add category',
     onSubmit(v) {
       const rec = {
         cat: v.cat, adopt: v.adopt, owner: v.owner, src: v.src, proc: v.proc, kpi: v.kpi, notes: v.notes,
         fn: fnNames.filter((n, i) => v.fnChecks && v.fnChecks['fn' + i]),
+        sbus: sbuNames.length ? sbuNames.filter((n, i) => v.sbuChecks && v.sbuChecks['s' + i]) : base.sbus || [],
         tools: String(v.tools || '').split(/\n+/).map(t => t.trim()).filter(Boolean)
       };
       if (!rec.fn.length) { toast('Pick at least one function.', 'warning'); return false; }
@@ -12491,7 +12730,7 @@ function renderMartech() {
   const toolCount = all.reduce((a, m) => a + (m.tools || []).length, 0);
   const rows = list.map(m => `<tr>
     <td><div class="cell-title">${esc(m.cat)}</div>${m.owner ? `<div class="cell-sub">Owner: ${esc(m.owner)}</div>` : ''}</td>
-    <td>${(m.fn || []).map(f => badge(f, 'neutral')).join(' ')}</td>
+    <td>${(m.fn || []).map(f => badge(f, 'neutral')).join(' ')}${(m.sbus || []).length ? `<div class="cell-sub">SBU: ${esc(m.sbus.join(', '))}</div>` : ''}</td>
     <td>${(m.tools || []).map(t => `<div class="cell-sub">${esc(t)}</div>`).join('')}</td>
     <td class="nowrap">${inlineSelect('martech-adopt', m.id, ADOPT_LEVELS.map(v => ({ value: v, label: v })), m.adopt)}</td>
     <td>${esc(m.src || '—')}</td>
@@ -14734,8 +14973,8 @@ Object.keys(FN_KEYS).forEach(k => { VIEWS['fn-' + k] = { title: FN_KEYS[k], rend
 
 const NAV = [
   { section: 'Home', items: [
+    { view: 'dashboard', label: 'Control Tower', icon: 'dashboard' },   /* the home page */
     { view: 'architecture', label: 'System Architecture', icon: 'sparkle' },
-    { view: 'dashboard', label: 'Control Tower', icon: 'dashboard' },
     { view: 'cbdo', label: 'Office of the CBDO', icon: 'shield' },
     { view: 'org', label: 'People Management', icon: 'org' },
     { view: 'people', label: 'People Scorecard', icon: 'users' },
@@ -15459,6 +15698,7 @@ function calendarForm(cal, prefill) {
   const base = cal
     ? Object.assign({ timeline: 'single', frequency: 'once', endDate: '', weekdays: [], monthlyMode: 'day', lastDays: '' }, cal)
     : { timeline: 'single', date: (prefill && prefill.date) || todayISO(), endDate: '', frequency: 'once', weekdays: [], monthlyMode: 'day', lastDays: '', period: '', activity: '', objective: '', details: '', evidence: '', owner: currentProfileName() || '', signoff: personName(state.profile && state.profile.supervisor), status: 'not_started', category: 'Repetitive', hours: 1 };
+  if (!isEdit && prefill && prefill.kpi) base.kpi = prefill.kpi;
   const wdArr = Array.isArray(base.weekdays) ? base.weekdays.map(Number) : [];
   const wdObj = {};
   ['0', '1', '2', '3', '4', '5', '6'].forEach(d => { wdObj[d] = wdArr.indexOf(Number(d)) !== -1; });
@@ -15719,6 +15959,7 @@ function handleAction(action, id, el) {
 
     /* Calendar */
     case 'cal-day-detail': openCalendarDay(el.dataset.date); return;
+    case 'home-add': homeAdd(el.dataset.kpi); return;
     case 'add-calendar': calendarForm(null, { date: el.dataset.date || todayISO(), mode: ui.view === 'tasks' ? 'task' : 'activity' }); return;
     case 'edit-calendar': { const c = find(state.calendar); if (c) calendarForm(c, { mode: ui.view === 'tasks' ? 'task' : 'activity' }); return; }
     case 'delete-calendar': { const c = find(state.calendar); if (c) askDelete('activity', c.activity, () => { state.calendar = state.calendar.filter(x => x.id !== id); }); return; }
