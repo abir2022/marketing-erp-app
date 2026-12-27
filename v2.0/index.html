@@ -7755,26 +7755,24 @@ async function homeLoad() {
   const me = cloud.me.enroll, month = todayISO().slice(0, 7), key = me + '|' + month;
   if (HOME.key === key && Date.now() - HOME.at < 60000) return;
   HOME.busy = true;
-  const soft = fn => Promise.resolve().then(fn).then(r => r && r.error ? { failed: r.error.message || 'Could not load' } : r, e => ({ failed: (e && e.message) || String(e) }));
+  if (HOME.key !== key) Object.assign(HOME, { key, kpi: null, kpiErr: '', mlr: undefined, camps: null, det: undefined, cover: null });
+  /* each answer fills its own cards as soon as it arrives; a slow one does not hold back the others */
+  const soft = (fn, put) => Promise.resolve().then(fn).then(r => r && r.error ? { failed: r.error.message || 'Could not load' } : r, e => ({ failed: (e && e.message) || String(e) }))
+    .then(r => { if (!cloud.me || cloud.me.enroll !== me || HOME.key !== key) return; const was = homeSig(); put(r); if (was !== homeSig()) homePaint(); });
   const own = homeOwnView();
-  const [k, m, c, d, v] = await Promise.all([
-    soft(() => own && window.KPIM && window.KPIM.homeMonth ? window.KPIM.homeMonth(month) : null),
-    soft(() => own ? cloud.sb.rpc('mlr_kpi', { p_month: month + '-01' }) : null),
-    soft(() => cloud.sb.from('mlr_campaigns').select('id,sbu,name,status,start_date,end_date,readout')),
-    soft(() => cloud.sb.from('employee_details').select('*').eq('enroll', me)),
-    soft(() => cloud.sb.from('mlr_cover').select('enroll,sbu').eq('enroll', me)),
-    soft(() => window.MLR && window.MLR.loadBase ? window.MLR.loadBase() : null)]);
-  HOME.busy = false;
-  if (!cloud.me || cloud.me.enroll !== me) return;
-  const was = JSON.stringify([HOME.key, HOME.kpi, HOME.kpiErr, HOME.mlr, HOME.camps, HOME.det, HOME.cover]);
-  HOME.key = key; HOME.at = Date.now();
-  HOME.kpi = k && !k.failed ? k : { kpis: [] };
-  HOME.kpiErr = k && k.failed && !/^No KPIs are set/.test(k.failed) ? k.failed : '';
-  HOME.mlr = m && m.failed ? false : ((m && m.data) || []).find(x => x.enroll === me) || null;
-  HOME.camps = c && !c.failed ? c.data || [] : false;
-  HOME.det = d && d.failed ? false : ((d && d.data) || [])[0] || null;
-  HOME.cover = v && !v.failed ? (v.data || []).filter(x => x.enroll === me).map(x => x.sbu) : [];
-  if (was !== JSON.stringify([HOME.key, HOME.kpi, HOME.kpiErr, HOME.mlr, HOME.camps, HOME.det, HOME.cover]) && ui.view === 'dashboard' && !typingNow() && !document.body.classList.contains('modal-open')) renderView();
+  await Promise.all([
+    soft(() => own && window.KPIM && window.KPIM.homeMonth ? window.KPIM.homeMonth(month) : null, k => { HOME.kpi = k && !k.failed ? k : { kpis: [] }; HOME.kpiErr = k && k.failed && !/^No KPIs are set/.test(k.failed) ? k.failed : ''; }),
+    soft(() => own ? cloud.sb.rpc('mlr_kpi', { p_month: month + '-01' }) : null, m => { HOME.mlr = m && m.failed ? false : ((m && m.data) || []).find(x => x.enroll === me) || null; }),
+    soft(() => cloud.sb.from('mlr_campaigns').select('id,sbu,name,status,start_date,end_date,readout'), c => { HOME.camps = c && !c.failed ? c.data || [] : false; }),
+    soft(() => cloud.sb.from('employee_details').select('*').eq('enroll', me), d => { HOME.det = d && d.failed ? false : ((d && d.data) || [])[0] || null; }),
+    soft(() => cloud.sb.from('mlr_cover').select('enroll,sbu').eq('enroll', me), v => { HOME.cover = v && !v.failed ? (v.data || []).filter(x => x.enroll === me).map(x => x.sbu) : []; }),
+    soft(() => window.MLR && window.MLR.loadBase ? window.MLR.loadBase() : null, homePaint)]);
+  HOME.busy = false; HOME.at = Date.now();
+}
+function homeSig() { return JSON.stringify([HOME.kpi, HOME.kpiErr, HOME.mlr === undefined ? 'wait' : HOME.mlr, HOME.camps, HOME.det === undefined ? 'wait' : HOME.det, HOME.cover]); }
+function homePaint() {
+  clearTimeout(HOME.timer);
+  HOME.timer = setTimeout(() => { if (ui.view === 'dashboard' && !typingNow() && !document.body.classList.contains('modal-open')) renderView(); }, 60);
 }
 function homeSbuLabel(code) { const x = ((window.MLR && window.MLR.sbus) || []).find(s => s.sbu === code); return x ? x.label : code; }
 /* the brands this person holds as custodian, and those they see as a supervisor in Brand */
@@ -7842,6 +7840,8 @@ function homeKpiRows(units) {
   return ((HOME.kpi && HOME.kpi.kpis) || []).map(k => {
     const mine = units.filter(u => { const t = String(u.c.kpi || '').trim(); return t === k.code || t.indexOf(k.code + ' ') === 0; });
     const rev = !!k.rev || /marketing[\s-]*led revenue/i.test(k.name), min = String(k.dir || '').toLowerCase() === 'min';
+    const mine$ = rev && HOME.mlr && +HOME.mlr.target_crore ? +HOME.mlr.target_crore : null;
+    if (mine$ != null) k = Object.assign({}, k, { target: String(archFmt(mine$)) });
     const target = homeNum(k.target), ach = homeNum(k.saved && k.saved.ach), acts = ((k.saved && k.saved.acts) || []).filter(a => a.act).length;
     const counted = !rev && !min && /^(#|number$)/i.test(String(k.uom || '').trim()) && target > 0 && target <= HOME_COUNT_MAX;
     const reached = target != null && ach != null && (min ? ach <= target : ach >= target);
@@ -7868,7 +7868,7 @@ function homeMartech() {
   return martechList().filter(m => m.adopt !== 'Retired' && (forMe(m) || (!(m.sbus || []).length && ((m.fn || []).indexOf(fn) !== -1 || (m.fn || []).indexOf('All functions (cross-cutting)') !== -1))));
 }
 function homeMe() {
-  const me = cloud.me, today = todayISO(), month = today.slice(0, 7), mon = archMonthLabel(month), ready = HOME.key === me.enroll + '|' + month, pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+  const me = cloud.me, today = todayISO(), month = today.slice(0, 7), mon = archMonthLabel(month), pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   if (perf.key !== me.enroll + '|' + perfMonth()) setTimeout(() => perfLoad(false), 0);
   const cal = homeCal(), units = homeUnits(cal, month), p = perfPeriod(month);
   const off = typeof leave !== 'undefined' ? leaveSetOf(me.enroll, leave.list || []) : {};
@@ -7883,7 +7883,7 @@ function homeMe() {
   /* revenue */
   const m = HOME.mlr, cr = v => archFmt((+v || 0) / 1e7), tg = m && +m.target_crore ? +m.target_crore : 0, pct = tg ? (+m.actual || 0) / (tg * 1e7) * 100 : 0, wp = tg ? (+m.waiting || 0) / (tg * 1e7) * 100 : 0;
   const rev = `<div class="card home-rev"><div class="card-head"><div><h3>Marketing Led Revenue</h3><p class="card-sub">${esc(mon)} · achieved against target</p></div>${navVisible('mlr') ? '<button type="button" class="btn sm" data-action="goto" data-view="mlr">Open revenue</button>' : ''}</div>
-    ${!ready ? '<p class="muted small">Loading…</p>' : m === false ? '<p class="muted small">Could not load your revenue. Open the page again.</p>' : !m ? '<p class="muted small">No revenue target or SBU is set for you.</p>' : `
+    ${m === undefined ? '<p class="muted small">Loading…</p>' : m === false ? '<p class="muted small">Could not load your revenue. Open the page again.</p>' : !m ? '<p class="muted small">No revenue target or SBU is set for you.</p>' : `
     <div class="home-rev-v"><b>BDT ${cr(m.actual)} Cr</b><span>of ${tg ? archFmt(tg) + ' Cr target' : 'no target set'}</span>${tg ? `<em>${archFmt(Math.round(pct * 10) / 10)}%</em>` : ''}</div>
     <div class="home-bar" role="img" aria-label="${esc(archFmt(pct))}% of target achieved" title="${esc('Approved BDT ' + cr(m.actual) + ' Cr · waiting for approval BDT ' + cr(m.waiting) + ' Cr')}">${pct ? `<i class="done" style="width:${Math.min(100, pct)}%"></i>` : ''}${wp && pct < 100 ? `<i class="plan" style="width:${Math.min(100 - pct, wp)}%"></i>` : ''}</div>
     <p class="kpi-sub">${+m.waiting ? 'BDT ' + cr(m.waiting) + ' Cr waiting for approval. ' : ''}${tg && pct < 100 ? 'BDT ' + archFmt(Math.max(0, tg - (+m.actual || 0) / 1e7)) + ' Cr to go. ' : ''}${esc(m.basis || '')}${m.sbus && m.sbus.length ? ': ' + esc(m.sbus.map(homeSbuLabel).join(', ')) : ''}. Only approved reports count.</p>`}</div>`;
@@ -7897,7 +7897,7 @@ function homeMe() {
       <div class="home-k-b">${r.rev ? '<p class="kpi-sub">Fills in by itself when your SBU revenue is approved.</p>' : `<div class="home-bar" title="${esc(r.done + ' done · ' + r.plan + ' planned · ' + r.need + ' needed')}">${r.done ? `<i class="done" style="width:${r.done / all * 100}%"></i>` : ''}${r.plan ? `<i class="plan" style="width:${r.plan / all * 100}%"></i>` : ''}</div><p class="kpi-sub">${r.done} done · ${r.plan} planned · ${r.counted ? r.need + ' needed' : 'at least 1 needed'}</p>`}</div>
       <div class="home-k-s">${st}${r.rev || r.reached ? '' : `<button type="button" class="btn sm" data-action="home-add" data-kpi="${esc(k.code)}" aria-label="${esc('Add an activity for ' + k.name)}">${icon('plus', 13)}<span>Add activity</span></button>`}</div></li>`;
   };
-  const kpis = `<div class="card mt-16"><div class="card-head"><div><h3>Activities needed for each KPI</h3><p class="card-sub">${!ready ? 'Loading your KPIs…' : rows.length ? esc(mon) + ' · ' + (left ? '<b>' + left + ' more ' + (left === 1 ? 'activity' : 'activities') + '</b> to plan for ' + pl(short, 'KPI') : 'every KPI has its activities') : esc(HOME.kpiErr || 'No KPIs are set for you yet. Ask Strategic Planning to add them.')}</p></div>
+  const kpis = `<div class="card mt-16"><div class="card-head"><div><h3>Activities needed for each KPI</h3><p class="card-sub">${!HOME.kpi ? 'Loading your KPIs…' : rows.length ? esc(mon) + ' · ' + (left ? '<b>' + left + ' more ' + (left === 1 ? 'activity' : 'activities') + '</b> to plan for ' + pl(short, 'KPI') : 'every KPI has its activities') : esc(HOME.kpiErr || 'No KPIs are set for you yet. Ask Strategic Planning to add them.')}</p></div>
       ${rows.length ? '<div class="legend"><span><i class="dot home-d"></i>Done</span><span><i class="dot home-p"></i>Planned</span></div>' : ''}</div>
     ${rows.length ? `<ul class="home-kpis">${rows.map(line).join('')}</ul><p class="kpi-sub mt-12">An activity counts for a KPI when you choose that KPI in "KPI this task supports". A KPI counted in numbers (target up to ${HOME_COUNT_MAX}) needs one activity for each; the others need at least one. Attach the evidence when you mark it done.</p>` : ''}</div>`;
   /* practical tiles */
@@ -7911,9 +7911,9 @@ function homeMe() {
     homeTile('check', 'green', 'Done this month', doneN + ' / ' + units.length, 'activities done, of those planned in ' + mon, 'tasks', 'Open My Tasks'),
     homeTile('target', 'purple', 'Activities linked to a KPI', linkedN + ' / ' + units.length, units.length ? (units.length - linkedN ? (units.length - linkedN) + ' not linked: edit them and choose the KPI' : 'all of them support a KPI') : 'plan your first activity', 'calendar', 'Open calendar'),
     homeTile('send', orders || revs ? 'amber' : 'blue', 'Waiting for you', String(orders + revs), pl(orders, 'task') + ' to receive · ' + pl(revs, 'revision') + ' asked', 'tasks', 'Open My Tasks'),
-    homeTile('activity', 'green', 'Live campaigns', HOME.camps === false ? '—' : ready ? String(live.length) : '…', HOME.camps === false ? 'could not load' : live.length ? 'running now in your SBUs' + (ending ? ' · ' + ending + ' end' + (ending === 1 ? 's' : '') + ' this month' : '') : 'none running now in your SBUs', 'campaigns', 'Open campaigns'),
+    homeTile('activity', 'green', 'Live campaigns', HOME.camps === false ? '—' : HOME.camps ? String(live.length) : '…', HOME.camps === false ? 'could not load' : !HOME.camps ? 'loading…' : live.length ? 'running now in your SBUs' + (ending ? ' · ' + ending + ' end' + (ending === 1 ? 's' : '') + ' this month' : '') : 'none running now in your SBUs', 'campaigns', 'Open campaigns'),
     homeTile('sparkle', 'purple', 'MarTech live', mtLive + ' / ' + mt.length, 'tools of your ' + (cloud.me.function_key === 'brand' ? 'brands' : 'team') + ' · ' + mt.filter(x => x.adopt === 'Pilot').length + ' in pilot', 'martech', 'Open stack'),
-    homeTile('users', have === 3 ? 'green' : 'amber', 'Role / JD / KPI', ready ? have + ' / 3' : '…', !ready ? '' : 'Role Profile ' + (has('role_profile') ? 'ready' : 'missing') + ' · JD ' + (has('job_description') ? 'ready' : 'missing') + ' · ' + pl(rows.length, 'KPI'), 'profile', 'Open my profile')
+    homeTile('users', have === 3 ? 'green' : 'amber', 'Role / JD / KPI', det !== undefined && HOME.kpi ? have + ' / 3' : '…', det === undefined || !HOME.kpi ? 'loading…' : 'Role Profile ' + (has('role_profile') ? 'ready' : 'missing') + ' · JD ' + (has('job_description') ? 'ready' : 'missing') + ' · ' + pl(rows.length, 'KPI'), 'profile', 'Open my profile')
   ].join('');
   return `<div class="home-two">${score}${rev}</div>${kpis}<div class="kpi-grid home-tiles mt-16">${tiles}</div>`;
 }
@@ -7955,7 +7955,7 @@ function renderTower(embed) {
   const liveCamps = mk.camps.filter(c => c.status === 'active').length;
 
   /* a supervisor outside Brand cannot read the gateway records: those cards are left out instead of showing 0 */
-  const brandOk = canReadDoc('brand'), prOk = canReadDoc('pr'), noCamp = 'no campaign records you can open';
+  const brandOk = canReadDoc('brand'), prOk = canReadDoc('pr'), noCamp = HOME.camps === false ? 'could not load' : cloudSignedIn() && !isGuest() && !HOME.camps ? 'loading…' : 'no campaign records you can open';
   const kpis = [
     !brandOk ? '' : kpiCard('building', 'blue', 'Gateway active', mk.sbuActive + ' / ' + mk.sbuTotal, mk.gatewayRatio + '% active · ' + mk.sbuTotal + ' gateway records'),
     kpiCard('clipboard', 'purple', 'Process charters', mk.charterSigned + ' / ' + mk.processTotal, mk.charterCoverage + '% signed · ' + mk.charterDraft + ' in draft'),
