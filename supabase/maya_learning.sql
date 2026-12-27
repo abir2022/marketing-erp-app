@@ -141,6 +141,18 @@ create policy mpl_write on public.maya_policy_links for all    to authenticated 
 
 grant select, insert, update, delete on public.maya_policies, public.maya_policy_sections, public.maya_policy_links to authenticated;
 
+-- ---------------------------------------------------------------------------
+-- C. Two new MAYA alert kinds (needs supabase/maya_alerts.sql):
+--    'learn' = the weekly unanswered-questions note, 'answered' = your question has an answer.
+--    maya_alerts.sql declared the kind checks inline, so Postgres named them <table>_kind_check.
+-- ---------------------------------------------------------------------------
+alter table public.maya_alerts      drop constraint if exists maya_alerts_kind_check;
+alter table public.maya_alert_mutes drop constraint if exists maya_alert_mutes_kind_check;
+alter table public.maya_alerts      add constraint maya_alerts_kind_check
+  check (kind in ('brief', 'deadline', 'kpi', 'team', 'figures', 'learn', 'answered'));
+alter table public.maya_alert_mutes add constraint maya_alert_mutes_kind_check
+  check (kind in ('brief', 'deadline', 'kpi', 'team', 'figures', 'learn', 'answered'));
+
 -- Check
 select tablename, policyname, cmd from pg_policies
  where tablename in ('maya_questions', 'maya_ignored', 'maya_policies', 'maya_policy_sections', 'maya_policy_links')

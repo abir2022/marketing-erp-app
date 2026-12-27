@@ -4748,11 +4748,14 @@
   /* ---------- MAYA's alerts (maya/alerts.js): stop, restart and list them ---------- */
   const AL = () => window.MAYAALERTS || null;
   const AL_NAME = { brief: ['Morning brief', 'সকালের ব্রিফ'], deadline: ['Report deadline reminders', 'রিপোর্টের শেষ তারিখের রিমাইন্ডার'], kpi: ['KPI deadline reminders', 'KPI-র শেষ তারিখের রিমাইন্ডার'],
-    team: ['Weekly team note', 'টিমের সাপ্তাহিক নোট'], figures: ['Figure alerts', 'হিসাবের বড় পরিবর্তনের অ্যালার্ট'] };
+    team: ['Weekly team note', 'টিমের সাপ্তাহিক নোট'], figures: ['Figure alerts', 'হিসাবের বড় পরিবর্তনের অ্যালার্ট'],
+    learn: ['Unanswered questions (weekly)', 'উত্তর না পাওয়া প্রশ্ন (সাপ্তাহিক)'], answered: ['Answers to your questions', 'আপনার প্রশ্নের উত্তর'] };
   const alName = k => T(AL_NAME[k][0], AL_NAME[k][1]);
   /* which alert a command names. English needs the alert's own name; Bangla needs an alert noun */
   function alertKind(q, o) {
     if (o) {
+      if (/উত্তর না পাওয়া/.test(o)) return 'learn';
+      if (/প্রশ্নের উত্তর/.test(o)) return 'answered';
       if (/ব্রিফ/.test(o)) return 'brief';
       if (/kpi|কেপিআই/i.test(o) && /রিমাইন্ডার|অ্যালার্ট/.test(o)) return 'kpi';
       if (/(রিপোর্ট|শেষ তারিখ)\S*\s*(রিমাইন্ডার|অ্যালার্ট)/.test(o)) return 'deadline';
@@ -4761,6 +4764,8 @@
       return '';
     }
     const remind = /\b(reminders?|alerts?|notices?|notifications?|nudges?)\b/.test(q);
+    if (/\bunanswered questions? (alerts?|notes?|reminders?|notifications?)\b|\bunanswered questions? \(?weekly\)?\b|\bweekly (unanswered )?questions? (alerts?|notes?)\b/.test(q)) return 'learn';
+    if (/\banswers to (my|your) questions\b/.test(q)) return 'answered';
     if (/\b(morning|daily) brief(ing)?s?\b|\b(the|my) brief(ing)?s?\b/.test(q)) return 'brief';
     if (/\bkpis?\b/.test(q)) return remind ? 'kpi' : '';
     if (/\b(deadline|due date|leadership report|mlr|report)s?\b/.test(q)) return remind ? 'deadline' : '';
@@ -4775,11 +4780,12 @@
   async function showAlertSettings() {
     const A = AL(); if (!A) return;
     if (A.signedIn() && A.loadedFor !== (cloudObj().me || {}).enroll) await A.reload();
-    const rows = A.KINDS.map(k => `${alName(k)} — <b>${A.muted(k) ? T('off', 'বন্ধ') : T('on', 'চালু')}</b>`);
+    const kinds = A.KINDS.filter(k => AL_NAME[k] && (k !== 'learn' || editor()));   /* the weekly questions note is for editors only */
+    const rows = kinds.map(k => `${alName(k)} — <b>${A.muted(k) ? T('off', 'বন্ধ') : T('on', 'চালু')}</b>`);
     const n = A.unseen().length;
-    const chips = A.KINDS.map(k => ({ label: (A.muted(k) ? '🔔 ' + T('Turn on: ', 'চালু: ') : '🔕 ' + T('Turn off: ', 'বন্ধ: ')) + alName(k), run: () => setAlert(k, A.muted(k)) }));
+    const chips = kinds.map(k => ({ label: (A.muted(k) ? '🔔 ' + T('Turn on: ', 'চালু: ') : '🔕 ' + T('Turn off: ', 'বন্ধ: ')) + alName(k), run: () => setAlert(k, A.muted(k)) }));
     if (n || A.list().length) chips.unshift({ label: T('🔔 See my MAYA alerts', '🔔 MAYA-র অ্যালার্ট দেখুন'), run: openAlertsTab, cls: 'solid' });
-    return ans(`<p>${T('Your alerts from MAYA:', 'MAYA-র অ্যালার্ট:')}</p>${listHtml(rows, 5)}${n ? `<p>${T(`${plural(n, 'alert')} you haven't seen yet.`, `${nB(n, 'অ্যালার্ট')} এখনো দেখেননি।`)}</p>` : ''}<p class="m-muted">${T('They appear in the 🔔 bell under “MAYA”.', 'এগুলো 🔔 বেলের “MAYA” ট্যাবে আসে।')}</p>`, { pose: 'point', chips });
+    return ans(`<p>${T('Your alerts from MAYA:', 'MAYA-র অ্যালার্ট:')}</p>${listHtml(rows, 7)}${n ? `<p>${T(`${plural(n, 'alert')} you haven't seen yet.`, `${nB(n, 'অ্যালার্ট')} এখনো দেখেননি।`)}</p>` : ''}<p class="m-muted">${T('They appear in the 🔔 bell under “MAYA”.', 'এগুলো 🔔 বেলের “MAYA” ট্যাবে আসে।')}</p>`, { pose: 'point', chips });
   }
   async function setAlert(kind, on) {
     const A = AL(); if (!A) return;
@@ -4888,6 +4894,6 @@
     setInterval(() => { if (!S.open) nudge(); }, 10 * 60 * 1000);   /* new day, end-of-day reminder, fresh badge */
     document.addEventListener('keydown', e => { if (e.altKey && (e.key === 'm' || e.key === 'M')) { e.preventDefault(); toggle(); } });
   }
-  window.MAYA = { _brief: briefData, openFile: f => openFile(f), file: () => S.file, setLang: l => { setLang(l); }, lang: () => LANG.v, live: LIVE, open: openPanel, close: closePanel, ask: t => { openPanel(); addMe(t); respond(t); }, pose, report: startReport, toEnglish, walk: k => walkStart(WALKS.find(w => w.k === k)) };
+  window.MAYA = { _brief: briefData, openFile: f => openFile(f), file: () => S.file, setLang: l => { setLang(l); }, lang: () => LANG.v, live: LIVE, open: openPanel, close: closePanel, ask: t => { openPanel(); addMe(t); respond(t); }, refreshLearning: () => Promise.all([loadLearned(true), loadPolicies(true)]), pose, report: startReport, toEnglish, walk: k => walkStart(WALKS.find(w => w.k === k)) };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   if (window.MAYAALERTS) return;
-  const KINDS = ['brief', 'deadline', 'kpi', 'team', 'figures'];
+  const KINDS = ['brief', 'deadline', 'kpi', 'team', 'figures', 'learn', 'answered'];
   const KEEP_DAYS = 30, LS = 'maya.alerts.v1';
   const A = window.MAYAALERTS = { KINDS, items: [], mutes: [], local: false, loadedFor: '', loading: null };
 
@@ -124,7 +124,7 @@
   /* ---------- the bell's MAYA tab ---------- */
   window.mayaAlertLoad = load;
   window.mayaAlertCount = () => (on() ? unseen().length : 0);
-  const ICON = { brief: '☀️', deadline: '📅', kpi: '🎯', team: '👥', figures: '📈' };
+  const ICON = { brief: '☀️', deadline: '📅', kpi: '🎯', team: '👥', figures: '📈', learn: '📝', answered: '💬' };
   const BTN = { en: 'Open', bn: 'খুলুন' };
   function when(a) { try { const d = new Date(a.created_at); return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
   window.mayaAlertTabHtml = function () {
@@ -151,7 +151,10 @@
     if (!x) return;
     const close = () => { const root = document.querySelector('#modalRoot'); if (root) root.innerHTML = ''; document.body.classList.remove('modal-open'); };
     close();
-    if (x.maya && window.MAYA) { MAYA.ask(x.maya); return; }
+    if (x.maya && window.MAYA) {   /* fresh taught answers and policies first: the follow-up's answer may be minutes old */
+      Promise.resolve(MAYA.refreshLearning ? MAYA.refreshLearning().catch(() => null) : null).then(() => MAYA.ask(x.maya));
+      return;
+    }
     if (x.cal && typeof goto === 'function') {
       const d = typeof parseLocalDate === 'function' ? parseLocalDate(x.cal) : null;
       if (d && typeof ui !== 'undefined') ui.calMonth = { year: d.getFullYear(), month: d.getMonth() };
@@ -359,7 +362,52 @@
     };
   }
 
-  const RULES = { brief: ruleBrief, mlr: ruleMlr, kpi: ruleKpi, team: ruleTeam, figures: ruleFigures };
+  /* ---------- MAYA learns (supabase/maya_learning.sql): the weekly note for editors, and answers for the asker ---------- */
+  const dMonEn = ds => +ds.slice(8, 10) + ' ' + MON_EN[+ds.slice(5, 7) - 1].slice(0, 3);
+  const dMonBn = ds => bnN(+ds.slice(8, 10)) + ' ' + MON_BN[+ds.slice(5, 7) - 1];
+  const localStart = ds => new Date(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10)).toISOString();
+  async function ruleLearn(ctx) {
+    const m = ctx.me;
+    if (!m || !(m.role === 'admin' || m.function_key === 'sp') || !window.MAYALEARN) return null;
+    const w = MAYALEARN.weekSpan(ctx.today), lo = localStart(w.from), hi = new Date(new Date(localStart(addDaysIso(w.to, 1))).getTime() - 1).toISOString();
+    const q = await cloud.sb.from('maya_questions').select('id,question,qkey,status,created_at').gte('created_at', lo).lte('created_at', hi).limit(2000);
+    if (q.error) return null;   /* before the SQL: no status column */
+    const rows = (q.data || []).filter(x => x.status && x.status !== 'ignored');
+    let bad = 0;
+    if (m.role === 'admin') {
+      const f = await cloud.sb.from('maya_feedback').select('id,vote,created_at').eq('vote', -1).gte('created_at', lo).lte('created_at', hi).limit(2000);
+      if (!f.error) bad = (f.data || []).length;
+    }
+    if (!rows.length && !bad) return null;
+    const by = {}, said = {};
+    rows.forEach(x => { const k = x.qkey || String(x.question || '').toLowerCase().trim(); by[k] = (by[k] || 0) + 1; if (!said[k]) said[k] = x.question; });
+    const top = Object.keys(by).sort((a, b) => by[b] - by[a]).slice(0, 5);
+    const line = k => `“${escA(said[k])}”${by[k] > 1 ? ' ×' + by[k] : ''}`;
+    return {
+      key: 'learn:' + w.from, kind: 'learn',
+      title: { en: plEn(rows.length, 'question') + " I couldn't answer last week" + (bad ? ', ' + plEn(bad, 'answer') + ' rated 👎' : ''),
+        bn: `গত সপ্তাহে ${bnN(rows.length)}টি প্রশ্নের উত্তর দিতে পারিনি` + (bad ? `, ${bnN(bad)}টি উত্তরে 👎` : '') },
+      body: top.length ? { en: top.map(line).join('<br>'), bn: top.map(line).join('<br>') } : null,
+      action: { maya: 'unanswered questions' }
+    };
+  }
+  async function ruleAnswered(ctx) {
+    const m = ctx.me;
+    if (!m || !m.enroll) return null;
+    const since = new Date((ctx.now || new Date()).getTime() - 30 * 864e5).toISOString();
+    const r = await cloud.sb.from('maya_questions').select('id,question,qkey,status,created_at,settled_at,enroll').eq('enroll', m.enroll).in('status', ['answered', 'linked']).gte('settled_at', since).limit(100);
+    if (r.error) return null;   /* before the SQL: no status column */
+    const latest = {};   /* the same question asked twice gets one follow-up */
+    (r.data || []).filter(x => x.enroll === m.enroll && x.settled_at && x.question).forEach(x => { const k = x.qkey || x.question; if (!latest[k] || x.created_at > latest[k].created_at) latest[k] = x; });
+    return Object.keys(latest).map(k => {
+      const x = latest[k], ds = isoOf(new Date(x.created_at)), q = String(x.question);
+      return { key: 'answered:' + x.id, kind: 'answered',
+        title: { en: `You asked “${q}” on ${dMonEn(ds)}. Here's the answer now.`, bn: `আপনি ${dMonBn(ds)} জিজ্ঞেস করেছিলেন “${q}”। এখন উত্তর আছে।` },
+        body: null, action: { maya: q } };
+    });
+  }
+
+  const RULES = { brief: ruleBrief, mlr: ruleMlr, kpi: ruleKpi, team: ruleTeam, figures: ruleFigures, learn: ruleLearn, answered: ruleAnswered };
   const todayIso = () => (typeof todayISO === 'function' ? todayISO() : new Date().toISOString().slice(0, 10));
   /* work out and store the alerts due now; keys made in this run. Without an argument it runs at most hourly. */
   async function run(now) {
@@ -383,5 +431,5 @@
   const isoOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   A.afterLoad = () => run();
 
-  Object.assign(A, { reload, load, add, list, unseen, markSeen, mute, muted, pick, lang, run, rules: RULES, signedIn: () => on() });
+  Object.assign(A, { reload, load, add, list, unseen, markSeen, mute, muted, pick, lang, run, runAction, rules: RULES, signedIn: () => on() });
 })();
