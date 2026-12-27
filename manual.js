@@ -182,7 +182,7 @@
       stack([['KPI achievement', 60, 'g'], ['Task delivery', 25, 'p'], ['Supervisor assessment', 15, 'v']], 'The Monthly score. A part that cannot be measured yet is left out and the score is marked provisional.')],
     steps: ['**Employee:** fill in the achievement, add activities with links, press **Submit KPI report**.', '**Supervisor:** Team approvals → approve, or ask for a revision with a note. Rate each person on five points for the assessment part.', '**Admin or Strategic Planning:** Month lock → choose the month → **Lock approved KPIs**. To correct a locked KPI, write a reason and press **Reopen**.'],
     ex: ['How one KPI scores', ['Target 200 leads, achieved 180: 180 ÷ 200 = **90%**.', 'Weight 30%: 90% × 30 = **27 points** of the 100 KPI points.', 'Had Nila reached 240, the KPI would still give 30: each KPI is capped at its weight.', 'With 85% on KPIs, 80% on tasks and 4 of 5 from her supervisor: 51 + 20 + 12 = **83**.']],
-    admin: ['A supervisor going away can name a **delegate** on Team approvals for up to 90 days.', 'Friday and Saturday are not working days in the 3-day limit. Public holidays are not excluded yet.'],
+    admin: ['A supervisor going away can name a **delegate** from their own team on Team approvals for up to 90 days.', 'Friday and Saturday are not working days in the 3-day limit. Public holidays are not excluded yet.'],
     fix: [['“No KPIs set for you yet”', 'Add them in Admin Panel → Employee KPIs.'], ['Reporting is closed', 'It opens on day 27 of the month and stays open to the 26th of the next month.'], ['Approved KPIs only partly count', 'Once approvals are recorded for a month, only approved KPIs count. The rest wait for the supervisor.']]
   });
 
@@ -262,7 +262,7 @@
 
   add('brand', 'Function operations', 'Brand registers', {
     v: 'gateway', who: 'Brand Custodians for their own brands, their approver, System Admin',
-    p: 'Four registers for the Brand function: the yearly brand gateway, the sales demarcation, campaigns, and commissions and offers. The Marketing Led Revenue form takes its zones and campaigns from here.',
+    p: 'Four registers for the Brand function: the yearly brand gateway (a custodian sees and edits only the brands whose record names them or their direct reports, and pastes the file links there), the sales demarcation, campaigns, and commissions and offers. The Marketing Led Revenue form takes its zones and campaigns from here.',
     fig: [flow([['G0 Register', 'The brand gets a record', 'n'], ['G1 Plan', 'Brand plan', 'p'], ['G2 Evidence', 'Guideline, ICP, knowledge base, audit', 'a'], ['G3 Review', 'Yearly review', 'v'], ['G4 Renew', 'Active for the year', 'g']], 'Brand Custodian Gateway: one record per SBU.'),
       tree([[['Zone: North', 'p']], [['Region: N-1', 'p'], ['Region: N-2', 'p']], [['Area: N-1-A', 'n'], ['Area: N-1-B', 'n']], [['Territory', 'n'], ['Territory', 'n']]], 'Demarcation: from the brand’s highest level down. A brand that covers the whole country uses the Single Point of Demarcation.'),
       screen('Campaign Register', [{ n: 1, stats: [['Registered', '8'], ['Running today', '3', 'g']] }, { n: 2, table: ['ID', 'Name', 'Type', 'Valid', 'Demarcation and budget (BDT)'], rows: [['XX-MC-26-0001', 'Winter dealer push', 'BTL', '1 Dec – 31 Jan', 'North: 1,00,000']] }],
@@ -322,7 +322,7 @@
     p: 'Two lists: official documents of the department, and the evidence people attached to their activities.',
     fig: [screen('Evidence & Documented Information', [{ n: 1, tabs: ['Document register', 'Submitted by employees'] }, { n: 2, table: ['Document', 'Category', 'Owner', 'Last refreshed', 'Status'], rows: [['Brand guideline, Brand X', '{p:Brand}', 'Samira', '10 Jan', '{g:Current}'], ['Price list, sample', '{p:Sales}', 'Tareq', '2 Aug', '{a:Due soon}']] }],
       ['Switch between official documents and employees’ evidence.', 'The oldest documents come first, so what needs refreshing is on top.'])],
-    steps: ['Document register → **+ Document**: title, category, owner and link.', 'After updating a document, edit its line and set **Last refreshed**.', 'Submitted by employees: open links to spot-check them.'],
+    steps: ['Document register → **+ Document**: title, category, owner and link.', 'After updating a document, edit its line and set **Last refreshed**.', 'Submitted by employees: open links to spot-check them. Employees see only this tab, with their own files and their teammates\' files (for Brand, the people on the same brands).'],
     ex: ['Asking for missing evidence', ['Ask MAYA “activities without evidence this week”.', 'Press **Ask for evidence** beside Nila’s activity.', 'She gets it in Notifications → Evidence, adds the link, and the request closes by itself.']],
     admin: ['Evidence is a link. If the file is deleted or made private, the proof is gone. Ask people to use shared company folders.'],
     fix: [['An employee’s evidence is not listed', 'They wrote a note instead of a link, or did not save the activity.']]
