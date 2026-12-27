@@ -5,6 +5,8 @@
 --   * submit_requests:    one request for a month (message, guideline PDF, who it went to)
 --   * submit_request_to:  one row per recipient (opened, reminded)
 --   * bucket submit-guides: the guideline PDFs (private; recipients read their own request's)
+--   The app no longer uploads PDFs: the guide is built in, and the email PDF is
+--   guides/AR-MMS-submit-guide.pdf. pdf_path/pdf_name and the bucket stay, unused.
 -- Senders ("editors") are the System Admin and Strategic Planning.
 -- ===========================================================================
 

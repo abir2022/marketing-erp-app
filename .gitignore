@@ -12,6 +12,7 @@ All Marketing/
 AKIJ_Marketing_Management_System_App.html
 index_backup_original.html
 *.pdf
+!guides/*.pdf
 *.docx
 SKILL*.md
 

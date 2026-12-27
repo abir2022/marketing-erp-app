@@ -1,23 +1,32 @@
 /* =========================================================================
    Request to submit — loaded after kpi.js.
    The System Admin and Strategic Planning ("editors") send one request for a
-   month to all of Marketing or chosen teams, with a guideline PDF:
+   month to all of Marketing or chosen teams. The how-to guide is built in
+   (and shipped as guides/AR-MMS-submit-guide.pdf for email):
      * Brand Custodians and PR: 1) Marketing Led Revenue for each SBU, 2) KPIs.
      * Everyone else: KPIs only (their Marketing Led Revenue fills in from the
        Brand and PR reports for their SBUs).
    Each recipient sees it in the bell and on the dashboard; the sender tracks
    who is done. Done is read from data MMS already has (mlr_status, mlr_cover,
-   kpi_approvals). Email goes out from the sender's own mail app.
-   Tables and bucket: supabase/submit_requests.sql.
+   kpi_approvals). Email goes out from the sender's own mail app, with the
+   guide PDF attached by hand. Tables: supabase/submit_requests.sql.
    ========================================================================= */
 (function () {
   'use strict';
   const CONTACT = 'Problems? Contact Md. Abir Ul Islam, abirul.islam@akijresource.com';
   const SQL_MSG = 'Run supabase/submit_requests.sql in Supabase first.';
-  const BUCKET = 'submit-guides', MAX_BYTES = 10 * 1024 * 1024;
+  const GUIDE_PDF = 'guides/AR-MMS-submit-guide.pdf';   /* made from docs/guides/submit-guide.html */
+  /* the how-to steps: the same words as the PDF guide */
+  const GUIDE = {
+    signin: 'Sign in to AR MMS: press “Continue with Google (company account)” and choose your @akijresource.com account, or type your company email and password. No password yet? Press “First time? Create your password”.',
+    brand: 'Marketing Led Revenue (by the 5th): open Marketing Led Revenue in the menu and press “Submit Brand (offline + digital)”. For each SBU you cover, enter the month’s total sales and gross profit %, and the expense of each registered campaign or offer for the month (0 if none). Press “Submit to” your supervisor.',
+    pr: 'Marketing Led Revenue (by the 5th): open Marketing Led Revenue in the menu and press “Submit PR”. Tick each SBU; for each, list the PR activities with what they cost, the sales they brought and an evidence link, or tick “No marketing-led revenue this month”. Press “Submit to” your supervisor.',
+    kpi: 'KPIs: open My KPIs → Submit KPIs. For each KPI enter the achievement, add a row for each activity with an evidence link, and fill in the plan for the next 3 months where it is asked. Press “Submit KPI report”.',
+    after: 'Your supervisor signs it off. If they ask for a change, the bell tells you: fix it and send it again.'
+  };
   const fresh = () => ({
     adm: { rows: null, busy: false, err: '', missing: false, loaded: false, to: {}, data: {}, open: null, filter: 'all', email: null },
-    draft: null, file: null, sending: false,
+    draft: null, sending: false,
     data: {}, toRows: {}, mine: { loaded: false, missing: false, req: null, to: null }
   });
   const R = window.REQS = Object.assign(fresh(), {});
@@ -38,11 +47,10 @@
   const people = n => n + ' ' + (n === 1 ? 'person' : 'people');
   function defaultMessage(label) {
     return 'Dear colleague,\n\n'
-      + 'Please submit your ' + label + ' reports in AR MMS (sign in with your company account).\n\n'
-      + 'Brand Custodians and PR: first submit your Marketing Led Revenue for each SBU you cover (Marketing Led Revenue page, by the 5th), then your KPIs (My KPIs).\n'
-      + 'Everyone else: submit your KPIs (My KPIs). Your Marketing Led Revenue fills in from the Brand and PR reports for your SBUs.\n\n'
-      + 'The attached guideline explains each step.\n\n'
-      + CONTACT;
+      + 'Please submit your ' + label + ' reports in AR MMS.\n\n'
+      + 'Brand Custodians and PR: first your Marketing Led Revenue for each SBU you cover, by the 5th, then your KPIs.\n'
+      + 'Everyone else: your KPIs. Your Marketing Led Revenue fills in from the Brand and PR reports for your SBUs.\n\n'
+      + 'Thank you.';
   }
   function teams() {
     const t = Object.keys(FN_KEYS).map(k => ({ key: k, label: FN_KEYS[k] }));
@@ -58,9 +66,6 @@
     if (!R.draft) { const m = lastMonth(); R.draft = { month: m, aud: 'all', teams: [], msg: defaultMessage(monthLabel(m)), edited: false }; }
     return R.draft;
   }
-  const isPdf = f => !!f && (f.type === 'application/pdf' || (!f.type && /\.pdf$/i.test(f.name || '')));
-  const safeName = n => { let s = String(n || 'guideline.pdf').replace(/[^\w.\- ()]+/g, '_').replace(/^\.+/, '').slice(-120); if (!/\.pdf$/i.test(s)) s += '.pdf'; return s; };
-  const sizeTxt = b => b >= 1048576 ? (Math.round(b / 104857.6) / 10) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
   function refresh() { if (typeof ui !== 'undefined' && (ui.view === 'admin' || ui.view === 'requests')) renderView(); }
 
   /* ---------- sender: load ---------- */
@@ -101,8 +106,7 @@
       <p class="muted" style="margin:0 0 12px">Brand Custodians and PR are asked for their Marketing Led Revenue first, then their KPIs. Everyone else is asked for their KPIs only. Nothing is sent until you press a send button.</p>
       <div class="form-grid">
         <div class="field"><label for="reqMonth">Reports for</label><input type="month" id="reqMonth" class="input" value="${esc(d.month)}"></div>
-        <div class="field"><label for="reqPdf">Guideline PDF (10 MB at most)</label><input type="file" id="reqPdf" accept="application/pdf,.pdf">
-          <small class="muted" id="reqPdfName">${R.file ? esc(R.file.name) + ' · ' + esc(sizeTxt(R.file.size)) : 'No file attached yet.'}</small></div>
+        <div class="field"><label>How-to guide</label><small class="muted">Built in: each person sees the steps for their role. For email, download the <a href="${GUIDE_PDF}" download>guide PDF</a> and attach it.</small></div>
         <div class="field span-2"><label>Who gets it</label>
           <div style="display:flex;gap:16px;flex-wrap:wrap">
             <label><input type="radio" name="reqAud" value="all"${all ? ' checked' : ''}> All Marketing</label>
@@ -225,68 +229,93 @@
     });
   }
 
-  /* ---------- send by email: the sender's own mail app, PDF attached by hand ---------- */
-  const LINK_MAX = 1800;
+  /* ---------- send by email: the sender's own mail app, guide PDF attached by hand ---------- */
+  const GMAIL_MAX = 8000, MAILTO_MAX = 1800;   /* Gmail takes long links; Outlook and mail apps stop near 2,000 characters */
+  function emailText(req) {
+    const url = location.origin + '/';
+    const text = String(req.message || '').trim() + '\n\n'
+      + 'Open AR MMS: ' + url + '\n\n'
+      + 'How to submit\n'
+      + '1. ' + GUIDE.signin + '\n'
+      + '2. Brand Custodians — ' + GUIDE.brand + '\n'
+      + '   PR — ' + GUIDE.pr + '\n'
+      + '3. Everyone — ' + GUIDE.kpi + '\n'
+      + GUIDE.after + '\n\n'
+      + 'The guideline PDF is attached.\n\n'
+      + CONTACT;
+    const P = 'margin:0 0 12px;font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#1f2937';
+    const LI = 'margin:0 0 8px';
+    const html = '<div style="' + P + '">'
+      + '<h2 style="margin:0 0 12px;font-size:18px;color:#1d4ed8">AR MMS: ' + esc(monthLabel(req.month)) + ' reports</h2>'
+      + String(req.message || '').trim().split(/\n{2,}/).map(par => '<p style="' + P + '">' + esc(par).replace(/\n/g, '<br>') + '</p>').join('')
+      + '<p style="' + P + '"><a href="' + esc(url) + '" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;padding:9px 18px;border-radius:6px;font-weight:bold">Open AR MMS</a></p>'
+      + '<h3 style="margin:16px 0 8px;font-size:15px">How to submit</h3>'
+      + '<ol style="margin:0 0 12px;padding-left:22px">'
+      + '<li style="' + LI + '">' + esc(GUIDE.signin) + '</li>'
+      + '<li style="' + LI + '"><b>Brand Custodians:</b> ' + esc(GUIDE.brand) + '<br><b>PR:</b> ' + esc(GUIDE.pr) + '</li>'
+      + '<li style="' + LI + '"><b>Everyone:</b> ' + esc(GUIDE.kpi) + '</li></ol>'
+      + '<p style="' + P + '">' + esc(GUIDE.after) + '</p>'
+      + '<p style="' + P + '">The guideline PDF is attached.</p>'
+      + '<p style="' + P + ';color:#6b7280">Problems? Contact Md. Abir Ul Islam, <a href="mailto:abirul.islam@akijresource.com">abirul.islam@akijresource.com</a></p></div>';
+    return { text, html };
+  }
   function emailLinks(req, rows) {
     const addrs = [], none = [];
     (rows || []).forEach(t => { const p = personOf(t.enroll); const a = p && String(p.email || '').trim(); if (a) { if (addrs.indexOf(a) === -1) addrs.push(a); } else none.push((p && p.name) || t.enroll); });
     const bcc = addrs.join(','), subject = 'AR MMS: please submit your ' + monthLabel(req.month) + ' reports';
-    const body = String(req.message || '').trim() + '\n\nOpen AR MMS: ' + location.origin + '/' + '\n\nThe guideline PDF is attached.';
-    const enc = encodeURIComponent;
-    let gmail = 'https://mail.google.com/mail/?view=cm&fs=1&bcc=' + enc(bcc) + '&su=' + enc(subject) + '&body=' + enc(body);
-    let mailto = 'mailto:?bcc=' + enc(bcc) + '&subject=' + enc(subject) + '&body=' + enc(body);
-    const tooLong = gmail.length > LINK_MAX || mailto.length > LINK_MAX;
-    if (tooLong) { gmail = null; mailto = null; }
-    return { gmail, mailto, bcc, subject, body, tooLong, none };
+    const T = emailText(req), enc = encodeURIComponent;
+    /* the links carry the addresses and subject; the formatted message is pasted in */
+    let gmail = 'https://mail.google.com/mail/?view=cm&fs=1&bcc=' + enc(bcc) + '&su=' + enc(subject);
+    let mailto = 'mailto:?bcc=' + enc(bcc) + '&subject=' + enc(subject);
+    if (gmail.length > GMAIL_MAX) gmail = null;
+    if (mailto.length > MAILTO_MAX) mailto = null;
+    return { gmail, mailto, bcc, subject, body: T.text, text: T.text, html: T.html, tooLong: !gmail && !mailto, none };
   }
   function emailCard(q, rows) {
     const d = draft();
     const req = q || { month: d.month + '-01', message: d.msg };
     const L = emailLinks(req, rows || pool(d).map(e => ({ enroll: e.enroll })));
     R.adm.lastEmail = L;
-    const pdfLine = q ? (q.pdf_path ? `<button type="button" class="btn sm" data-action="req-dl" data-id="${esc(q.id)}">⬇ Download the PDF</button>` : '')
-      : (R.file ? `<span class="muted">Attach ${esc(R.file.name)} (the file you chose above).</span>` : '<span class="muted">Choose the guideline PDF above, then attach it.</span>');
+    const n = L.bcc ? L.bcc.split(',').length : 0;
+    const li = 'style="margin:0 0 8px"';
     return `<div class="callout req-email" style="display:block;margin:0 0 12px">
       <strong>Send by email from your own mail</strong>
-      <p style="margin:4px 0">Bcc: ${esc(people(L.bcc ? L.bcc.split(',').length : 0))} · Subject: ${esc(L.subject)}</p>
-      <p style="margin:4px 0"><strong>Attach the guideline PDF before sending.</strong> ${pdfLine}</p>
-      ${L.tooLong ? '<p style="margin:4px 0">The list is too long for a link: copy the addresses and the message into a new email instead.</p>' : ''}
-      <div style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0">
-        ${L.tooLong ? '' : `<a class="btn sm primary" target="_blank" rel="noopener" href="${esc(L.gmail)}">Open in Gmail</a><a class="btn sm" href="${esc(L.mailto)}">Open in Outlook / mail app</a>`}
-        <button type="button" class="btn sm" data-action="req-copy-addr">Copy addresses</button>
-        <button type="button" class="btn sm" data-action="req-copy-msg">Copy message</button>
-      </div>
+      <p style="margin:4px 0">Bcc: ${esc(people(n))} · Subject: ${esc(L.subject)}</p>
+      <ol style="margin:6px 0 6px 18px;padding:0">
+        <li ${li}><a class="btn sm" href="${GUIDE_PDF}" download="AR-MMS-submit-guide.pdf">⬇ Download guideline PDF</a></li>
+        <li ${li}><button type="button" class="btn sm" data-action="req-copy-msg">Copy formatted message</button> <span class="muted">The month, the Open AR MMS link, the steps and the contact, with headings and bold.</span></li>
+        <li ${li}>${L.gmail ? `<a class="btn sm primary" target="_blank" rel="noopener" href="${esc(L.gmail)}">Open in Gmail</a> ` : ''}${L.mailto ? `<a class="btn sm" href="${esc(L.mailto)}">Open in Outlook / mail app</a> ` : ''}<button type="button" class="btn sm" data-action="req-copy-addr">Copy addresses</button>
+          ${L.gmail && !L.mailto ? '<br><span class="muted">Too many addresses for the mail app link: copy the addresses into Bcc instead.</span>' : ''}${L.tooLong ? '<br><span class="muted">Too many addresses for a link: copy them into Bcc.</span>' : ''}</li>
+        <li ${li}>In the new email, paste the message, attach the PDF and press send.</li>
+      </ol>
       ${L.none.length ? `<p class="muted" style="margin:4px 0">No email on file: ${esc(L.none.join(', '))}. They still get it in MMS.</p>` : ''}
-      <p class="muted" style="margin:4px 0">Nothing is sent from MMS: your mail app opens with the email written, and you press send there.</p></div>`;
+      <p class="muted" style="margin:4px 0">Nothing is sent from MMS: you send it from your own mail.</p></div>`;
   }
   async function copy(text, what) {
     try { await navigator.clipboard.writeText(text); toast(what + ' copied.', 'success'); }
     catch (e) { toast('Could not copy. Select and copy it by hand.', 'warning'); }
   }
-  async function download(id) {
-    const q = (R.adm.rows || []).find(x => String(x.id) === String(id));
-    if (!q || !q.pdf_path) return;
-    const w = window.open('', '_blank');
-    const s = await cloud.sb.storage.from(BUCKET).createSignedUrl(q.pdf_path, 3600, { download: q.pdf_name || 'guideline.pdf' });
-    if (s.error || !s.data) { if (w && w.close) w.close(); toast(errText(s.error, 'Could not get the PDF.'), 'danger'); return; }
-    if (w && !w.closed) w.location = s.data.signedUrl; else window.location.href = s.data.signedUrl;
+  /* rich copy: pasted into Gmail or Outlook it keeps its headings, bold and link */
+  async function copyRich(L) {
+    try {
+      if (!window.ClipboardItem || !navigator.clipboard.write) throw new Error('no rich copy');
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([L.html || ''], { type: 'text/html' }), 'text/plain': new Blob([L.text || ''], { type: 'text/plain' }) })]);
+      toast('Message copied. Paste it into the email.', 'success');
+    } catch (e) { copy(L.text || '', 'Message'); }
   }
 
   /* ---------- sender: send in MMS ---------- */
   async function send() {
     if (R.sending || !editor()) return;
-    const d = draft(), f = R.file;
-    if (!f) { toast('Attach the guideline PDF first.', 'warning'); return; }
-    if (!isPdf(f) || f.size > MAX_BYTES) { toast('Attach a PDF of 10 MB or less.', 'warning'); return; }
+    const d = draft();
     const ppl = pool(d);
     if (!ppl.length) { toast('Choose at least one team.', 'warning'); return; }
     if (!/^\d{4}-\d{2}$/.test(d.month)) { toast('Choose the month first.', 'warning'); return; }
     const msg = String(d.msg || '').trim().slice(0, 4000);
     if (!msg) { toast('Write the message first.', 'warning'); return; }
     R.sending = true; refresh();
-    let req = null, path = '';
+    let req = null;
     const undo = async () => {
-      if (path) { try { await cloud.sb.storage.from(BUCKET).remove([path]); } catch (e) { /* best effort */ } }
       if (req) { try { await cloud.sb.from('submit_requests').delete().eq('id', req.id); } catch (e) { /* best effort */ } }
     };
     try {
@@ -294,19 +323,13 @@
       if (ins.error) throw ins.error;
       req = (ins.data || [])[0];
       if (!req) throw new Error('Could not create the request.');
-      const name = safeName(f.name), p = req.id + '/' + name;
-      const up = await cloud.sb.storage.from(BUCKET).upload(p, f, { contentType: 'application/pdf', upsert: false });
-      if (up.error) throw up.error;
-      path = p;
-      const u = await cloud.sb.from('submit_requests').update({ pdf_path: p, pdf_name: name }).eq('id', req.id);
-      if (u.error) throw u.error;
       const rows = ppl.map(e => ({ request_id: req.id, enroll: e.enroll }));
       for (let i = 0; i < rows.length; i += 500) {
         const t = await cloud.sb.from('submit_request_to').insert(rows.slice(i, i + 500));
         if (t.error) throw t.error;
       }
       toast('Request sent to ' + people(rows.length) + '.', 'success');
-      R.draft = null; R.file = null;
+      R.draft = null;
       R.adm.loaded = false;
     } catch (e) {
       await undo();
@@ -408,15 +431,6 @@
     m.to.seen_at = at;
     if (typeof renderOrdersBell === 'function') renderOrdersBell();
   }
-  async function openGuide() {
-    const q = R.mine && R.mine.req;
-    if (!q || !q.pdf_path) { toast('This request has no guideline attached.', 'warning'); return; }
-    const w = window.open('', '_blank');   /* opened now, before the wait, so the browser allows it */
-    const s = await cloud.sb.storage.from(BUCKET).createSignedUrl(q.pdf_path, 3600);
-    if (s.error || !s.data || !s.data.signedUrl) { if (w && w.close) w.close(); toast(errText(s.error, 'Could not open the guideline.'), 'danger'); return; }
-    if (w && !w.closed) w.location = s.data.signedUrl; else window.location.href = s.data.signedUrl;
-    markSeen();
-  }
 
   /* ---------- recipient: what they see ---------- */
   const tick = on => on ? '<span class="req-tick" style="color:var(--success,#15803d);font-weight:700">✓</span> ' : '';
@@ -438,13 +452,21 @@
     }
     return `<ul style="list-style:none;padding:0;margin:8px 0">${h}</ul>`;
   }
+  function guideHtml() {
+    const fn = cloud.me && cloud.me.function_key;
+    const steps = [GUIDE.signin].concat(fn === 'brand' ? [GUIDE.brand] : fn === 'pr' ? [GUIDE.pr] : [], [GUIDE.kpi]);
+    return `<details class="req-guide" style="margin:0 0 8px"><summary style="cursor:pointer;font-weight:600">How to submit</summary>
+      <ol style="margin:6px 0 4px 18px;padding:0">${steps.map(t => `<li style="margin:0 0 6px">${esc(t)}</li>`).join('')}</ol>
+      <p class="muted" style="margin:0">${esc(GUIDE.after)}</p></details>`;
+  }
   function cardInner(q, withMessage) {
     return `<h3 style="margin:0 0 2px">📋 ${esc(monthLabel(q.month))} reports</h3>
       <p class="muted" style="margin:0">Please submit these in AR MMS.</p>
       ${stepsHtml(q)}
+      ${guideHtml()}
       ${withMessage && q.message ? `<details style="margin:0 0 8px"><summary>Message</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(q.message)}</p></details>` : ''}
       <div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center">
-        ${q.pdf_path ? '<button type="button" class="btn sm" data-action="req-pdf">📄 Guideline (PDF)</button>' : ''}
+        <a class="btn sm" href="${GUIDE_PDF}" target="_blank" rel="noopener" data-req-guide="1">📄 Guide as PDF</a>
         <small class="muted">${esc(CONTACT)}</small></div>`;
   }
   function bannerHtml() {
@@ -467,16 +489,16 @@
     const a = el.dataset.action;
     const id = el.dataset.id ? (isNaN(+el.dataset.id) ? el.dataset.id : +el.dataset.id) : null;
     if (a === 'req-send') send();
-    else if (a === 'req-pdf') openGuide();
     else if (a === 'req-open') { R.adm.open = R.adm.open === id ? null : id; R.adm.email = null; refresh(); }
     else if (a === 'req-remind') remind(id);
     else if (a === 'req-close') closeReq(id);
     else if (a === 'req-email') { R.adm.open = id; R.adm.email = R.adm.email === id ? null : id; refresh(); }
     else if (a === 'req-email-draft') { R.adm.email = R.adm.email === 'draft' ? null : 'draft'; refresh(); }
     else if (a === 'req-copy-addr') copy((R.adm.lastEmail || {}).bcc || '', 'Addresses');
-    else if (a === 'req-copy-msg') { const L = R.adm.lastEmail || {}; copy((L.subject || '') + '\n\n' + (L.body || ''), 'Message'); }
-    else if (a === 'req-dl') download(id);
+    else if (a === 'req-copy-msg') copyRich(R.adm.lastEmail || {});
   });
+  /* opening the guide counts as having seen the request (the link itself opens the file) */
+  document.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('[data-req-guide]')) markSeen(); });
   function onField(e) {
     const t = e.target;
     if (t && t.id === 'reqOnlyOpen' && e.type === 'change') { R.adm.filter = t.checked ? 'open' : 'all'; refresh(); return; }
@@ -487,12 +509,6 @@
     } else if (t.id === 'reqMsg') { d.msg = t.value; d.edited = true; }
     else if (t.name === 'reqAud') { d.aud = t.value === 'teams' ? 'teams' : 'all'; document.querySelectorAll('.req-team').forEach(c => { c.disabled = d.aud === 'all'; }); }
     else if (t.classList.contains('req-team')) { d.teams = Array.prototype.filter.call(document.querySelectorAll('.req-team'), c => c.checked).map(c => c.value); }
-    else if (t.id === 'reqPdf') {
-      const f = t.files && t.files[0];
-      R.file = f || null;
-      const n = document.getElementById('reqPdfName');
-      if (n) n.textContent = f ? f.name + ' · ' + sizeTxt(f.size) + (isPdf(f) && f.size <= MAX_BYTES ? '' : ' — attach a PDF of 10 MB or less') : 'No file attached yet.';
-    }
     const c = document.getElementById('reqCount'); if (c) c.textContent = countText(d);
   }
   document.addEventListener('input', onField);
