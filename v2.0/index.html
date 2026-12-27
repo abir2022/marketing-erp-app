@@ -9193,7 +9193,18 @@ function evChip(label, ok) {
   return `<span class="badge ${ok ? 'success' : 'neutral'}" title="${esc(label + (ok ? ' — attached' : ' — missing'))}">${esc(label)} ${ok ? '✓' : '—'}</span>`;
 }
 
+/* Gateway numbers run 1…n with no repeats. A record whose number is missing, repeated or past the end
+   takes the lowest free number, in list order. Fixed when someone who can edit the Gateway opens it. */
+function gwFixNumbers() {
+  const list = state.sbus || [], n = list.length, seen = new Set(), bad = [];
+  list.forEach(x => { const k = Number(x.no); if (!k || k > n || seen.has(k)) bad.push(x); else seen.add(k); });
+  if (!bad.length) return false;
+  let k = 1;
+  bad.forEach(x => { while (seen.has(k)) k++; x.no = k; seen.add(k); });
+  return true;
+}
 function renderGateway() {
+  if (canWriteDoc('brand') && gwFixNumbers()) save();
   const mk = marketingMetrics();
   const q = F('gateway.q').toLowerCase();
   const fSector = F('gateway.sector');
