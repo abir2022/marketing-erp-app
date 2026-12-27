@@ -740,16 +740,18 @@
     if (actFn) { S.fbQ = null; return actFn(); }
     let polCmd = null; try { polCmd = kbPolicyLib(q0); } catch (e) { polCmd = null; }
     if (polCmd) { S.fbQ = null; return polCmd(); }
-    if (!(navCue && !POLICY_WORD.test(t))) {   /* "where is …" stays navigation */
-      let ph = null; try { ph = policyHit(t, orig); } catch (e) { ph = null; }
-      if (ph) { S.fbSrc = 'policy'; return answerPolicy(ph); }
-    }
+    /* the library: a question an editor linked, one naming a policy, or a full match is answered now; any other match
+       waits until MAYA's own answers (reports, tasks, team, search) have had their turn. "where is …" stays navigation. */
+    let ph = null;
+    if (!(navCue && !POLICY_WORD.test(t))) { try { ph = policyHit(t, orig); } catch (e) { ph = null; } }
+    if (ph && (ph.kind === 'link' || ph.full || POLICY_WORD.test(t))) { S.fbSrc = 'policy'; return answerPolicy(ph); }   /* full: every word of the question is in the section */
     let early = null; try { early = kbVoice(q0) || kbWalk(q0) || kbFollowUp(q0) || kbTeam(q0) || kbReports(q0); } catch (e) { early = null; }
     if (early) { S.fbSrc = 'kb'; return early(); }
     let doFn = null; try { doFn = kbDo(q0); } catch (e) { doFn = null; }
     if (doFn) { S.fbQ = null; return doFn(); }
     let srch = null; try { srch = kbSearch(q0) || kbDay(q0); } catch (e) { srch = null; }
     if (srch) return srch();
+    if (ph && bi.s < 2) { S.fbSrc = 'policy'; return answerPolicy(ph); }   /* a clear MAYA intent ("report a problem") keeps its action */
     if (navCue && bp.s >= 2) { S.fbSrc = 'place'; return answerPlace(bp, places); }
     if (bi.k === 'report' && bi.s >= 2 && !(navCue && bp.s >= 1.4)) return startReport(text);
     S.fbSrc = 'kb';
@@ -1506,7 +1508,7 @@
     const m1 = L.matchSection(t, POL.sections);
     const m2 = orig && orig.trim() !== t.trim() ? L.matchSection(orig, POL.sections) : null;
     const m = m1 && m2 ? (m2.score >= m1.score ? m2 : m1) : (m1 || m2);
-    return m ? { kind: 'match', section: m.section, policy: m.section.policy, para: m.para } : null;
+    return m ? { kind: 'match', section: m.section, policy: m.section.policy, para: m.para, full: m.cover === 1 && m.words >= 2 } : null;
   }
   const quoteHtml = v => '<div class="maya-quote">' + escH(String(v || '')).split(/\n{2,}/).map(x => '<p>' + x.replace(/\n/g, '<br>') + '</p>').join('') + '</div>';
   function polSource(sec) {
@@ -1543,6 +1545,7 @@
     const t = q.t.trim();
     if (/^(add|new|create|upload) (a |an |the )?(new )?(policy|sop|procedure)( to the (policy )?library)?$|^add (this |it )?to the policy library$/.test(t)) return () => startPolicy('add');
     if (/^(list|show|see|open) (me )?(the |all |our )?(policies|policy library|sops)$|^(the )?policy library$|^(what|which) policies( do (we|you) have| are there)?$|^all policies$/.test(t)) return () => showPolicies();
+    if (!editor()) return null;   /* "update the task" from staff is not about the library */
     let m = /^(?:remove|delete) (?:the )?(.+?) (?:policy|sop|procedure)$/.exec(t);
     if (m) { const name = m[1]; return () => withPolicy(name, removePolicy); }
     m = /^(?:update|new version of|upload a new version of|revise) (?:the )?(.+)$/.exec(t);
@@ -1688,7 +1691,8 @@
     return say(`<p>Which section of <b>${escH(p.title)}</b>?</p>`, { pose: 'think', hold: 0, noFb: true, chips });
   }
   function linkConfirm(question, p, sec) {
-    return say(`<p>When someone asks <b>“${escH(question)}”</b>, I'll quote:</p>` + quoteHtml(LEARNJ().bestPara(sec.body, question)) + polSource(sec), { pose: 'talk', hold: 0, noFb: true, chips: [
+    const narrow = p.audience && p.audience !== 'all' ? `<p class="m-muted">⚠️ Only ${escH((AUD_L[p.audience] || p.audience).toLowerCase())} can read this policy — anyone else who asks won't see the answer.</p>` : '';
+    return say(`<p>When someone asks <b>“${escH(question)}”</b>, I'll quote:</p>` + quoteHtml(LEARNJ().bestPara(sec.body, question)) + polSource(sec) + narrow, { pose: 'talk', hold: 0, noFb: true, chips: [
       { label: '🔗 Link', cls: 'solid', run: async () => {
         const sb = cloudLearn(); if (!sb) return say(SQL_MSG, { pose: 'concern', noFb: true });
         const key = qk(question), row = { policy_id: p.id, heading: sec.heading, qkey: key, question: String(question).slice(0, 300) };
@@ -1755,7 +1759,8 @@
     const sb = cloudLearn();
     if (!sb || !(editor() || admin())) return;
     try {
-      const r = await sb.from('maya_questions').select('id,question,qkey,status').limit(2000);
+      /* filtered by the server: a page holds at most 1000 rows and the log keeps every question */
+      const r = await sb.from('maya_questions').select('id,question,qkey,status').eq('qkey', key).in('status', okFrom).limit(1000);
       if (r.error && oldCols(r.error)) {
         if (!admin() || patch.status === 'open') return;
         const r2 = await sb.from('maya_questions').select('id,question').limit(1000);
@@ -1764,7 +1769,10 @@
         return;
       }
       if (r.error) return;
-      const ids = (r.data || []).filter(x => okFrom.indexOf(x.status || 'open') !== -1 && (x.qkey ? x.qkey === key : norm(x.question).trim() === k)).map(x => x.id);
+      const ids = (r.data || []).map(x => x.id);
+      /* rows logged before supabase/maya_learning.sql have no qkey */
+      const r2 = await sb.from('maya_questions').select('id,question,qkey,status').is('qkey', null).in('status', okFrom).limit(1000);
+      if (!r2.error) (r2.data || []).forEach(x => { if (norm(x.question).trim() === k && ids.indexOf(x.id) === -1) ids.push(x.id); });
       if (ids.length) await sb.from('maya_questions').update(Object.assign({ settled_by: myEnroll(), settled_at: new Date().toISOString() }, patch)).in('id', ids);
     } catch (e) { /* ignore */ }
   }

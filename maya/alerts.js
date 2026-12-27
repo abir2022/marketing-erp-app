@@ -395,10 +395,15 @@
     const m = ctx.me;
     if (!m || !m.enroll) return null;
     const since = new Date((ctx.now || new Date()).getTime() - 30 * 864e5).toISOString();
-    const r = await cloud.sb.from('maya_questions').select('id,question,qkey,status,created_at,settled_at,enroll').eq('enroll', m.enroll).in('status', ['answered', 'linked']).gte('settled_at', since).limit(100);
+    const r = await cloud.sb.from('maya_questions').select('id,question,qkey,status,created_at,settled_at,enroll,policy_id').eq('enroll', m.enroll).in('status', ['answered', 'linked']).gte('settled_at', since).limit(100);
     if (r.error) return null;   /* before the SQL: no status column */
+    /* a question linked to a policy the asker can't read gets no "here's the answer" */
+    const pids = [...new Set((r.data || []).filter(x => x.status === 'linked' && x.policy_id).map(x => x.policy_id))];
+    let readable = new Set();
+    if (pids.length) { const p = await cloud.sb.from('maya_policies').select('id').in('id', pids); if (!p.error) readable = new Set((p.data || []).map(x => x.id)); }
+    const canSee = x => x.status !== 'linked' || !x.policy_id || readable.has(x.policy_id);
     const latest = {};   /* the same question asked twice gets one follow-up */
-    (r.data || []).filter(x => x.enroll === m.enroll && x.settled_at && x.question).forEach(x => { const k = x.qkey || x.question; if (!latest[k] || x.created_at > latest[k].created_at) latest[k] = x; });
+    (r.data || []).filter(x => x.enroll === m.enroll && x.settled_at && x.question && canSee(x)).forEach(x => { const k = x.qkey || x.question; if (!latest[k] || x.created_at > latest[k].created_at) latest[k] = x; });
     return Object.keys(latest).map(k => {
       const x = latest[k], ds = isoOf(new Date(x.created_at)), q = String(x.question);
       return { key: 'answered:' + x.id, kind: 'answered',

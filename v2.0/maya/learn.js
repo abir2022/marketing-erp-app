@@ -82,15 +82,24 @@
     + 'of to for in on at by with from about as into over under and or not no yes if then than so get got give tell show list '
     + 'please know need want any some there here have has had per one each every policy policies rule rules sop sops procedure procedures '
     + 'কত কী কি কে কোন কোথায় কখন কেন কীভাবে আমি আমার আমরা আমাদের তুমি আপনি আপনার এর এই ওই সেই হবে হয় আছে নেই করে করতে জন্য থেকে ও এবং বা নিয়ম নীতি পলিসি').split(' '));
+  /* the same stem for singular and plural ("leave"/"leaves", "expense"/"expenses", "day"/"days", "meeting"/"meetings") */
   function stem(w) {
-    if (!/^[a-z]+$/.test(w) || w.length <= 4) return w;
-    return w.replace(/(ing|ed|es|s)$/, '');
+    if (!/^[a-z]+$/.test(w) || w.length <= 3) return w;
+    let s = w;
+    if (/ies$/.test(s) && s.length > 4) s = s.slice(0, -3) + 'y';
+    else if (/(ss|us|is)$/.test(s)) { /* class, bus, analysis */ }
+    else if (/(s|x|z|ch|sh)es$/.test(s)) s = s.slice(0, -2);
+    else if (/s$/.test(s)) s = s.slice(0, -1);
+    if (/ing$/.test(s) && s.length >= 6) s = s.slice(0, -3);
+    else if (/ed$/.test(s) && s.length >= 6) s = s.slice(0, -2);
+    if (/e$/.test(s) && s.length > 3) s = s.slice(0, -1);
+    return s;
   }
   function toks(text) { return qkey(text).split(' ').filter(w => w && !STOP.has(w)).map(stem); }
   function matchSection(question, sections) {
     const q = [...new Set(toks(question))];
     if (!q.length || !sections || !sections.length) return null;
-    const prepared = sections.map(s => ({ s, hw: new Set(toks(headKey(s.heading))), bw: new Set(toks(s.body)) }));
+    const prepared = sections.map(s => { const all = toks(s.body); return { s, hw: new Set(toks(headKey(s.heading))), bw: new Set(all), all }; });
     const N = prepared.length;
     const idf = w => { const df = prepared.filter(p => p.hw.has(w) || p.bw.has(w)).length; return df ? 1 + Math.log((N + 1) / df) : 0; };
     let best = null;
@@ -103,10 +112,10 @@
       const cover = hits / q.length;
       const sure = (head >= 1 && cover >= .5) || (hits >= 3 && cover >= .75);
       if (!sure) return;
-      const score = sc / max;
-      if (!best || score > best.score) best = { section: p.s, score };
+      const score = sc / max, tf = p.all.filter(w => q.indexOf(w) !== -1).length;   /* a tie goes to the section that says it most */
+      if (!best || score > best.score || (score === best.score && tf > best.tf)) best = { section: p.s, score, tf, cover };
     });
-    return best ? { section: best.section, score: best.score, para: bestPara(best.section.body, question) } : null;
+    return best ? { section: best.section, score: best.score, cover: best.cover, words: q.length, para: bestPara(best.section.body, question) } : null;
   }
   function bestPara(body, question) {
     const b = String(body || '');
