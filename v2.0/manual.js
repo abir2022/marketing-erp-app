@@ -87,8 +87,8 @@
       '**By day 26:** open Employee KPIs. Everyone should have KPIs whose weights add up to 100%.',
       '**From day 27:** open KPI Responses, filter by **Pending**, and remind people.',
       '**After approvals:** My KPIs → Month lock → **Lock approved KPIs**.'],
-    ex: ['January, for example', ['From **27 January** people can report January’s KPIs. They have until **26 February**.', 'January’s Marketing Led Revenue is due by **5 February**.', 'Once supervisors have approved, you lock January.']],
-    admin: ['The two calendars differ: revenue is due by the 5th, KPIs from the 27th to the 26th.'],
+    ex: ['January, for example', ['From **27 January** people can report January’s KPIs. They have until **26 February**.', 'January’s Marketing Led Revenue also opens on **27 January**, and is due by **28 January**.', 'Once supervisors have approved, you lock January.']],
+    admin: ['Both open on the 27th: revenue is due by the 28th, KPIs can be reported until the 26th of the next month.'],
     fix: [['Someone missed the KPI window', 'If “Lock KPIs of months that have ended” is on, only the System Admin can still change that month. Edit it for them in KPI Responses.']]
   });
 
@@ -170,7 +170,7 @@
     steps: ['A Brand Custodian presses **Submit**, enters total sales, gross profit %, the method and the expenses of the registered campaigns, and sends it.', 'The supervisor opens Notifications → **Sign-off** and approves, asks for a revision, or rejects.', 'Approved figures go straight into each person’s Marketing-Led Revenue KPI.'],
     ex: ['Brand ROMI, with sample figures', ['Estimated revenue 10,00,000 BDT; revenue traced to campaigns 8,00,000 BDT. The **larger** counts: 10,00,000.', 'Gross profit 25% → 2,50,000 BDT.', 'This month’s cost 2,00,000 BDT.', 'ROMI = (2,50,000 − 2,00,000) ÷ 2,00,000 = **25%**. That is above the 20% bar, so the verdict is **Profitable**.']],
     admin: ['**Edit coverage** decides which SBUs a person reports or adds up. Saving replaces the person’s whole list, so tick every SBU they should keep.', '**Calculation settings:** credit % (60) and the Profitable bar (20%). They apply to new submissions.', '**Key for the Google ROMI sheet** is a secret. Give it only to whoever maintains that sheet.', 'If My KPIs revenue targets change, run **supabase/mlr_digital_to_brand.sql** again so both pages match.'],
-    fix: [['A Brand Custodian has no Submit button', 'No SBU is ticked for them in Edit coverage, or another month is selected.'], ['A figure is not in the KPI yet', 'It is waiting for sign-off. The KPI table shows it under Waiting.'], ['Marked late', 'It was sent after the 5th. It still counts once approved.']]
+    fix: [['A Brand Custodian has no Submit button', 'No SBU is ticked for them in Edit coverage, or another month is selected.'], ['A figure is not in the KPI yet', 'It is waiting for sign-off. The KPI table shows it under Waiting.'], ['Marked late', 'It was sent after the 28th. It still counts once approved.']]
   });
 
   add('kpi', 'Home pages', 'My KPIs', {

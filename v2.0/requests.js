@@ -19,8 +19,8 @@
   /* the how-to steps: the same words as the PDF guide */
   const GUIDE = {
     signin: 'Sign in to AR MMS: press “Continue with Google (company account)” and choose your @akijresource.com account, or type your company email and password. No password yet? Press “First time? Create your password”.',
-    brand: 'Marketing Led Revenue (by the 5th): open Marketing Led Revenue in the menu and press “Submit Brand (offline + digital)”. For each SBU you cover, enter the month’s total sales and gross profit %, and the expense of each registered campaign or offer for the month (0 if none). Press “Submit to” your supervisor.',
-    pr: 'Marketing Led Revenue (by the 5th): open Marketing Led Revenue in the menu and press “Submit PR”. Tick each SBU; for each, list the PR activities with what they cost, the sales they brought and an evidence link, or tick “No marketing-led revenue this month”. Press “Submit to” your supervisor.',
+    brand: 'Marketing Led Revenue (by the 28th): open Marketing Led Revenue in the menu and press “Submit Brand (offline + digital)”. For each SBU you cover, enter the month’s total sales and gross profit %, and the expense of each registered campaign or offer for the month (0 if none). Press “Submit to” your supervisor.',
+    pr: 'Marketing Led Revenue (by the 28th): open Marketing Led Revenue in the menu and press “Submit PR”. Tick each SBU; for each, list the PR activities with what they cost, the sales they brought and an evidence link, or tick “No marketing-led revenue this month”. Press “Submit to” your supervisor.',
     kpi: 'KPIs: open My KPIs → Submit KPIs. For each KPI enter the achievement, add a row for each activity with an evidence link, and fill in the plan for the next 3 months where it is asked. Press “Submit KPI report”.',
     after: 'Your supervisor signs it off. If they ask for a change, the bell tells you: fix it and send it again.'
   };
@@ -48,7 +48,7 @@
   function defaultMessage(label) {
     return 'Dear colleague,\n\n'
       + 'Please submit your ' + label + ' reports in AR MMS.\n\n'
-      + 'Brand Custodians and PR: first your Marketing Led Revenue for each SBU you cover, by the 5th, then your KPIs.\n'
+      + 'Brand Custodians and PR: first your Marketing Led Revenue for each SBU you cover, by the 28th, then your KPIs.\n'
       + 'Everyone else: your KPIs. Your Marketing Led Revenue fills in from the Brand and PR reports for your SBUs.\n\n'
       + 'Thank you.';
   }

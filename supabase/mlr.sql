@@ -23,8 +23,8 @@
 --   Brand revenue = the larger of the estimate and the revenue traced to the campaigns.
 -- Each campaign's cost (spend + staff effort) is spread over the months it keeps
 -- working; ROMI = (revenue × gross profit % − this month's cost) ÷ this month's cost.
--- Each gate reports once per SBU per month, on the 1st–5th of the next month
--- (later is allowed but marked late). Any member of the gate's function who
+-- Each gate reports once per SBU per month. A month opens on its 27th and is due
+-- by its 28th (later is allowed, marked late, until the next month opens on the 27th). Any member of the gate's function who
 -- covers the SBU may submit; PR covers every SBU. The submitter's supervisor
 -- approves, rejects or sends it back through the normal sign-off flow
 -- (signoff_events); only approved figures count.
@@ -147,9 +147,12 @@ language sql immutable as $$
   select case p_gate when 'offline' then 'Brand (offline + digital)' when 'pr' then 'PR' end
 $$;
 -- the month being reported now (last month, Dhaka time)
+-- The month open for reporting (Dhaka time): this month from the 27th, otherwise last month.
 create or replace function app.mlr_report_month() returns date
 language sql stable as $$
-  select (date_trunc('month', (now() at time zone 'Asia/Dhaka')::date) - interval '1 month')::date
+  select case when extract(day from d) >= 27 then date_trunc('month', d)::date
+              else (date_trunc('month', d) - interval '1 month')::date end
+    from (select (now() at time zone 'Asia/Dhaka')::date as d) x
 $$;
 -- Who signs off: the recorded supervisor when on the team list, else the
 -- function's lead, else the System Admin. Never the person themself.
@@ -386,9 +389,9 @@ begin
     raise exception 'Marketing Led Revenue can only be submitted for %', to_char(v_month, 'FMMonth YYYY');
   end if;
   if v_appr is null then raise exception 'No one is set up to sign off your report — ask the System Admin'; end if;
-  -- November 2026 was the first month, opened after its 1st–5th window: never marked late.
+  -- Due by the 28th of the month itself. November 2026 (the first month, under the old 1st–5th rule) is never late.
   v_late := p_prev is null and v_month >= date '2026-12-01'
-            and v_today > (v_month + interval '1 month' + interval '4 days')::date;
+            and v_today > (v_month + interval '27 days')::date;
 
   for it in select * from jsonb_array_elements(p_items) loop
     v_sbu := it->>'sbu';

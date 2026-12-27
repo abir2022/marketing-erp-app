@@ -406,7 +406,7 @@
     { v: 'myfn', kw: ['my function', 'my team', 'function page', 'registers', 'my department'], d: 'Your own function\'s page — its team, objectives and working registers.' },
     { v: 'overall', kw: ['functions overview', 'all functions', 'compare functions', 'workload'], d: 'All functions side by side: workload, progress and health.' },
     { v: 'architecture', kw: ['system architecture', 'architecture', 'how the system works', 'system flow'], d: 'An animated picture of how the MMS fits together.' },
-    { v: 'mlr', kw: ['marketing led revenue', 'mlr', 'romi', 'revenue report', 'revenue'], d: 'Marketing Led Revenue (ROMI) — reported per SBU each month on the 1st–5th and signed off by the supervisor.' },
+    { v: 'mlr', kw: ['marketing led revenue', 'mlr', 'romi', 'revenue report', 'revenue'], d: 'Marketing Led Revenue (ROMI) — reported per SBU each month (opens on the 27th, due by the 28th) and signed off by the supervisor.' },
     { v: 'martech', kw: ['martech', 'marketing technology', 'tools', 'tech stack', 'software'], d: 'The MarTech stack: every marketing tool, its owner and adoption status.' },
     { v: 'techbyfunction', kw: ['technology by function', 'tools by function', 'tools for my function'], d: 'Which tools each function is expected to use.' },
     { v: 'governance', kw: ['governance', 'raci', 'policy', 'marketing policy', 'roles and kpis', 'role charter', 'responsible', 'accountable'], d: 'Who is responsible for what: policy, roles & KPIs, role charter and the RACI matrix.' },
@@ -1046,7 +1046,7 @@
     { k: ['request access', 'need access', 'get access'], a: 'Access follows your role. Tell me what you need and I\'ll send an access request to the System Admin.', act: () => startReport('I need access', { category: 'Access / permission' }) },
     { k: ['delete activity', 'remove task', 'delete task', 'edit task', 'edit activity', 'change task'], a: 'Open the activity in the <b>Calendar</b> (or <b>My Tasks</b>) and use the ✏️ edit or 🗑 delete button on its row.', v: 'calendar' },
     { k: ['recurring', 'repeat task', 'weekly task', 'monthly task', 'frequency'], a: 'When you add an activity, choose its <b>frequency</b>: one-time, daily, weekly (pick the weekdays) or monthly. Tasks never land on Friday, Saturday or a public holiday — they shift to the next working day.', v: 'calendar' },
-    { k: ['mlr due', 'marketing led revenue due', 'submit mlr', 'romi report', 'revenue report due', 'when is mlr'], a: 'Marketing Led Revenue is reported <b>per SBU each month on the 1st–5th</b> for the previous month, then signed off by your supervisor. The Brand Custodians report offline and digital together, and PR reports its own. Digital and the other functions get the sum of the SBUs they are responsible for.', v: 'mlr' },
+    { k: ['mlr due', 'marketing led revenue due', 'submit mlr', 'romi report', 'revenue report due', 'when is mlr'], a: 'Marketing Led Revenue is reported <b>per SBU each month: a month’s report opens on the 27th and is due by the 28th</b>, then signed off by your supervisor. The Brand Custodians report offline and digital together, and PR reports its own. Digital and the other functions get the sum of the SBUs they are responsible for.', v: 'mlr' },
     { k: ['offline', 'internet', 'works offline', 'save data', 'where is data saved'], a: signedIn() ? 'Your work saves to the company database as you go — the indicator at the top shows the save state.' : 'In local mode your work is saved in this browser. Signed in, it saves to the company database.' },
     { k: ['notification', 'desktop notification', 'alerts'], a: 'Sign-off requests, approvals and assigned tasks appear under the 🔔 bell. Allow desktop notifications to get them even when the tab is in the background.' }
   ];
@@ -3471,9 +3471,10 @@
     }
     return [first(M ? Y : Y - 1, M ? M - 1 : 11)];
   }
-  /* a month's report is owed only once the month is over (sent on the 1st–5th of the next) and reporting began with November 2026 */
+  /* a month's report is owed once it opens on the 27th of that month (due the 28th); reporting began with November 2026 */
   const MLR_START = '2026-11-01';
-  const owedMonths = months => months.filter(mo => mo >= MLR_START && mo < today().slice(0, 7) + '-01');
+  const mlrOpenMonth = () => { const t = today(), y = +t.slice(0, 4), m = +t.slice(5, 7) - (+t.slice(8, 10) >= 27 ? 0 : 1); const d = new Date(y, m - 1, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01'; };
+  const owedMonths = months => months.filter(mo => mo >= MLR_START && mo <= mlrOpenMonth());
   async function loadReports(months) {
     const res = { status: [], calc: [], err: '' };
     for (const mo of months) {
@@ -3526,8 +3527,8 @@
     const asked = reportMonths(t), whyQ = WHY_RE.test(t);
     let months = owedMonths(asked);
     const spanOf = ms => ms.length === 1 ? MLABEL(ym(ms[0])) : MLABEL(ym(ms[0])) + ' – ' + MLABEL(ym(ms[ms.length - 1]));
-    if (!months.length) return ans(T(`No Monthly Leadership Reports are due for ${escH(spanOf(asked))} yet — each month's report is sent on the 1st–5th of the next month, and reporting started with November 2026.`,
-      `${escH(spanOf(asked))}-এর মাসিক রিপোর্ট এখনো জমার সময় হয়নি — প্রতি মাসের রিপোর্ট পরের মাসের ১–৫ তারিখে জমা হয়, আর রিপোর্টিং শুরু হয়েছে নভেম্বর ২০২৬ থেকে।`),
+    if (!months.length) return ans(T(`No Monthly Leadership Reports are due for ${escH(spanOf(asked))} yet — each month's report opens on the 27th of that month and is due by the 28th, and reporting started with November 2026.`,
+      `${escH(spanOf(asked))}-এর মাসিক রিপোর্ট এখনো জমার সময় হয়নি — প্রতি মাসের রিপোর্ট সেই মাসের ২৭ তারিখে খোলে, জমার শেষ তারিখ ২৮, আর রিপোর্টিং শুরু হয়েছে নভেম্বর ২০২৬ থেকে।`),
       { pose: 'talk', chips: [{ label: T('📊 Open Monthly Reports', '📊 মাসিক রিপোর্ট খুলুন'), run: () => go('mlr') }] });
     let span = spanOf(months);
     say(T(`📊 Reading the Monthly Leadership Reports for ${escH(span)}…`, `📊 ${escH(span)}-এর মাসিক রিপোর্ট দেখছি…`), { fast: true, pose: 'think', noFb: true, quiet: true });
