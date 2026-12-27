@@ -75,6 +75,11 @@
     try { await loadCalc(month); } catch (e) { M.calc = []; }
     M.loadedFor = month;
   }
+  /* How an SBU reports in the Brand gate: Mediplex from its patient bills; Akij Air and ORCA give the figure with an
+     evidence link; every other SBU uses the full Brand form. The database enforces the same. */
+  const ROUTES = { 'Akij Mediplex': 'patient', 'Akij Air': 'direct', 'ORCA': 'direct' };
+  const routeOf = sbu => ROUTES[sbu] || '';
+  M.routeOf = routeOf;
   /* Calculation settings and the Brand ROMI rows (with campaigns still running) for a month */
   async function loadCalc(month) {
     const [st, c] = await Promise.all([cloud.sb.from('mlr_settings').select('*').eq('id', 1), cloud.sb.rpc('mlr_offline_calc', { p_month: month })]);
@@ -243,13 +248,17 @@
   function offlineSection(it, idx) {
     const regMode = regOn(it.sbu), accl = regMode;
     const lines = it.lines || [];
-    const m = it.method || '';
+    const only = routeOf(it.sbu) === 'direct';
+    const m = only ? 'direct' : it.method || '';
     const run = (calcRow(it.sbu) || {}).running || [];
     const v = k => esc(it[k] == null ? '' : it[k]);
+    if (routeOf(it.sbu) === 'patient' && window.MLR_PATIENT) return `<div class="card mlr-sbu" data-sbu="${esc(it.sbu)}" data-gate="offline" style="padding:14px;margin-bottom:12px">
+      <h3 style="margin:0">${esc(sbuLabel(it.sbu))}</h3>${window.MLR_PATIENT.section(it, monthLabel(M.formMonth || reportMonth()), esc)}</div>`;
     return `<div class="card mlr-sbu" data-sbu="${esc(it.sbu)}" data-gate="offline" style="padding:14px;margin-bottom:12px">
       <h3 style="margin:0">${esc(sbuLabel(it.sbu))}</h3>
-      <label class="check-field" style="margin-top:8px"><input type="checkbox" class="mlr-direct-on"${m === 'direct' ? ' checked' : ''}><span><b>Direct entry</b> — only give the Marketing Led Revenue in BDT, an evidence file link and a note (no campaign details)</span></label>
-      <label class="check-field" style="margin-top:8px"><input type="checkbox" class="mlr-recruit-on"${m === 'recruit' ? ' checked' : ''}><span><b>Recruitment</b> — report from a customer sales table: the MMS finds the new and won-back customers of the month</span></label>
+      ${only ? '<p class="small muted" style="margin:6px 0 0">Give the Marketing Led Revenue of the month, the link to the file that shows it, and a note.</p>' : ''}
+      <label class="check-field" style="margin-top:8px${only ? ';display:none' : ''}"><input type="checkbox" class="mlr-direct-on"${m === 'direct' ? ' checked' : ''}><span><b>Direct entry</b> — only give the Marketing Led Revenue in BDT, an evidence file link and a note (no campaign details)</span></label>
+      <label class="check-field" style="margin-top:8px${only ? ';display:none' : ''}"><input type="checkbox" class="mlr-recruit-on"${m === 'recruit' ? ' checked' : ''}><span><b>Recruitment</b> — report from a customer sales table: the MMS finds the new and won-back customers of the month</span></label>
       <div class="mlr-recruit" style="margin-top:10px;${m === 'recruit' ? '' : 'display:none'}">
         ${(() => { const mm = rcMonths(M.formMonth || reportMonth()), bx = 'border:1px solid var(--border,#e2e8f0);border-radius:10px;padding:10px 12px;margin:0 0 10px;background:var(--surface,#fff)', hd = 'margin:0 0 4px;font-size:14px';
           return `<div style="${bx}"><h4 style="${hd}">Step 1. Get your sales data</h4>
@@ -338,6 +347,13 @@
       if (!off) it.no_revenue = sec.querySelector('.mlr-none').checked;
       $$('.mlr-top', sec).forEach(el => { it[el.dataset.k] = el.value.trim(); });
       if (off) { const m = sec.querySelector('.mlr-method:checked'); it.method = m ? m.value : ''; if (it.method === 'traced' || it.method === 'zones') it.method_value = ''; }
+      if (off && sec.querySelector('.mlr-patient')) {   /* Mediplex: patient bills and lead list */
+        const pv = k => (sec.querySelector('[data-k=' + k + ']') || { value: '' }).value;
+        it.method = 'patient'; it.p_bills = pv('p_bills'); it.p_leads = pv('p_leads'); it.p_camp = pv('p_camp'); it.romi_link = pv('p_evidence').trim(); it.notes = pv('p_note').trim();
+        it.patient = window.MLR_PATIENT.calc(it.p_bills, it.p_leads, M.formMonth || reportMonth(), it.p_camp, window.MLR_REG ? window.MLR_REG.codes(it.sbu) : []);
+        it.method_value = ''; it.total_sales = it.patient.total || 0; it.gp_pct = ''; it.new_customers = ''; it.zones = []; it.season_idx = ''; it.lines = [];
+        return it;
+      }
       if (off && sec.querySelector('.mlr-direct-on') && sec.querySelector('.mlr-direct-on').checked) {   /* direct entry: revenue, evidence link and note only */
         const dv = k => (sec.querySelector('[data-k=' + k + ']') || { value: '' }).value.trim();
         it.method = 'direct'; it.method_value = dv('direct_revenue'); it.romi_link = dv('direct_evidence'); it.notes = dv('direct_note');
@@ -462,20 +478,20 @@
     };
     const xml = t => new DOMParser().parseFromString(t, 'application/xml');
     const wb = xml(await get('xl/workbook.xml')), rels = xml(await get('xl/_rels/workbook.xml.rels')), target = {};
-    [...rels.getElementsByTagName('Relationship')].forEach(r => { target[r.getAttribute('Id')] = r.getAttribute('Target'); });
+    [...rels.getElementsByTagNameNS('*', 'Relationship')].forEach(r => { target[r.getAttribute('Id')] = r.getAttribute('Target'); });
     const sst = [], sx = await get('xl/sharedStrings.xml');
-    if (sx) [...xml(sx).getElementsByTagName('si')].forEach(si => sst.push([...si.getElementsByTagName('t')].map(t => t.textContent).join('')));
+    if (sx) [...xml(sx).getElementsByTagNameNS('*', 'si')].forEach(si => sst.push([...si.getElementsByTagNameNS('*', 't')].map(t => t.textContent).join('')));
     const col = ref => { let c = 0; for (const ch of ref.replace(/[0-9]/g, '')) c = c * 26 + ch.charCodeAt(0) - 64; return c - 1; };
     const out = [];
-    for (const sh of [...wb.getElementsByTagName('sheet')]) {
+    for (const sh of [...wb.getElementsByTagNameNS('*', 'sheet')]) {
       let t = target[sh.getAttribute('r:id')] || target[sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')];
       if (!t) continue; t = t.replace(/^\//, ''); if (!/^xl\//.test(t)) t = 'xl/' + t;
       const tx = await get(t); if (!tx) continue; const rows = [];
-      [...xml(tx).getElementsByTagName('row')].forEach(r => {
+      [...xml(tx).getElementsByTagNameNS('*', 'row')].forEach(r => {
         const row = [];
-        [...r.getElementsByTagName('c')].forEach(c => {
-          const v = c.getElementsByTagName('v')[0], ty = c.getAttribute('t'); let val = '';
-          if (ty === 'inlineStr') val = [...c.getElementsByTagName('t')].map(x => x.textContent).join('');
+        [...r.getElementsByTagNameNS('*', 'c')].forEach(c => {
+          const v = c.getElementsByTagNameNS('*', 'v')[0], ty = c.getAttribute('t'); let val = '';
+          if (ty === 'inlineStr') val = [...c.getElementsByTagNameNS('*', 't')].map(x => x.textContent).join('');
           else if (v) val = ty === 's' ? (sst[+v.textContent] || '') : v.textContent;
           row[col(c.getAttribute('r') || 'A1')] = val;
         });
@@ -644,6 +660,11 @@
         }
       }
       if (sec.dataset.gate === 'offline') {
+        if (sec.querySelector('.mlr-patient')) {
+          const p = readSection(sec).patient;
+          sec.querySelector('.mlr-pprev').innerHTML = p.error ? '<span style="color:#b91c1c;font-weight:600">' + esc(p.error) + '</span>' : p.rows ? window.MLR_PATIENT.summary(p, fmtBDT, esc) : '<span class="muted">Choose or paste the patient bills to see the calculation.</span>';
+          tr += num(p.mlr); return;
+        }
         let it = readSection(sec);
         if (it.method === 'zones' && regOn(it.sbu)) {
           const named = namedZones(it.lines, it.sbu);
@@ -707,6 +728,15 @@
     if (!items.length) return 'Choose at least one SBU.';
     for (const it of items) {
       const nm = sbuLabel(it.sbu);
+      if (it.method === 'patient') {
+        const p = it.patient || {};
+        if (p.error) return nm + ': ' + p.error;
+        if (!p.rows) return nm + ': choose or paste the patient bill table.';
+        if (!p.n_bills) return nm + ': the table has no bill dated in ' + monthLabel(M.formMonth || reportMonth()) + '.';
+        if (!/^https?:\/\//i.test(it.romi_link || '')) return nm + ': add the evidence file link (it must start with http).';
+        if (!it.notes) return nm + ': write a note to say which files were used.';
+        continue;
+      }
       if (gate === 'offline' && it.method !== 'direct' && it.method !== 'recruit' && !regOn(it.sbu)) return nm + ': set up the Demarcation Register first (Brand → Demarcation Register).';
       let rev = 0;
       for (const l of it.lines) {
@@ -813,7 +843,7 @@
         const fresh = regLines(it.sbu, month), old = it.lines || [];
         it.lines = fresh.map(l => { const o = old.find(x => x.reg === l.reg); if (o && o.spend !== '' && o.spend != null) l.spend = o.spend; return l; });
         if (!(it.zones || []).length) it.zones = window.MLR_REG.zoneRows(it.sbu, month);
-        if (it.method !== 'direct' && it.method !== 'recruit') it.method = 'zones';
+        if (it.method !== 'direct' && it.method !== 'recruit' && it.method !== 'patient') it.method = 'zones';
         const tot = (it.zones || []).reduce((a, z) => a + num(z.actual), 0);
         if ((it.total_sales === '' || it.total_sales == null) && tot > 0) it.total_sales = tot;
       });
@@ -881,6 +911,20 @@
         rd.onload = () => { sec.querySelector('[data-k=rc_data]').value = rd.result; { const pr = sec.querySelector('[data-k=rc_price]'); pr.readOnly = false; pr.style.background = ''; } if (msg) msg.textContent = ''; wire(); saveDraft(); };
         rd.readAsText(f); e.target.value = ''; return;
       }
+      if (e.target.classList && e.target.classList.contains('mlr-pfile') && e.target.files && e.target.files[0]) {
+        const area = e.target.closest('.mlr-sbu').querySelector('[data-k=' + e.target.dataset.to + ']'), files = [...e.target.files];
+        const q = x => /[",\n\t]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x;
+        const readOne = async f => {   /* an Excel file starts with "PK", whatever its name says */
+          const buf = await f.arrayBuffer(), head = new Uint8Array(buf.slice(0, 2));
+          if (head[0] === 0x50 && head[1] === 0x4B) return (await xlsxRead(buf))[0].rows.map(r => Array.from(r, x => q(String(x == null ? '' : x))).join(',')).join('\n');
+          if (head[0] === 0xD0 && head[1] === 0xCF) throw new Error(f.name + ' is in the old Excel format. Save it as .xlsx and choose it again.');
+          return new TextDecoder().decode(buf);
+        };
+        Promise.all(files.map(readOne)).then(texts => {
+          area.value = area.dataset.k === 'p_bills' ? window.MLR_PATIENT.merge(texts) : texts[0]; wire(); saveDraft();
+        }).catch(err => toast(String(err.message || err), 'danger'));
+        e.target.value = ''; return;
+      }
       if (e.target.classList && e.target.classList.contains('mlr-zcsv') && e.target.files && e.target.files[0]) {
         const sec = e.target.closest('.mlr-sbu'), rd = new FileReader();
         rd.onload = () => { zoneCsvLoad(sec, rd.result); wire(); saveDraft(); };
@@ -911,6 +955,11 @@
       wire(); saveDraft();
     });
     box.addEventListener('click', e => {
+      if (e.target.closest('.mlr-ptpl')) {
+        const t = e.target.closest('.mlr-ptpl').dataset.t, a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([({ leads: window.MLR_PATIENT.LEAD_HEAD, camp: window.MLR_PATIENT.CAMP_HEAD }[t] || window.MLR_PATIENT.BILL_HEAD) + '\n'], { type: 'text/csv' }));
+        a.download = 'mediplex_' + t + '_template.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); return;
+      }
       if (e.target.closest('.mlr-rctemplate')) { rcTemplate(e.target.closest('.mlr-sbu').dataset.sbu, M.formMonth || reportMonth()); return; }
       const zt = e.target.closest('.mlr-zcsvt');
       if (zt) { zoneCsvTemplate(zt.closest('.mlr-sbu'), month); return; }
@@ -957,7 +1006,7 @@
       if (bad) { const it0 = items2.find(i => bad.indexOf(sbuLabel(i.sbu)) === 0) || items2[0]; toast(window.MLR_REG && it0 ? swUnit(bad, MLR_REG.unit(it0.sbu)) : bad, 'warning'); return; }
       const btn = $('#mlrSend', box);
       btn.disabled = true;
-      const r = await cloud.sb.rpc('mlr_submit', { p_month: month, p_items: items2.map(i => { const o = Object.assign({}, i); delete o.rc_data; return o; }), p_prev: prev ? prev.id : null });
+      const r = await cloud.sb.rpc('mlr_submit', { p_month: month, p_items: items2.map(i => { const o = Object.assign({}, i); delete o.rc_data; delete o.p_bills; delete o.p_leads; delete o.p_camp; return o; }), p_prev: prev ? prev.id : null });
       btn.disabled = false;
       if (r.error) { toast(errMsg(r.error), 'danger'); return; }
       try { localStorage.removeItem(draftKey(month)); } catch (e) { /* ignore */ }
@@ -972,6 +1021,12 @@
 
   /* The Brand calculation as saved, for the report view */
   function offlineView(x) {
+    if (x.method === 'patient' && window.MLR_PATIENT) {
+      const z = (x.zones || [])[0] || {};
+      return `<p class="small muted">Mediplex patient bills: Marketing Led Revenue = Tracked + Stated + Estimate. No ROMI is worked out.</p>
+        <div style="background:var(--surface-2, #f1f5f9);border-radius:10px;padding:10px 12px;margin:6px 0">${window.MLR_PATIENT.summary(z, fmtBDT, esc)}</div>
+        <p class="small mt-8">Evidence file: ${x.romi_link ? linkify(x.romi_link) : '<span class="muted">none</span>'}</p>`;
+    }
     if (x.method === 'recruit') {
       const z = (x.zones || [])[0] || {};
       const rc = { r: num(x.est_revenue), s: num(x.total_sales), n_rec: z.n_rec, n_cust: z.n_cust, r_ly: z.r_ly, s_ly: z.s_ly, expected: z.expected, proven: z.proven };
@@ -1096,7 +1151,7 @@
     /* Brand ROMI (cost spread over the months each campaign keeps working) */
     const calc = M.calcFor === month ? M.calc : [];
     const tone = v => v === 'Profitable' ? 'success' : v === 'Break-even' || v === 'No marketing cost' || v === 'No report yet' ? 'neutral' : 'warning';
-    const methodShort = { zones: 'Zone comparison', source: 'Customer source', share: 'Share from SP', baseline: 'Without marketing', traced: 'Traced only', direct: 'Direct entry', recruit: 'Recruitment' };
+    const methodShort = { zones: 'Zone comparison', source: 'Customer source', share: 'Share from SP', baseline: 'Without marketing', traced: 'Traced only', direct: 'Direct entry', patient: 'Patient bills', recruit: 'Recruitment' };
     const romiCard = calc.length ? `<div class="card mt-16"><div class="card-head"><div><h3>Brand ROMI — ${esc(monthLabel(month))}</h3>
         <p class="card-sub">Worked out from the Brand Custodians' inputs: revenue = the larger of the method's estimate and the revenue traced to campaigns; cost = this month's share of every campaign still running (spend + staff effort ÷ months it keeps working); ROMI = (revenue × gross profit % − cost) ÷ cost. “Profitable” needs ${fmtBDT((M.settings || {}).profit_bar_pct == null ? 20 : M.settings.profit_bar_pct)}% or more.</p></div></div>
       <div class="table-wrap flat"><table class="data-table"><thead><tr><th>SBU</th><th>Method</th><th class="num">Total sales</th><th class="num">Estimate</th><th class="num">Traced</th><th class="num">Brand revenue</th><th class="num">Cost this month</th><th class="num">Gross profit</th><th class="num">ROMI</th><th>Verdict</th><th>ROMI sheet</th></tr></thead><tbody>

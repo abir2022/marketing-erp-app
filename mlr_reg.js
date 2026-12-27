@@ -161,6 +161,13 @@
       return { zone: nm, base: hit ? hit[0] : '', actual: hit ? hit[1] : '', active: false };
     });
   };
+  /* the campaign code the MMS makes itself, from the register ID: it can never be typed, changed or used twice */
+  const CODE_PREFIX = sbu => /mediplex/i.test(sbu) ? 'MPX' : String(sbu).replace(/[^A-Za-z]/g, '').slice(0, 4).toUpperCase();
+  const codeOf = rec => CODE_PREFIX(rec.sbu) + '-' + String(rec.id).slice(-7);
+  const plain = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  R.codes = sbu => R.camps ? R.camps.filter(c => c.sbu === sbu).map(codeOf) : [];
+  /* campaign name for a code on a bill; '' when the MMS never made that code; null while the register is not loaded */
+  R.codeName = code => !R.loaded ? null : ((R.camps.find(c => plain(codeOf(c)) === plain(code)) || {}).name || '');
   R.budgetInfo = function (id, month) {
     const rec = R.camps.concat(R.offers).find(x => x.id === id); if (!rec) return null;
     return { budget: totalOf(rec), spent: spentBefore(id, month) };
@@ -282,6 +289,7 @@
         ${f('Status', sel('status', statusList, o.status || 'active', ''))}
         ${f('Start date *', `<input type="date" name="start_date" value="${esc(o.start_date || '')}">`)}
         ${f('End date *', `<input type="date" name="end_date" value="${esc(o.end_date || '')}">`)}
+        ${isCamp ? f('Campaign code on the bill (made by MMS)', `<input type="text" readonly value="${esc(rec ? codeOf(rec) : '')}" placeholder="Created when you register">`, true) : ''}
         ${isCamp ? f('KPI it moves', sel('kpi', kpiList().map(x => ({ v: x, l: x })), o.kpi, 'Choose from the MMS KPIs…'), true) : f('Rate / terms (e.g. Tk 4 a bag)', `<input type="text" name="terms" maxlength="200" value="${esc(o.terms || '')}">`, true)}
         ${isCamp ? `<div class="field"><label class="check-field"><input type="checkbox" name="readout"${o.readout ? ' checked' : ''}><span>Post-campaign readout completed</span></label></div>` : ''}
         ${f('Notes', `<textarea name="notes" rows="2" maxlength="1000">${esc(o.notes || '')}</textarea>`, true)}
@@ -308,7 +316,7 @@
       else if (!isCamp && !v('kind')) bad = 'Choose the kind.';
       else if (!v('start_date') || !v('end_date')) bad = 'Give the start and end date.';
       else if (v('end_date') < v('start_date')) bad = 'The end date is before the start date.';
-      else if (!budgets.length) bad = 'Enter a budget for at least one demarcation (the highest level is enough).';
+      else if (!budgets.length && !(isCamp && /mediplex/i.test(sbu))) bad = 'Enter a budget for at least one demarcation (the highest level is enough).';
       else {
         const ids = budgets.map(b => b.demarc_id);
         for (const b of budgets) { let p = byId(sbu, b.demarc_id), g = 0; while (p && p.parent_id && g++ < 8) { p = byId(sbu, p.parent_id); if (p && ids.indexOf(p.id) !== -1) { bad = 'Budget is given on “' + byId(sbu, b.demarc_id).name + '” and on “' + p.name + '” above it. Keep one of them.'; break; } } if (bad) break; }
@@ -321,7 +329,8 @@
       const res = rec ? await cloud.sb.from(t).update(row).eq('id', rec.id) : await cloud.sb.from(t).insert([Object.assign({ sbu }, row)]);
       if (res.error) { toast(emsg(res.error), 'danger'); return; }
       closeModal(); await load(true);
-      toast((rec ? 'Saved ' : 'Registered ') + (res.data && res.data[0] ? res.data[0].id : '') + '.', 'success'); renderView();
+      const made = res.data && res.data[0];
+      toast((rec ? 'Saved ' : 'Registered ') + (made ? made.id : '') + (isCamp && made ? ' · campaign code ' + codeOf(Object.assign({ sbu }, made)) : '') + '.', 'success'); renderView();
     });
   }
   function recPage(kind) {
@@ -330,13 +339,13 @@
     const sbu = curSbu(), edit = canEdit(sbu), month = M.reportMonthIso ? M.reportMonthIso() : '';
     const all = (isCamp ? R.camps : R.offers).filter(r => r.sbu === sbu);
     const q = (F(view + '.q') || '').toLowerCase(), f1 = F(view + '.t'), f2 = F(view + '.s');
-    const list = all.filter(r => (!f1 || (isCamp ? r.activity_type : r.kind) === f1) && (!f2 || r.status === f2) && (!q || [r.id, r.name, r.notes, r.kpi, r.terms].join(' ').toLowerCase().indexOf(q) !== -1))
+    const list = all.filter(r => (!f1 || (isCamp ? r.activity_type : r.kind) === f1) && (!f2 || r.status === f2) && (!q || [r.id, r.name, isCamp ? codeOf(r) : '', r.notes, r.kpi, r.terms].join(' ').toLowerCase().indexOf(q) !== -1))
       .sort((a, b) => String(b.start_date).localeCompare(String(a.start_date)));
     const today = new Date().toISOString().slice(0, 10);
     const rows = list.map(r => {
       const st = isCamp ? CAMPAIGN_STATUS[r.status] || { label: r.status, tone: 'neutral' } : { label: STATUS_OFFER[r.status] || r.status, tone: r.status === 'active' ? 'success' : 'neutral' };
       const where = (r.budgets || []).filter(b => num(b.amount) > 0).map(b => { const n = byId(sbu, b.demarc_id); return n ? `${esc(n.name)} <span class="muted">${fmt(b.amount)}</span>` : ''; }).join(' · ');
-      return `<tr><td>${idCell(r.id)}</td><td><div class="cell-title">${esc(r.name)}</div>${r.notes ? `<div class="cell-sub">${esc(truncate(r.notes, 70))}</div>` : ''}${!isCamp && r.terms ? `<div class="cell-sub">${esc(r.terms)}</div>` : ''}</td>
+      return `<tr><td>${idCell(r.id)}</td><td><div class="cell-title">${esc(r.name)}</div>${isCamp ? `<div class="cell-sub"><b>Code: ${esc(codeOf(r))}</b></div>` : ''}${r.notes ? `<div class="cell-sub">${esc(truncate(r.notes, 70))}</div>` : ''}${!isCamp && r.terms ? `<div class="cell-sub">${esc(r.terms)}</div>` : ''}</td>
         <td>${badge(isCamp ? r.activity_type : r.kind, 'info')}</td><td class="small">${where || '—'}</td><td class="right nowrap">${fmt(totalOf(r))}</td>
         <td class="small nowrap">${esc(fmtDate(r.start_date))} → ${esc(fmtDate(r.end_date))}${r.start_date <= today && r.end_date >= today ? ' ' + badge('running', 'success') : ''}</td>
         ${isCamp ? `<td class="small">${esc(r.kpi || '—')}</td>` : ''}<td>${badge(st.label, st.tone)}</td><td>${by(r)}</td>

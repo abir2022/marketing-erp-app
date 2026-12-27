@@ -7,6 +7,11 @@
 --   pr      — PR & Media Management
 -- Digital Management does not report: each member gets the sum of the SBUs they are responsible for.
 -- ('digital' stays an allowed value in the table, but nothing writes, shows or counts it any more.)
+-- Routes in the Brand gate, by SBU:
+--   Akij Mediplex — patient bills: Tracked + Stated + Estimate (daily revenue above the June-July 2026 line, from
+--     August 2026), held at the month's net revenue; only totals are stored; no ROMI. The estimate is not proof.
+--   Akij Air, ORCA — the revenue, an evidence link and a note.
+--   every other SBU — the Brand form below (or direct entry / recruitment).
 -- PR enters the revenue it traced. The Brand Custodians do
 -- not type a revenue figure: they enter the SBU's sales, gross profit %, how they
 -- know marketing's part, and their offline and digital campaigns; the Brand revenue is
@@ -102,7 +107,7 @@ alter table public.mlr_reports add column if not exists new_customers  integer c
 alter table public.mlr_reports add column if not exists romi_link      text;            -- detailed ROMI sheet (optional, may come later)
 -- Zone comparison (method 'zones')
 alter table public.mlr_reports drop constraint if exists mlr_reports_method_check;
-alter table public.mlr_reports add constraint mlr_reports_method_check check (method in ('zones','source','share','baseline','traced','direct','recruit'));
+alter table public.mlr_reports add constraint mlr_reports_method_check check (method in ('zones','source','share','baseline','traced','direct','recruit','patient'));
 alter table public.mlr_reports add column if not exists zones          jsonb not null default '[]'::jsonb;   -- [{zone, base, actual, active}]
 alter table public.mlr_reports add column if not exists season_idx     numeric(6,3);
 alter table public.mlr_reports add column if not exists zone_grade     text check (zone_grade in ('B','B-','C'));
@@ -463,7 +468,47 @@ begin
     if v_gate <> 'offline' and not v_none and v_rev <= 0 then
       raise exception '%: add the activities that brought revenue, or tick “no marketing-led revenue this month”', v_sbu;
     end if;
-    if v_gate = 'offline' and lower(coalesce(trim(it->>'method'), '')) = 'direct' then
+    -- Each SBU's route in the Brand gate (mlr.js has the same list)
+    if v_gate = 'offline' then
+      if v_sbu = 'Akij Mediplex' and lower(coalesce(trim(it->>'method'), '')) <> 'patient' then
+        raise exception '%: report from the patient bills (reload the page if the form does not show them)', v_sbu;
+      end if;
+      if v_sbu in ('Akij Air', 'ORCA') and lower(coalesce(trim(it->>'method'), '')) <> 'direct' then
+        raise exception '%: give the Marketing Led Revenue with an evidence link', v_sbu;
+      end if;
+      if v_sbu <> 'Akij Mediplex' and lower(coalesce(trim(it->>'method'), '')) = 'patient' then
+        raise exception '%: the patient bill route is for Mediplex only', v_sbu;
+      end if;
+    end if;
+    if v_gate = 'offline' and lower(coalesce(trim(it->>'method'), '')) = 'patient' then
+      -- Mediplex patient bills: MLR = Tracked + Stated + Estimate, held at the month's net revenue. Only totals arrive
+      -- (patient IDs stay in the browser); they are kept in zones[0] as {patient:true, ...}. No ROMI.
+      v_none := false;
+      if jsonb_array_length(v_lines) > 0 then raise exception '%: a patient bill entry has no campaign lines', v_sbu; end if;
+      v_method := 'patient';
+      declare
+        pt jsonb := coalesce(it->'patient', '{}'::jsonb);
+        v_t numeric; v_st numeric; v_doc numeric; v_oth numeric; v_tot numeric; v_guess numeric; v_bills integer; v_nnew integer;
+      begin
+        begin
+          v_t := (pt->>'tracked')::numeric; v_st := (pt->>'stated')::numeric; v_doc := (pt->>'doctor')::numeric;
+          v_oth := (pt->>'other')::numeric; v_tot := (pt->>'total')::numeric;
+          v_guess := coalesce(nullif(pt->>'estimated', '')::numeric, 0);
+          v_bills := coalesce(nullif(pt->>'n_bills', '')::numeric, 0)::integer;
+          v_nnew := coalesce(nullif(pt->>'n_new', '')::numeric, 0)::integer;
+        exception when others then raise exception '%: the group totals are not numbers', v_sbu; end;
+        if v_bills <= 0 then raise exception '%: no patient bill in this month', v_sbu; end if;
+        if v_t is null or v_st is null or v_doc is null or v_oth is null or v_tot is null then raise exception '%: the group totals are not numbers', v_sbu; end if;
+        if abs(v_t + v_st + v_doc + v_oth - v_tot) > 1 then raise exception '%: the four groups must add up to the month''s revenue', v_sbu; end if;
+        if v_guess < 0 then raise exception '%: the estimate cannot be negative', v_sbu; end if;
+        v_link := nullif(trim(coalesce(it->>'romi_link', '')), '');
+        if v_link is null or v_link !~* '^https?://' then raise exception '%: add the evidence file link (it must start with http)', v_sbu; end if;
+        if coalesce(trim(it->>'notes'), '') = '' then raise exception '%: write a note to say which files were used', v_sbu; end if;
+        v_est := round(greatest(least(v_t + v_st + v_guess, v_tot), 0), 2);
+        v_zs := jsonb_build_array(pt || jsonb_build_object('patient', true, 'mlr', v_est));
+        v_sales := greatest(v_tot, 0); v_gp := null; v_traced := 0; v_rev := v_est; v_spend := 0; v_newc := greatest(v_nnew, 0); v_ev := coalesce(v_ev, v_link);
+      end;
+    elsif v_gate = 'offline' and lower(coalesce(trim(it->>'method'), '')) = 'direct' then
       -- Direct entry: only the Marketing Led Revenue (BDT), an evidence file link and a note; no campaigns, zones or ROMI
       v_none := false;
       if jsonb_array_length(v_lines) > 0 then raise exception '%: a direct entry has no campaign lines', v_sbu; end if;

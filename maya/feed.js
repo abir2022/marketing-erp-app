@@ -277,6 +277,8 @@
     Object.keys(fig.per || {}).forEach(sbu => {
       if ((openSbus || []).indexOf(sbu) === -1) { skipped.push({ sbu, why: 'not open' }); return; }
       let it = d.items.find(x => x.sbu === sbu);
+      const route = typeof window !== 'undefined' && window.MLR && window.MLR.routeOf ? window.MLR.routeOf(sbu) : '';
+      if (route) { skipped.push({ sbu, why: 'method', method: route }); return; }
       if (it && (it.method === 'direct' || it.method === 'recruit')) { skipped.push({ sbu, why: 'method', method: it.method }); return; }
       if (!it) { it = { sbu, lines: [] }; d.items.push(it); }
       const got = [];
