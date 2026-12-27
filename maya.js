@@ -1281,34 +1281,95 @@
     if (/^(again|repeat|say (that|it) again|repeat that)$/.test(t)) return () => S.lastAns ? S.lastAns() : say('Nothing to repeat yet.', {});
     if (/^(yes|yeah|yep|ok|okay|sure|please|do it|go ahead|haan|ji)$/.test(t) && (S.lastChips || []).length) return () => S.lastChips[0].run();
     if (/^(no|nope|nah|not now|no thanks|na)$/.test(t)) return () => say('Okay! I\'m here if you need anything. 🙂', { pose: 'idle', chips: mainChips() });
+    if (/\b(ignored questions|show (the )?ignored|un ?ignore\w*)\b/.test(q.t)) return () => { S.fbQ = null; showIgnored(); };
     if (/\b(unanswered|couldnt answer|could not answer|questions you missed|what did people ask|what did you miss)\b/.test(q.t)) return () => { S.fbQ = null; showUnanswered(); };
     if (/^(teach|teach you|teach maya|teach mode|train|train you|add an answer|add answer|new answer)$/.test(t)) return () => startTeach();
     if (/\b(what (have you|did you) learn\w*|learned answers|learnt answers|taught answers|your answers|answers (i|we) taught)\b/.test(q.t)) return () => { S.fbQ = null; showLearned(); };
     if (/\b(answer ratings|ratings|feedback|thumbs down|thumbs up|rated answers|bad answers|how helpful)\b/.test(q.t)) return () => { S.fbQ = null; showFeedback(); };
     return null;
   }
+  /* Who can work the unanswered list and the policy library: the System Admin and Strategic Planning */
+  const LEARNJ = () => window.MAYALEARN || null;
+  const qk = v => (LEARNJ() ? LEARNJ().qkey(v) : norm(v).trim());
+  const myEnroll = () => ((cloudObj() || {}).me || {}).enroll || null;
+  const editor = () => signedIn() && !guest() && !!(cloudObj() && cloudObj().me) && (cloudObj().me.function_key === 'sp' || cloudObj().me.role === 'admin');
+  /* the older maya.sql: maya_questions without the columns supabase/maya_learning.sql adds */
+  const oldCols = e => !!e && (e.code === '42703' || e.code === 'PGRST204' || /column/i.test(e.message || ''));
+  const shortQ = k => (k.length > 34 ? k.slice(0, 32) + '…' : k);
   async function logUnanswered(text) {
     const l = lsGet('unanswered', []); l.unshift({ q: String(text).slice(0, 300), at: new Date().toISOString(), page: currentPage() }); lsSet('unanswered', l.slice(0, 100));
     const c = cloudObj();
-    if (signedIn() && c.sb) { try { await c.sb.from('maya_questions').insert([{ question: String(text).slice(0, 300), page: currentPage() }]); } catch (e) { /* table may not exist yet */ } }
+    if (signedIn() && c.sb) {
+      try {
+        const row = { question: String(text).slice(0, 300), page: currentPage(), qkey: qk(text) };
+        const r = await c.sb.from('maya_questions').insert([row]);
+        if (r && r.error && oldCols(r.error)) { delete row.qkey; await c.sb.from('maya_questions').insert([row]); }
+      } catch (e) { /* table may not exist yet */ }
+    }
   }
+  /* open questions → { rows: [question], cloud: true when they came from the database } */
   async function unansweredRows() {
-    let rows = [];
+    let rows = [], fromCloud = false;
     const c = cloudObj();
-    if (signedIn() && c.sb && admin()) { try { const r = await c.sb.from('maya_questions').select('question,created_at').order('created_at', { ascending: false }).limit(300); if (!r.error) rows = (r.data || []).map(x => x.question); } catch (e) { /* ignore */ } }
-    if (!rows.length) rows = lsGet('unanswered', []).map(x => x.q);
-    return rows;
+    if (signedIn() && c.sb && (editor() || admin())) {
+      try {
+        let r = await c.sb.from('maya_questions').select('id,question,status,created_at').eq('status', 'open').order('created_at', { ascending: false }).limit(300);
+        if (r.error && oldCols(r.error)) r = await c.sb.from('maya_questions').select('question,created_at').order('created_at', { ascending: false }).limit(300);
+        if (!r.error) { rows = (r.data || []).map(x => x.question); fromCloud = true; }
+      } catch (e) { /* table may not exist yet */ }
+    }
+    if (!fromCloud) rows = lsGet('unanswered', []).map(x => x.q);
+    return { rows, cloud: fromCloud };
   }
   async function showUnanswered() {
-    const rows = await unansweredRows();
-    if (!rows.length) return ans('No unanswered questions logged yet. 🎉', { pose: 'happy', chips: admin() ? [{ label: '➕ Teach me something', run: () => startTeach() }] : [] });
+    const U = await unansweredRows(), rows = U.rows;
+    const canAct = editor() || (!signedIn() && admin());
+    const extra = (admin() ? [{ label: '➕ Teach me something', run: () => startTeach() }] : []).concat(admin() && U.cloud ? [{ label: '👎 Answer ratings', run: showFeedback }] : []);
+    if (!rows.length) return ans('No unanswered questions logged yet. 🎉', { pose: 'happy', chips: extra });
     const by = {}, raw = {}; rows.forEach(r => { const k = norm(r).trim(); if (!k) return; by[k] = (by[k] || 0) + 1; if (!raw[k]) raw[k] = r; });
     const keys = Object.keys(by).sort((a, b) => by[b] - by[a]);
     const items = keys.map(k => `“${escH(k)}”${by[k] > 1 ? ` <b>×${by[k]}</b>` : ''}`);
-    const chips = admin() ? keys.slice(0, 5).map(k => ({ label: '✏️ Answer “' + (k.length > 34 ? k.slice(0, 32) + '…' : k) + '”', run: () => startTeach(raw[k]) }))
-      .concat([{ label: '➕ Teach something else', run: () => startTeach() }]) : [];
-    return ans(`<p>📝 Questions I couldn't answer${signedIn() && admin() ? ' (all users)' : ' (this browser)'}: ${rows.length} in total.</p>` + listHtml(items, 10)
-      + (admin() ? '<p class="m-muted">Tap one to teach me the answer. Everyone will get it from then on.</p>' : ''), { pose: 'think', chips: chips.concat(moreChip(items, 'Unanswered questions')) });
+    const chips = canAct ? keys.slice(0, 5).map(k => ({ label: '❓ “' + shortQ(k) + '”', run: () => questionMenu(raw[k]) })) : [];
+    return ans(`<p>📝 Questions I couldn't answer${U.cloud ? ' (all users)' : ' (this browser)'}: ${rows.length} in total.</p>` + listHtml(items, 10)
+      + (canAct ? '<p class="m-muted">Tap one to answer it' + (editor() ? ', point it to a policy, or ignore it' : '') + '.</p>' : ''), { pose: 'think', chips: chips.concat(extra).concat(moreChip(items, 'Unanswered questions')) });
+  }
+  function questionMenu(question) {
+    const chips = [];
+    if (admin()) chips.push({ label: '✏️ Answer it', run: () => startTeach(question) });
+    if (editor()) chips.push({ label: '📜 It\'s in a policy', run: () => linkFlow(question) }, { label: '🙈 Ignore', run: () => ignoreWording(question) });
+    chips.push({ label: '📝 Back to the list', run: showUnanswered });
+    return say(`<p>What should I do with <b>“${escH(question)}”</b>?</p>`, { pose: 'think', hold: 0, chips });
+  }
+  async function ignoreWording(question) {
+    if (!editor()) return say('Only the System Admin and the Strategic Planning team can ignore questions.', { pose: 'concern' });
+    const sb = cloudLearn();
+    const r = await sb.from('maya_ignored').insert([{ qkey: qk(question), question: String(question).slice(0, 300) }]);
+    if (r.error && r.error.code !== '23505') return say(`I couldn't ignore it: ${escH(r.error.message)}. Has <code>supabase/maya_learning.sql</code> been run?`, { pose: 'concern' });
+    await settleAsked(question, { status: 'ignored' });
+    say(`<p>🙈 Ignored: <b>“${escH(question)}”</b>. I won't list it again, even when someone asks it the same way.</p>`,
+      { pose: 'idle', chips: [{ label: '📝 Next unanswered question', run: showUnanswered }, { label: '🙈 Ignored questions', run: showIgnored }] });
+  }
+  async function showIgnored() {
+    if (!editor()) return say('Only the System Admin and the Strategic Planning team can see ignored questions.', { pose: 'concern' });
+    const r = await cloudLearn().from('maya_ignored').select('qkey,question,created_at').order('created_at', { ascending: false }).limit(200);
+    if (r.error) return say(`I couldn't load them: ${escH(r.error.message)}. Has <code>supabase/maya_learning.sql</code> been run?`, { pose: 'concern' });
+    const rows = r.data || [];
+    if (!rows.length) return ans('No ignored questions. 🙂', { pose: 'happy', chips: [{ label: '📝 Unanswered questions', run: showUnanswered }] });
+    const items = rows.map(x => `“${escH(x.question || x.qkey)}”`);
+    const chips = rows.slice(0, 5).map(x => ({ label: '↩️ Un-ignore “' + shortQ(x.question || x.qkey) + '”', run: () => unignore(x.qkey, x.question || x.qkey) }));
+    return ans(`<p>🙈 Questions I've been told to ignore (${rows.length}):</p>` + listHtml(items, 10), { pose: 'talk', chips: chips.concat(moreChip(items, 'Ignored questions')) });
+  }
+  async function unignore(key, question) {
+    if (!editor()) return;
+    const sb = cloudLearn();
+    const r = await sb.from('maya_ignored').delete().eq('qkey', key);
+    if (r.error) return say(`I couldn't do that: ${escH(r.error.message)}`, { pose: 'concern' });
+    try { await sb.from('maya_questions').update({ status: 'open', settled_by: null, settled_at: null }).eq('qkey', key).eq('status', 'ignored'); } catch (e) { /* ignore */ }
+    say(`↩️ <b>“${escH(question)}”</b> is back on the unanswered list.`, { pose: 'idle', fast: true, chips: [{ label: '📝 Unanswered questions', run: showUnanswered }] });
+  }
+  /* "It's in a policy": the policy library (below) replaces this */
+  function linkFlow(question) {
+    return say('There are no policies in the library yet. Add one with “add a policy”.', { pose: 'talk' });
   }
 
   /* ---------- 10. Answers taught by admins ("teach") ---------- */
@@ -1392,7 +1453,8 @@
     const row = { question: d.question, keywords: d.keywords || null, answer: d.answer };
     if (sb) {
       const now = new Date().toISOString();
-      const res = d.id ? await sb.from('maya_answers').update(Object.assign({ updated_at: now }, row)).eq('id', d.id) : await sb.from('maya_answers').insert([row]);
+      const res = d.id ? await sb.from('maya_answers').update(Object.assign({ updated_at: now }, row)).eq('id', d.id) : await sb.from('maya_answers').insert([row]).select('id');
+      if (!res.error && !d.id && res.data && res.data[0]) d.id = res.data[0].id;
       if (res.error) { S.flow = f; return say(`I couldn't save it: ${escH(res.error.message)}. Has the latest <code>supabase/maya.sql</code> been run?`, { pose: 'concern', chips: [{ label: 'Try again', run: saveTeach }] }); }
     } else {
       const l = lsGet('learned', []);
@@ -1401,23 +1463,33 @@
       if (i !== -1) l[i] = rec; else l.unshift(rec);
       lsSet('learned', l.slice(0, 300));
     }
-    await clearAsked(d.question);
+    await settleAsked(d.question, { status: 'answered', answer_id: sb && d.id ? d.id : null });
     await loadLearned(true);
     say(`<p>✅ Learned! From now on, when someone asks <b>“${escH(d.question)}”</b>${d.keywords ? ' or something similar' : ''}, I'll give that answer.${sb ? '' : ' <span class="m-muted">(Saved in this browser only: sign in to share it with everyone.)</span>'}</p>`,
       { pose: 'happy', chips: [{ label: '📝 Next unanswered question', run: showUnanswered }, { label: '📚 What I\'ve learned', run: showLearned }] });
   }
-  /* Drop a question (and its near-identical copies) from the unanswered log. */
-  async function clearAsked(question) {
-    const k = norm(question).trim();
+  /* A question (and the same wording asked again) is settled: answered, linked to a policy, ignored, or back to open.
+     from: the statuses it may be settled from. With the older maya.sql (no status column) an answered question is deleted, as before. */
+  async function settleAsked(question, patch, from) {
+    const k = norm(question).trim(), key = qk(question), okFrom = from || ['open'];
     lsSet('unanswered', lsGet('unanswered', []).filter(x => norm(x.q).trim() !== k));
     const sb = cloudLearn();
-    if (!sb || !admin()) return;
+    if (!sb || !(editor() || admin())) return;
     try {
-      const r = await sb.from('maya_questions').select('id,question').limit(1000);
-      const ids = (r.data || []).filter(x => norm(x.question).trim() === k).map(x => x.id);
-      if (ids.length) await sb.from('maya_questions').delete().in('id', ids);
+      const r = await sb.from('maya_questions').select('id,question,qkey,status').limit(2000);
+      if (r.error && oldCols(r.error)) {
+        if (!admin() || patch.status === 'open') return;
+        const r2 = await sb.from('maya_questions').select('id,question').limit(1000);
+        const ids = (r2.data || []).filter(x => norm(x.question).trim() === k).map(x => x.id);
+        if (ids.length) await sb.from('maya_questions').delete().in('id', ids);
+        return;
+      }
+      if (r.error) return;
+      const ids = (r.data || []).filter(x => okFrom.indexOf(x.status || 'open') !== -1 && (x.qkey ? x.qkey === key : norm(x.question).trim() === k)).map(x => x.id);
+      if (ids.length) await sb.from('maya_questions').update(Object.assign({ settled_by: myEnroll(), settled_at: new Date().toISOString() }, patch)).in('id', ids);
     } catch (e) { /* ignore */ }
   }
+
   async function showLearned() {
     const rows = await loadLearned(true);
     if (!rows.length) return ans('I haven\'t been taught any answers yet.' + (admin() ? ' Type <i>teach</i> to add one.' : ''), { pose: 'talk', chips: admin() ? [{ label: '➕ Teach me something', run: () => startTeach() }] : [] });
