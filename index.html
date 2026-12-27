@@ -1783,6 +1783,9 @@ body.org-dnd, body.org-dnd * { cursor: grabbing !important; user-select: none; }
 .org-pf-row dt { color: var(--text-3); font-size: 13px; }
 .org-pf-row dd { margin: 0; font-weight: 600; }
 .org-pf-h { margin: 16px 0 6px; }
+.pf-det { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pf-det-f { margin-top: 14px; }
+.pf-det-btns { display: flex; gap: 8px; margin-top: 12px; }
 .org-pf-purpose { margin: 0; line-height: 1.55; color: var(--text-2); }
 @media (max-width: 640px) { .org-pf-row { grid-template-columns: 1fr; gap: 2px; } .org-canvas { max-height: none; } }
 @media (prefers-reduced-motion: reduce) { .org-post.org-user:hover { transform: none; } .org-hit.org-cur { animation: none; } }
@@ -7946,6 +7949,44 @@ async function photoSave(enroll, file) {
   toast(file ? 'Profile picture saved.' : 'Profile picture removed.');
 }
 /* the parts of a profile that live in other sections' tables; row security decides what comes back */
+/* ---- Role Profile and Job Description: optional texts (or links) the System Admin keeps on each profile ---- */
+const PF_DETAILS = [['role_profile', 'Role Profile'], ['job_description', 'Job Description']];
+const PF_DETAIL_MAX = 20000;
+const pfDet = { id: '', row: null };
+function pfDetailsHtml(edit) {
+  const r = pfDet.row || {}, admin = myRole() === 'admin';
+  if (edit) return PF_DETAILS.map(([k, l]) => `<div class="field pf-det-f"><label for="pfd_${k}">${l} <small>(optional)</small></label><textarea id="pfd_${k}" rows="7" maxlength="${PF_DETAIL_MAX}" placeholder="Paste the text, or a link to the file">${esc(r[k] || '')}</textarea></div>`).join('')
+    + '<div class="pf-det-btns"><button type="button" class="btn sm primary" data-action="pf-det-save">Save</button><button type="button" class="btn sm" data-action="pf-det-cancel">Cancel</button></div>';
+  const any = PF_DETAILS.some(([k]) => r[k]);
+  return PF_DETAILS.map(([k, l]) => r[k] || admin ? `<h4 class="org-pf-h">${l}</h4><p class="org-pf-purpose pf-det">${r[k] ? linkify(r[k]) : 'Not added yet (optional).'}</p>` : '').join('')
+    + (admin ? `<div class="pf-det-btns"><button type="button" class="btn sm" data-action="pf-det-edit">${any ? 'Edit' : 'Add'} Role Profile / Job Description</button></div>` : '');
+}
+function pfDetailsBox(enroll) { const b = $('#pfDetails'); return b && b.dataset.id === String(enroll) ? b : null; }
+async function pfDetailsLoad(enroll) {
+  const r = await cloud.sb.from('employee_details').select('*').eq('enroll', enroll);
+  const b = pfDetailsBox(enroll);
+  if (!b) return;
+  /* not read = no Edit button, so a text that exists is never overwritten by an empty form */
+  if (r.error) { b.innerHTML = myRole() === 'admin' ? `<p class="org-pf-purpose">Role Profile and Job Description could not load: ${esc(r.error.message)}. If this is new, run supabase/profile_details.sql in Supabase.</p>` : ''; return; }
+  pfDet.id = String(enroll); pfDet.row = (r.data || [])[0] || null;
+  b.innerHTML = pfDetailsHtml();
+}
+function pfDetailsWrite(enroll, v) {
+  const row = { enroll, updated_at: new Date().toISOString() };
+  PF_DETAILS.forEach(([k]) => { row[k] = String(v[k] || '').trim() || null; });
+  return cloud.sb.from('employee_details').upsert(row, { onConflict: 'enroll' }).select('*');
+}
+async function pfDetailsSave(btn) {
+  const id = pfDet.id, b = pfDetailsBox(id);
+  if (!b) return;
+  const v = {};
+  PF_DETAILS.forEach(([k]) => { v[k] = $('#pfd_' + k).value; });
+  btn.disabled = true;
+  const r = await pfDetailsWrite(id, v);
+  if (r.error || !(r.data || []).length) { btn.disabled = false; toast('Not saved: ' + (r.error ? r.error.message : 'no permission.'), 'danger'); return; }
+  toast('Profile saved.');
+  if (pfDetailsBox(id) && pfDet.id === id) { pfDet.row = r.data[0]; pfDetailsBox(id).innerHTML = pfDetailsHtml(); }
+}
 async function profileLinksLoad(enroll) {
   const box = () => { const b = $('#pfLinks'); return b && b.dataset.id === enroll ? b : null; };
   const [cov, kp] = await Promise.all([
@@ -8123,6 +8164,7 @@ function orgProfileModal(enroll) {
   const sup = supervisorOf(e), reps = cloud.roster.filter(x => x.active !== false && x.enroll !== e.enroll && reportsToEnroll(x, e));
   /* what someone works on is shown to their own team, Strategic Planning, the CBDO and the System Admin */
   const near = seesAll() || isStrategic() || myTeamPeople().some(x => x.enroll === e.enroll);
+  const mine = !!cloud.me && (cloud.me.enroll === e.enroll || reportsToEnroll(e, cloud.me));
   const brands = near && canReadDoc('brand') ? gwVisible(state.sbus).filter(s => gwIds(s).indexOf(e.enroll) !== -1) : [];
   const row = (k, v) => v ? `<div class="org-pf-row"><dt>${esc(k)}</dt><dd>${v}</dd></div>` : '';
   const roleName = { admin: 'System Admin', oversight: 'Oversight', leadership: 'Leadership', lead: 'Function Lead', employee: 'Employee' }[e.role] || e.role || '';
@@ -8153,11 +8195,13 @@ function orgProfileModal(enroll) {
         ${row('Started using the system', e.joined_on ? esc(fmtDate(e.joined_on)) : '')}
       </dl>
       ${jd.purpose ? `<h4 class="org-pf-h">Job purpose</h4><p class="org-pf-purpose">${esc(jd.purpose)}</p>` : ''}
+      ${near || mine ? `<div id="pfDetails" data-id="${esc(e.enroll)}"></div>` : ''}
     </div>
     <div class="modal-foot">${EMPLOYEE_DATA[e.name] && canViewPerson(e.name) ? `<button type="button" class="btn" data-action="pf-calendar" data-name="${esc(e.name)}">Open calendar</button>` : ''}<button type="button" class="btn" data-action="close-modal">Close</button></div>
   </div></div>`;
   document.body.classList.add('modal-open');
   if (near) profileLinksLoad(e.enroll);
+  if (near || mine) pfDetailsLoad(e.enroll);
 }
 
 /* ---- Admin Panel → Organogram: add, change, move and remove boxes ---- */
@@ -15247,6 +15291,9 @@ function handleAction(action, id, el) {
     case 'add-sbu': if (gwMayEdit(null)) sbuForm(null); return;
     case 'edit-sbu': { const sb = find(state.sbus); if (sb && gwMayEdit(sb) && (gwLimited() || gwDecider())) sbuForm(sb); return; }
     case 'gw-ask': case 'gw-unask': case 'gw-activate': case 'gw-sendback': gwAction(action, id); return;
+    case 'pf-det-edit': $('#pfDetails').innerHTML = pfDetailsHtml(true); $('#pfd_role_profile').focus(); return;
+    case 'pf-det-cancel': $('#pfDetails').innerHTML = pfDetailsHtml(); return;
+    case 'pf-det-save': pfDetailsSave(el); return;
     case 'pf-photo-pick': { const f = $('#pfPhoto'); if (f) f.click(); return; }
     case 'pf-photo-del': photoSave(id, null); return;
     case 'pf-calendar': closeModal(); location.hash = '#/calendar'; selectProfile(el.dataset.name); return;
@@ -29875,13 +29922,19 @@ function cloudAddUserForm() {
       { name: 'function_key', label: 'Function', type: 'select', required: true, options: Object.keys(FN_KEYS).concat([CBDO_KEY]).map(k => ({ value: k, label: FN_KEYS[k] })) },
       { name: 'role', label: 'Role', type: 'select', required: true, options: Object.keys(ROLE_LABELS).map(k => ({ value: k, label: ROLE_LABELS[k] })) },
       { name: 'supervisor', label: 'Supervisor', type: 'select', options: supervisorOptions(null), hint: 'Approves their KPIs, leave and movement.' },
-      { name: 'designation', label: 'Designation', type: 'text' }
+      { name: 'designation', label: 'Designation', type: 'text' },
+      { name: 'role_profile', label: 'Role Profile (optional)', type: 'textarea', full: true, rows: 4, placeholder: 'Paste the text, or a link to the file' },
+      { name: 'job_description', label: 'Job Description (optional)', type: 'textarea', full: true, rows: 4, placeholder: 'Paste the text, or a link to the file', hint: 'Both can be added or changed later from the person\'s profile.' }
     ],
     values: { name: '', enroll: '', email: '', function_key: cloud.me.function_key, role: 'employee', supervisor: '', designation: '' },
     submitLabel: 'Add person',
     onSubmit(v) {
       v.email = v.email ? v.email.trim().toLowerCase() : null;
       if (v.email && !isCompanyEmail(v.email)) { toast('Not added: ' + companyHint(), 'warning'); return false; }
+      const det = {};
+      PF_DETAILS.forEach(([k]) => { det[k] = v[k] || ''; delete v[k]; });
+      const long = PF_DETAILS.find(([k]) => det[k].length > PF_DETAIL_MAX);
+      if (long) { toast('Not added: ' + long[1] + ' is longer than ' + PF_DETAIL_MAX + ' characters. Paste a link to the file instead.', 'warning'); return false; }
       v.supervisor = (rosterBy('enroll', v.supervisor) || {}).name || null;
       cloud.sb.from('employees').insert(v).select('*').then(r => {
         if (r.error) { toast('Not added: ' + r.error.message, 'danger'); return; }
@@ -29890,6 +29943,9 @@ function cloudAddUserForm() {
         syncPeople();
         toast(v.name + ' added.');
         renderView();
+        if (det.role_profile || det.job_description) pfDetailsWrite(r.data[0].enroll, det).then(d => {
+          if (d.error || !(d.data || []).length) toast(v.name + ' is added, but the Role Profile / Job Description was not saved: ' + (d.error ? d.error.message : 'no permission.') + ' Add it from their profile.', 'danger');
+        });
       });
     }
   });
