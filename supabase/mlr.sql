@@ -28,7 +28,7 @@
 -- by its 28th (later is allowed, marked late, until the next month opens on the 27th). Any member of the gate's function who
 -- covers the SBU may submit; PR covers every SBU. The submitter's supervisor
 -- approves, rejects or sends it back through the normal sign-off flow
--- (signoff_events); only approved figures count.
+-- (signoff_events); approved figures count, and those waiting for the CBDO (app.mlr_counts).
 --
 -- Zone comparison (method 'zones', the recommended one): the Brand Custodian gives each zone's
 -- sales a year earlier (same month) and this month, and the zones with marketing activity are
@@ -723,13 +723,21 @@ create trigger signoff_events_mlr after update of decision on public.signoff_eve
   for each row execute function app.mlr_on_decision();
 
 -- ---------------------------------------------------------------- read
+-- Which reports count in the totals and in the KPI: approved ones, and a report that waits for the CBDO
+-- (the person who sent it reports to the CBDO), which counts at once and is shown as "Waiting to approve".
+create or replace function app.mlr_counts(p_status text, p_approver text) returns boolean
+language sql stable security definer set search_path = public, app as $$
+  select p_status = 'approved'
+      or (p_status = 'pending' and exists (select 1 from public.employees e where e.enroll = p_approver and e.active and e.function_key = 'cbdo'))
+$$;
+
 -- Who has sent what for a month: one row per SBU and gate that someone covers.
 -- Figures only where the caller may see them.
 drop function if exists public.mlr_status(date);
 create or replace function public.mlr_status(p_month date)
 returns table (sbu text, label text, sort integer, gate text, status text, submitted_by text, submitter text,
                submitted_at timestamptz, late boolean, batch_id text, signoff_id text, revenue numeric, spend numeric,
-               approver text, covered_by_me boolean, sbu_total numeric)
+               approver text, covered_by_me boolean, sbu_total numeric, counts boolean)
 language sql stable security definer set search_path = public, app as $$
   with g(gate) as (values ('offline'), ('pr')),
   need as (
@@ -742,14 +750,15 @@ language sql stable security definer set search_path = public, app as $$
          case when r.id is not null and app.mlr_can_see(r.gate, r.submitted_by, r.approver_enroll) then r.spend end,
          ap.name,
          (app.my_fn() = app.mlr_fn_of_gate(n.gate) and (n.gate = 'pr' or exists (select 1 from public.mlr_cover c where c.enroll = app.my_enroll() and c.sbu = n.sbu))),
-         -- the SBU's approved Marketing Led Revenue (Brand + PR), never a part of it: empty unless the caller covers
+         -- the SBU's counted Marketing Led Revenue (Brand + PR), never a part of it: empty unless the caller covers
          -- the SBU, sees every report behind the total, or is Strategic Planning, admin or leadership
          case when app.my_role() in ('oversight','admin','leadership')
                 or exists (select 1 from public.mlr_cover c where c.enroll = app.my_enroll() and c.sbu = n.sbu)
                 or not exists (select 1 from public.mlr_reports x where x.month = p_month and x.sbu = n.sbu and x.gate in ('offline','pr')
-                                 and x.status = 'approved' and not app.mlr_can_see(x.gate, x.submitted_by, x.approver_enroll))
+                                 and app.mlr_counts(x.status, x.approver_enroll) and not app.mlr_can_see(x.gate, x.submitted_by, x.approver_enroll))
               then (select coalesce(sum(x.revenue), 0) from public.mlr_reports x
-                    where x.month = p_month and x.sbu = n.sbu and x.gate in ('offline','pr') and x.status = 'approved') end
+                    where x.month = p_month and x.sbu = n.sbu and x.gate in ('offline','pr') and app.mlr_counts(x.status, x.approver_enroll)) end,
+         coalesce(app.mlr_counts(r.status, r.approver_enroll), false)
   from need n
   left join public.mlr_reports r on r.month = p_month and r.sbu = n.sbu and r.gate = n.gate
   left join public.employees se on se.enroll = r.submitted_by
@@ -764,7 +773,7 @@ $$;
 drop function if exists public.mlr_kpi(date);
 create or replace function public.mlr_kpi(p_month date)
 returns table (enroll text, name text, function_key text, basis text, sbus text[], actual numeric, waiting numeric,
-               target_crore numeric, achievement numeric)
+               target_crore numeric, achievement numeric, unapproved numeric)
 language sql stable security definer set search_path = public, app as $$
   with ppl as (
     select e.enroll, e.name, e.function_key,
@@ -775,8 +784,9 @@ language sql stable security definer set search_path = public, app as $$
            or exists (select 1 from public.mlr_targets t where t.enroll = e.enroll and t.month = p_month))),
   sums as (
     select p.enroll,
-           coalesce(sum(r.revenue) filter (where r.status = 'approved'), 0) as actual,
-           coalesce(sum(r.revenue) filter (where r.status in ('pending','revision')), 0) as waiting
+           coalesce(sum(r.revenue) filter (where app.mlr_counts(r.status, r.approver_enroll)), 0) as actual,
+           coalesce(sum(r.revenue) filter (where r.status = 'pending' and app.mlr_counts(r.status, r.approver_enroll)), 0) as unapproved,
+           coalesce(sum(r.revenue) filter (where r.status in ('pending','revision') and not app.mlr_counts(r.status, r.approver_enroll)), 0) as waiting
     from ppl p
     join public.mlr_cover c on c.enroll = p.enroll
     join public.mlr_reports r on r.sbu = c.sbu and r.month = p_month and r.gate in ('offline','pr')
@@ -787,7 +797,8 @@ language sql stable security definer set search_path = public, app as $$
               else case when p.function_key = 'brand' then 'Their brands (Brand + PR)' else 'Their SBUs (Brand + PR)' end end,
          coalesce((select array_agg(c.sbu order by s.sort) from public.mlr_cover c join public.mlr_sbus s on s.sbu = c.sbu where c.enroll = p.enroll), '{}'),
          coalesce(x.actual, 0), coalesce(x.waiting, 0), t.target_crore,
-         case when t.target_crore > 0 then round(coalesce(x.actual, 0) / (t.target_crore * 10000000) * 100, 1) end
+         case when t.target_crore > 0 then round(coalesce(x.actual, 0) / (t.target_crore * 10000000) * 100, 1) end,
+         coalesce(x.unapproved, 0)   -- the part of actual that still waits for the CBDO
   from ppl p
   left join sums x on x.enroll = p.enroll
   left join public.mlr_targets t on t.enroll = p.enroll and t.month = p_month
@@ -911,6 +922,7 @@ revoke all on function public.mlr_set_export_key(text) from public, anon;
 grant execute on function public.mlr_set_export_key(text) to authenticated;
 revoke all on function public.mlr_submit(date, jsonb, text) from public, anon;
 grant execute on function public.mlr_submit(date, jsonb, text) to authenticated;
+revoke all on function app.mlr_counts(text, text) from public, anon, authenticated;
 revoke all on function public.mlr_status(date) from public, anon;
 grant execute on function public.mlr_status(date) to authenticated;
 revoke all on function public.mlr_set_link(text, text) from public, anon;

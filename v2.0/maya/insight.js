@@ -4,7 +4,7 @@
    - mlr_status (revenue, spend per SBU, gate and month)
    - mlr_offline_calc (Brand ROMI)
    - mlr_kpi (each person's approved revenue against their target)
-   Only approved, visible figures count; an SBU's month counts only when
+   Only counted, visible figures count (approved, or waiting for the CBDO: r.counts); an SBU's month counts only when
    every report it owes that month is approved. No DOM, no fetching, no
    wording: maya.js turns these objects into sentences.
    ===================================================================== */
@@ -36,8 +36,9 @@
       if (!l) return;
       const o = ((out[l] = out[l] || {})[m] = out[l][m] || { complete: true, rev: null, sp: null, waiting: [], visible: false });
       if (r.sbu_total != null) o.total = +r.sbu_total;   /* Brand + PR, added by the database */
-      if (r.status === 'approved' && r.sbu_total === null && r.revenue === null) o.partial = true;   /* a figure this person may not see */
-      if (r.status !== 'approved') { o.complete = false; if (r.gate && o.waiting.indexOf(r.gate) === -1) o.waiting.push(r.gate); return; }
+      const ok = r.status === 'approved' || r.counts === true;
+      if (ok && r.sbu_total === null && r.revenue === null) o.partial = true;   /* a figure this person may not see */
+      if (!ok) { o.complete = false; if (r.gate && o.waiting.indexOf(r.gate) === -1) o.waiting.push(r.gate); return; }
       const rv = num(r.revenue), sp = num(r.spend);
       if (rv !== null) { o.rev = (o.rev || 0) + rv; o.visible = true; }
       if (sp !== null) { o.sp = (o.sp || 0) + sp; o.visible = true; }
@@ -134,7 +135,7 @@
   function kpiTargets(rows) {
     const people = (rows || []).filter(r => r && num(r.target_crore) > 0).map(r => {
       const target = num(r.target_crore) * 1e7, actual = num(r.actual) || 0;
-      return { name: r.name || '', enroll: r.enroll || '', fn: r.function_key || '', actual, waiting: num(r.waiting) || 0, target, pct: actual / target * 100 };
+      return { name: r.name || '', enroll: r.enroll || '', fn: r.function_key || '', actual, waiting: num(r.waiting) || 0, unapproved: num(r.unapproved) || 0, target, pct: actual / target * 100 };
     }).sort((a, b) => a.pct - b.pct);
     const by = {};
     people.forEach(p => { const k = p.fn || 'other'; by[k] = by[k] || { fn: k, actual: 0, target: 0, n: 0 }; by[k].actual += p.actual; by[k].target += p.target; by[k].n++; });
