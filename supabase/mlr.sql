@@ -8,6 +8,7 @@
 -- Digital Management does not report: each member gets the sum of the SBUs they are responsible for.
 -- ('digital' stays an allowed value in the table, but nothing writes, shows or counts it any more.)
 -- Routes in the Brand gate, by SBU:
+--   PR reports every SBU as rows of revenue and remarks, with one evidence link.
 --   Akij Mediplex — patient bills: Tracked + Stated + Estimate (daily revenue above the June-July 2026 line, from
 --     August 2026), held at the month's net revenue; only totals are stored; no ROMI. The estimate is not proof.
 --   Akij Air, ORCA — the revenue, an evidence link and a note.
@@ -447,6 +448,7 @@ begin
     v_lines := coalesce(it->'lines', '[]'::jsonb);
     if jsonb_typeof(v_lines) <> 'array' then raise exception 'Activities for % must be a list', v_sbu; end if;
     if jsonb_array_length(v_lines) > 40 then raise exception 'At most 40 activities per SBU'; end if;
+    if v_gate = 'pr' and jsonb_array_length(v_lines) > 0 then raise exception '%: reload the page, the PR form has changed', v_sbu; end if;
     v_rev := 0; v_spend := 0; v_clean := '[]'::jsonb;
     for ln in select * from jsonb_array_elements(v_lines) loop
       if coalesce(trim(ln->>'activity'), '') = '' then raise exception '%: every activity needs a name', v_sbu; end if;
@@ -500,9 +502,6 @@ begin
     end loop;
     v_zs := '[]'::jsonb; v_si := null; v_zgrade := null; v_zmode := null; v_lift := null;
     v_method := null; v_mval := null; v_credit := null; v_est := null; v_traced := null; v_newc := null; v_link := null;
-    if v_gate <> 'offline' and not v_none and v_rev <= 0 then
-      raise exception '%: add the activities that brought revenue, or tick “no marketing-led revenue this month”', v_sbu;
-    end if;
     -- Each SBU's route in the Brand gate (mlr.js has the same list)
     if v_gate = 'offline' then
       if v_sbu = 'Akij Mediplex' and lower(coalesce(trim(it->>'method'), '')) <> 'patient' then
@@ -659,9 +658,14 @@ begin
       v_link := nullif(trim(coalesce(it->>'romi_link', '')), '');
       if v_link is not null and v_link !~* '^https?://' then raise exception '%: the ROMI sheet link must start with http', v_sbu; end if;
     else
-      v_sales := null;
-      begin v_gp := nullif(trim(it->>'gp_pct'), '')::numeric; exception when others then v_gp := null; end;
-      if v_gp is not null and (v_gp < 0 or v_gp > 100) then raise exception '%: gross profit %% must be 0–100', v_sbu; end if;
+      -- PR: one row per SBU (revenue and optional remarks) and one evidence link for the whole report
+      v_sales := null; v_gp := null;
+      begin v_mval := nullif(trim(it->>'revenue'), '')::numeric;
+      exception when others then raise exception '%: the Marketing Led Revenue must be a number', v_sbu; end;
+      if v_mval is null or v_mval < 0 then raise exception '%: enter the Marketing Led Revenue in BDT (0 if none)', v_sbu; end if;
+      v_link := nullif(trim(coalesce(it->>'romi_link', '')), '');
+      if v_link is null or v_link !~* '^https?://' then raise exception '%: add the evidence link (it must start with http)', v_sbu; end if;
+      v_rev := v_mval; v_mval := null; v_none := v_rev = 0; v_ev := coalesce(v_ev, v_link);
     end if;
     v_sum := v_sum || case when v_sum = '' then '' else '; ' end || v_sbu || ' ' || to_char(v_rev, 'FM999,999,999,990');
     v_n := v_n + 1;

@@ -22,7 +22,7 @@
   const GUIDE = {
     signin: 'Sign in to AR MMS: press “Continue with Google (company account)” and choose your @akijresource.com account, or type your company email and password. No password yet? Press “First time? Create your password”.',
     brand: 'Marketing Led Revenue (by the 28th): open Marketing Led Revenue in the menu and press “Submit Brand (offline + digital)”. For each SBU you cover, enter the month’s total sales and gross profit %, and the expense of each registered campaign or offer for the month (0 if none). Press “Submit to” your supervisor.',
-    pr: 'Marketing Led Revenue (by the 28th): open Marketing Led Revenue in the menu and press “Submit PR”. Tick each SBU; for each, list the PR activities with what they cost, the sales they brought and an evidence link, or tick “No marketing-led revenue this month”. Press “Submit to” your supervisor.',
+    pr: 'Marketing Led Revenue (by the 28th): open Marketing Led Revenue in the menu and press “Submit PR”. For each SBU add a row (“Add SBU”): choose the SBU, type its Marketing Led Revenue (0 if none) and remarks if you wish. Then paste one evidence link at the bottom (required). Press “Submit to” your supervisor.',
     kpi: 'KPIs: open My KPIs → Submit KPIs. For each KPI enter the achievement, add a row for each activity with an evidence link, and fill in the plan for the next 3 months where it is asked. Press “Submit KPI report”.',
     after: 'Your supervisor signs it off. If they ask for a change, the bell tells you: fix it and send it again.'
   };

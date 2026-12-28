@@ -190,18 +190,6 @@
   function draftKey(month) { return 'mms_mlr_draft:' + cloud.me.enroll + ':' + month; }
   function emptyLine() { return { activity: '', kind: '', channel: '', spend: '', effort: '', months: '', revenue: '', how: '', evidence: '', zones: '', ref: '', reg: '', note: '', budget: '', spentBefore: '' }; }
   const opt = (list, v, ph) => `<option value="">${esc(ph)}</option>` + list.map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('');
-  /* PR: one table row per activity */
-  function lineRow(sbuIdx, i, l) {
-    return `<tr data-line="${i}">
-      <td><input type="text" class="mlr-in" data-k="activity" value="${esc(l.activity)}" placeholder="e.g. Newspaper feature on the new product" maxlength="200"></td>
-      <td><select class="mlr-in" data-k="channel">${opt(CHANNELS, l.channel, 'Channel…')}</select></td>
-      <td><input type="number" class="mlr-in num" data-k="spend" value="${esc(l.spend)}" min="0" step="1" placeholder="0"></td>
-      <td><input type="number" class="mlr-in num" data-k="revenue" value="${esc(l.revenue)}" min="0" step="1" placeholder="0"></td>
-      <td><select class="mlr-in" data-k="how">${opt(TRACE_WAYS, l.how, 'How traced…')}</select></td>
-      <td><input type="url" class="mlr-in" data-k="evidence" value="${esc(l.evidence)}" placeholder="https://…"></td>
-      <td><button type="button" class="icon-btn mlr-del" title="Remove this activity" aria-label="Remove">${icon('trash', 15)}</button></td>
-    </tr>`;
-  }
   /* Brand Custodian: one card per campaign */
   function campCard(i, l, accl) {
     const f = (k, label, input) => `<div class="field" style="margin:0"><label style="font-size:12px">${label}</label>${input}</div>`;
@@ -327,26 +315,46 @@
       </div>
     </div>`;
   }
-  function sbuSection(it, idx, gate) {
-    if (gate === 'offline') return offlineSection(it, idx);
-    const lines = it.lines && it.lines.length ? it.lines : [emptyLine()];
-    return `<div class="card mlr-sbu" data-sbu="${esc(it.sbu)}" data-gate="${esc(gate)}" style="padding:14px;margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-        <h3 style="margin:0">${esc(sbuLabel(it.sbu))}</h3>
-        <label class="check-field"><input type="checkbox" class="mlr-none"${it.no_revenue ? ' checked' : ''}><span>No marketing-led revenue this month</span></label>
-      </div>
-      <div class="table-wrap flat mt-12"><table class="data-table mlr-lines">
-        <thead><tr><th>Activity</th><th>Channel</th><th class="num">Spend (BDT)</th><th class="num">Revenue it brought (BDT)</th><th>How traced</th><th>Evidence link</th><th></th></tr></thead>
-        <tbody>${lines.map((l, i) => lineRow(idx, i, l)).join('')}</tbody>
-      </table></div>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;flex-wrap:wrap;gap:8px">
-        <button type="button" class="btn sm mlr-add">${icon('plus', 14)}<span>Add activity</span></button>
-        <span class="muted small mlr-sum"></span>
-      </div>
-      <div class="field" style="margin-top:8px"><label>Notes (optional)</label><textarea class="mlr-top" data-k="notes" rows="2" maxlength="1000">${esc(it.notes || '')}</textarea></div>
+  function sbuSection(it, idx) { return offlineSection(it, idx); }
+  /* PR: one row for each SBU (SBU, revenue, optional remarks) and one evidence link for the whole report.
+     A report sent back keeps its SBUs: none can be added, removed or changed. */
+  function prRow(it, open, fixed) {
+    const f = (label, input, grow) => `<div class="field" style="margin:0;flex:${grow || 1} 1 180px"><label style="font-size:12px">${label}</label>${input}</div>`;
+    return `<div class="mlr-prrow" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px">
+      ${f('SBU', `<select class="mlr-pr" data-k="sbu"${fixed ? ' disabled' : ''}>${fixed ? '' : '<option value="">Choose SBU…</option>'}${open.map(s => `<option value="${esc(s)}"${s === it.sbu ? ' selected' : ''}>${esc(sbuLabel(s))}</option>`).join('')}</select>`)}
+      ${f('Marketing Led Revenue (BDT)', `<input type="number" class="mlr-pr num" data-k="revenue" min="0" step="1" value="${esc(it.revenue == null ? '' : it.revenue)}">`)}
+      ${f('Remarks (optional)', `<input type="text" class="mlr-pr" data-k="notes" maxlength="1000" value="${esc(it.notes || '')}">`, 2)}
+      ${fixed ? '<span></span>' : `<button type="button" class="icon-btn mlr-pr-del" title="Remove this SBU" aria-label="Remove">${icon('trash', 15)}</button>`}
     </div>`;
   }
-  function readForm(box) { return $$('.mlr-sbu', box).map(readSection); }
+  function prForm(items, evidence, open, fixed) {
+    return `<div class="card mlr-pr-form" style="padding:14px;margin-bottom:12px">
+      <div class="mlr-prrows">${(items.length ? items : [{}]).map(it => prRow(it, open, fixed)).join('')}</div>
+      ${fixed ? '' : `<button type="button" class="btn sm mlr-pr-add">${icon('plus', 14)}<span>Add SBU</span></button>`}
+      <div class="field" style="margin:14px 0 0"><label>Evidence link *</label><input type="url" class="mlr-pr-link" value="${esc(evidence || '')}" placeholder="https://drive.google.com/…"></div>
+    </div>`;
+  }
+  function readPr(box) {
+    const link = $('.mlr-pr-link', box).value.trim();
+    return $$('.mlr-prrow', box).map(row => {
+      const v = k => $('[data-k=' + k + ']', row).value.trim();
+      return { sbu: v('sbu'), revenue: v('revenue'), notes: v('notes'), romi_link: link, lines: [] };
+    });
+  }
+  function checkPr(items) {
+    if (!items.length) return 'Add at least one SBU.';
+    const seen = new Set();
+    for (const it of items) {
+      if (!it.sbu) return 'Choose the SBU in every row, or remove the empty row.';
+      const nm = sbuLabel(it.sbu);
+      if (seen.has(it.sbu)) return nm + ' is in two rows.';
+      seen.add(it.sbu);
+      if (it.revenue === '' || isNaN(+it.revenue) || +it.revenue < 0) return nm + ': enter the Marketing Led Revenue in BDT (0 if none).';
+    }
+    if (!/^https?:\/\//i.test(items[0].romi_link)) return 'Add the evidence link (it must start with http).';
+    return '';
+  }
+  function readForm(box) { return $('.mlr-pr-form', box) ? readPr(box) : $$('.mlr-sbu', box).map(readSection); }
   function readSection(sec) {
     {
       const off = sec.dataset.gate === 'offline';
@@ -722,16 +730,14 @@
         tr += c.revenue; ts += c.cost;
         return;
       }
-      let r = 0, s = 0;
-      $$('tr[data-line]', sec).forEach(t => { r += num(t.querySelector('[data-k=revenue]').value); s += num(t.querySelector('[data-k=spend]').value); });
-      tr += r; ts += s;
-      sec.querySelector('.mlr-sum').textContent = 'Revenue ' + fmtBDT(r) + ' BDT · spend ' + fmtBDT(s) + ' BDT' + (s > 0 ? ' · ' + (r / s).toFixed(1) + '× return' : '');
     });
     const tot = box.querySelector('#mlrTotal');
+    if ($('.mlr-pr-form', box)) { if (tot) tot.textContent = 'Total: revenue ' + fmtBDT(readPr(box).reduce((a, x) => a + num(x.revenue), 0)) + ' BDT'; return; }
     if (tot) tot.textContent = 'Total: revenue ' + fmtBDT(tr) + ' BDT · cost ' + fmtBDT(ts) + ' BDT';
     relabel(box);
   }
   function checkLocal(items, gate) {
+    if (gate === 'pr') return checkPr(items);
     if (!items.length) return 'Choose at least one SBU.';
     for (const it of items) {
       const nm = sbuLabel(it.sbu);
@@ -817,12 +823,12 @@
     const gate = myGate();
     if (!gate) { toast('Only Brand and PR submit Marketing Led Revenue. Your figure is the sum of your SBUs.', 'warning'); return; }
     try { await loadBase(); } catch (e) { toast('Could not load Marketing Led Revenue: ' + errMsg(e), 'danger'); return; }
-    let month = reportMonth(), items = [], prev = opts.prev || null;
+    let month = reportMonth(), items = [], prev = opts.prev || null, prLink = '';
     if (prev) {
       const r = await cloud.sb.from('mlr_reports').select('*').eq('batch_id', String(prev.cal_id).slice(4)).order('sbu');
       if (r.error || !(r.data || []).length) { toast('Could not open the report that was sent back.', 'danger'); return; }
       month = r.data[0].month;
-      items = r.data.map(x => ({ sbu: x.sbu, no_revenue: x.no_revenue, total_sales: x.total_sales, gp_pct: x.gp_pct, notes: x.notes || '',
+      items = r.data.map(x => ({ sbu: x.sbu, revenue: x.revenue, no_revenue: x.no_revenue, total_sales: x.total_sales, gp_pct: x.gp_pct, notes: x.notes || '',
         method: x.method || '', method_value: x.method_value, new_customers: x.new_customers, romi_link: x.romi_link || '', zones: x.zones || [], season_idx: x.season_idx,
         lines: (x.lines || []).map(l => Object.assign(emptyLine(), l)) }));
     } else {
@@ -836,8 +842,9 @@
       }
       let draft = {};
       try { draft = JSON.parse(localStorage.getItem(draftKey(month)) || '{}'); } catch (e) { draft = {}; }
-      const pick = gate === 'pr' ? (draft.picked || []) : open;
-      items = open.filter(s => pick.indexOf(s) !== -1).map(s => (draft.items || []).find(x => x.sbu === s) || { sbu: s, lines: [] });
+      items = gate === 'pr' ? (draft.items || []).filter(x => !x.sbu || open.indexOf(x.sbu) !== -1)
+        : open.map(s => (draft.items || []).find(x => x.sbu === s) || { sbu: s, lines: [] });
+      if (gate === 'pr') prLink = draft.link || '';
     }
     M.formMonth = month;
     if (gate === 'offline') { await loadCalc(month); try { await window.MLR_REG.load(true); } catch (e) { toast('Could not load the registers: ' + errMsg(e), 'danger'); return; } }
@@ -868,6 +875,7 @@
     const ap = prev ? (cloud.roster.find(e => e.enroll === prev.signoff_enroll) || null) : approverOf(cloud.me.enroll);
     const done = prev ? [] : M.status.filter(x => x.gate === gate && x.covered_by_me && ['pending', 'approved', 'revision'].indexOf(x.status) !== -1);
     const openAll = prev ? items.map(i => i.sbu) : openSbus();
+    if (gate === 'pr' && prev) prLink = (items[0] || {}).romi_link || '';
     const late = !prev && !inWindow() && !lateExempt(month);
     $('#modalRoot').innerHTML = `<div class="modal-overlay" data-modal-overlay><div class="modal lg" role="dialog" aria-modal="true" id="mlrModal" style="width:min(1100px,100%)">
       <div class="modal-head"><div>
@@ -878,12 +886,9 @@
         ${prev && prev.decision_note ? `<div class="callout warning mb-12">${icon('alert', 18)}<div><b>${esc(nameOfEnroll(prev.signoff_enroll))} asked:</b> ${esc(prev.decision_note)}</div></div>` : ''}
         ${late ? `<div class="callout warning mb-12">${icon('clock', 18)}<div>It was due by the 28th. You can still send it; it will be marked late.</div></div>` : ''}
         ${gate === 'offline' ? `<p class="muted small">For each SBU enter the month's <b>total sales</b>, <b>gross profit %</b> and, if you have it, <b>new customers</b>. Your registered campaigns, commissions, trade offers and offers that are valid this month are listed for you: you cannot change them here, only enter what each one cost this month. Digital campaigns belong here too; only PR is reported separately. The MMS works out the Brand Marketing Led Revenue and the ROMI as you type. Your supervisor approves it; only approved figures count in the KPI.</p>` :
-        `<p class="muted small">List each marketing activity of ${esc(monthLabel(month))} with what it cost and the sales it brought, how you traced those sales and a link to the evidence. Only sales traced to PR work. Your supervisor approves it; only approved figures count in the KPI.</p>`}
+        `<p class="muted small">Add one row for each SBU you report for ${esc(monthLabel(month))}: its Marketing Led Revenue (0 if none) and remarks if you wish. One evidence link covers the whole report.</p>`}
         ${done.length ? `<p class="small">${icon('check', 14)} Already sent: ${done.map(x => esc(sbuLabel(x.sbu)) + ' (' + esc(x.submitter || '') + ', ' + esc((DECISIONS[x.status] || {}).label || x.status) + ')').join(' · ')}</p>` : ''}
-        ${gate === 'pr' && !prev ? `<div class="field"><label>SBUs in this submission</label><div class="check-grid" id="mlrPick">${openAll.map(s => `<label class="check-field"><input type="checkbox" value="${esc(s)}"${items.some(i => i.sbu === s) ? ' checked' : ''}><span>${esc(sbuLabel(s))}</span></label>`).join('')}</div>
-          <small class="hint">Tick each SBU you report now. Every SBU needs a PR report each month — tick “No marketing-led revenue” where there was none.</small></div>` : ''}
-        <div id="mlrSbus">${items.map((it, i) => sbuSection(it, i, gate)).join('')}</div>
-        ${gate === 'pr' && !prev && !items.length ? '<p class="muted" id="mlrNone">Tick the SBUs above to fill them in.</p>' : ''}
+        <div id="mlrSbus">${gate === 'pr' ? prForm(items, prLink, openAll, !!prev) : items.map((it, i) => sbuSection(it, i, gate)).join('')}</div>
       </div>
       <div class="modal-foot" style="justify-content:space-between">
         <span class="small" id="mlrTotal"></span>
@@ -893,7 +898,7 @@
     document.body.classList.add('modal-open');
     modalState = { fields: [], onCancel: null };
     const box = $('#mlrModal');
-    const saveDraft = () => { if (prev) return; try { localStorage.setItem(draftKey(month), JSON.stringify({ picked: $$('#mlrPick input:checked', box).map(x => x.value), items: readForm(box) })); } catch (e) { /* ignore */ } };
+    const saveDraft = () => { if (prev) return; try { localStorage.setItem(draftKey(month), JSON.stringify({ items: readForm(box), link: ($('.mlr-pr-link', box) || {}).value || '' })); } catch (e) { /* ignore */ } };
     const wire = () => updateSums(box);
     box.addEventListener('input', () => { wire(); saveDraft(); });
     box.addEventListener('change', e => {
@@ -952,13 +957,6 @@
           if (c.note) toast(c.note, 'info');
         } else setv('ref', '');
       }
-      if (e.target.closest('#mlrPick')) {
-        const cur = readForm(box), picked = $$('#mlrPick input:checked', box).map(x => x.value);
-        let draft = {}; try { draft = JSON.parse(localStorage.getItem(draftKey(month)) || '{}'); } catch (er) { /* ignore */ }
-        const keep = picked.map(s => cur.find(x => x.sbu === s) || (draft.items || []).find(x => x.sbu === s) || { sbu: s, lines: [] });
-        $('#mlrSbus', box).innerHTML = keep.map((it, i) => sbuSection(it, i, gate)).join('');
-        const none = $('#mlrNone', box); if (none) none.remove();
-      }
       wire(); saveDraft();
     });
     box.addEventListener('click', e => {
@@ -983,16 +981,22 @@
       const zadd = e.target.closest('.mlr-zadd'), zdel = e.target.closest('.mlr-zdel');
       if (zadd) { const tb = zadd.closest('.mlr-zones').querySelector('tbody'); tb.insertAdjacentHTML('beforeend', zoneRow(emptyZone())); tb.lastElementChild.querySelector('input').focus(); wire(); saveDraft(); return; }
       if (zdel) { const tb = zdel.closest('tbody'); if (tb.children.length > 1) zdel.closest('tr').remove(); else $$('input', zdel.closest('tr')).forEach(x => { if (x.type === 'checkbox') x.checked = false; else x.value = ''; }); wire(); saveDraft(); return; }
+      if (e.target.closest('.mlr-pr-add')) {
+        $('.mlr-prrows', box).insertAdjacentHTML('beforeend', prRow({}, openSbus(), false));
+        $('.mlr-prrows', box).lastElementChild.querySelector('select').focus();
+        wire(); saveDraft(); return;
+      }
+      if (e.target.closest('.mlr-pr-del')) {
+        const row = e.target.closest('.mlr-prrow');
+        if ($$('.mlr-prrow', box).length > 1) row.remove(); else $$('input,select', row).forEach(x => { x.value = ''; });
+        wire(); saveDraft(); return;
+      }
       const add = e.target.closest('.mlr-add'), del = e.target.closest('.mlr-del');
       if (add && add.closest('.mlr-sbu').dataset.gate === 'offline') {
         const wrap = add.closest('.mlr-sbu').querySelector('.mlr-camps');
         wrap.insertAdjacentHTML('beforeend', campCard(wrap.children.length, emptyLine(), hasAccl(add.closest('.mlr-sbu').dataset.sbu)));
         wrap.lastElementChild.querySelector('input').focus();
         wire(); saveDraft();
-      } else if (add) {
-        const tb = add.closest('.mlr-sbu').querySelector('tbody');
-        tb.insertAdjacentHTML('beforeend', lineRow(0, tb.children.length, emptyLine()));
-        tb.lastElementChild.querySelector('input').focus();
       }
       if (del && del.closest('.mlr-camps')) {
         const wrap = del.closest('.mlr-camps');
@@ -1091,7 +1095,8 @@
           ${(x.lines || []).length ? `<div class="table-wrap flat"><table class="data-table"><thead><tr><th>Activity</th><th>Channel</th><th class="num">Spend</th><th class="num">Revenue</th><th>How traced</th><th>Evidence</th></tr></thead><tbody>
             ${x.lines.map(l => `<tr><td>${esc(l.activity)}</td><td>${esc(l.channel || '')}</td><td class="num">${fmtBDT(l.spend)}</td><td class="num">${fmtBDT(l.revenue)}</td><td>${esc(l.how || '')}</td><td>${l.evidence ? linkify(l.evidence) : ''}</td></tr>`).join('')}
           </tbody></table></div>` : ''}`}
-          ${x.notes ? `<p class="small mt-8">Notes: ${esc(x.notes)}</p>` : ''}</div>`).join('')}
+          ${x.gate === 'pr' && x.romi_link ? `<p class="small mt-8">Evidence: ${linkify(x.romi_link)}</p>` : ''}
+          ${x.notes ? `<p class="small mt-8">${x.gate === 'pr' ? 'Remarks' : 'Notes'}: ${esc(x.notes)}</p>` : ''}</div>`).join('')}
       </div>
       <div class="modal-foot">${canDecide ? `<button type="button" class="btn sm danger-hover" data-action="mlr-decide" data-decision="rejected" data-id="${esc(so.id)}">Reject</button>
         <button type="button" class="btn sm" data-action="mlr-decide" data-decision="revision" data-id="${esc(so.id)}">Revision</button>
