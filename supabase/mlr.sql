@@ -729,7 +729,7 @@ drop function if exists public.mlr_status(date);
 create or replace function public.mlr_status(p_month date)
 returns table (sbu text, label text, sort integer, gate text, status text, submitted_by text, submitter text,
                submitted_at timestamptz, late boolean, batch_id text, signoff_id text, revenue numeric, spend numeric,
-               approver text, covered_by_me boolean)
+               approver text, covered_by_me boolean, sbu_total numeric)
 language sql stable security definer set search_path = public, app as $$
   with g(gate) as (values ('offline'), ('pr')),
   need as (
@@ -741,7 +741,15 @@ language sql stable security definer set search_path = public, app as $$
          case when r.id is not null and app.mlr_can_see(r.gate, r.submitted_by, r.approver_enroll) then r.revenue end,
          case when r.id is not null and app.mlr_can_see(r.gate, r.submitted_by, r.approver_enroll) then r.spend end,
          ap.name,
-         (app.my_fn() = app.mlr_fn_of_gate(n.gate) and (n.gate = 'pr' or exists (select 1 from public.mlr_cover c where c.enroll = app.my_enroll() and c.sbu = n.sbu)))
+         (app.my_fn() = app.mlr_fn_of_gate(n.gate) and (n.gate = 'pr' or exists (select 1 from public.mlr_cover c where c.enroll = app.my_enroll() and c.sbu = n.sbu))),
+         -- the SBU's approved Marketing Led Revenue (Brand + PR), never a part of it: empty unless the caller covers
+         -- the SBU, sees every report behind the total, or is Strategic Planning, admin or leadership
+         case when app.my_role() in ('oversight','admin','leadership')
+                or exists (select 1 from public.mlr_cover c where c.enroll = app.my_enroll() and c.sbu = n.sbu)
+                or not exists (select 1 from public.mlr_reports x where x.month = p_month and x.sbu = n.sbu and x.gate in ('offline','pr')
+                                 and x.status = 'approved' and not app.mlr_can_see(x.gate, x.submitted_by, x.approver_enroll))
+              then (select coalesce(sum(x.revenue), 0) from public.mlr_reports x
+                    where x.month = p_month and x.sbu = n.sbu and x.gate in ('offline','pr') and x.status = 'approved') end
   from need n
   left join public.mlr_reports r on r.month = p_month and r.sbu = n.sbu and r.gate = n.gate
   left join public.employees se on se.enroll = r.submitted_by

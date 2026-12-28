@@ -35,11 +35,18 @@
       const l = key(r), m = mkey(r.month);
       if (!l) return;
       const o = ((out[l] = out[l] || {})[m] = out[l][m] || { complete: true, rev: null, sp: null, waiting: [], visible: false });
+      if (r.sbu_total != null) o.total = +r.sbu_total;   /* Brand + PR, added by the database */
+      if (r.status === 'approved' && r.sbu_total === null && r.revenue === null) o.partial = true;   /* a figure this person may not see */
       if (r.status !== 'approved') { o.complete = false; if (r.gate && o.waiting.indexOf(r.gate) === -1) o.waiting.push(r.gate); return; }
       const rv = num(r.revenue), sp = num(r.spend);
       if (rv !== null) { o.rev = (o.rev || 0) + rv; o.visible = true; }
       if (sp !== null) { o.sp = (o.sp || 0) + sp; o.visible = true; }
     });
+    /* a complete month uses the SBU's own total; never pass off a part of it as the whole */
+    Object.keys(out).forEach(l => Object.keys(out[l]).forEach(m => {
+      const o = out[l][m];
+      if (o.complete && o.total !== undefined) { o.rev = o.total; o.visible = true; } else if (o.partial) o.rev = null;
+    }));
     return out;
   }
 

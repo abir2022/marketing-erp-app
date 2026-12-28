@@ -1125,7 +1125,7 @@
       return pageHead('Performance', 'Marketing Led Revenue', '', '') + (M.err ? emptyState('alert', 'Could not load', M.err) : '<p class="muted">Loading…</p>');
     }
     const month = M.month, gate = myGate(), rm = reportMonth();
-    const canSeeFigures = M.status.some(x => x.revenue != null);
+    const canSeeFigures = M.status.some(x => x.revenue != null || +x.sbu_total > 0);
     const head = pageHead('Performance', 'Marketing Led Revenue',
       'Each brand\'s marketing-led revenue = Brand (offline and digital together, by the Brand Custodians) + PR, reported per SBU each month (it opens on the 27th and is due by the 28th) and signed off by the supervisor. Every employee\'s Marketing-Led Revenue KPI comes from these approved figures.',
       `<select id="mlrMonth" class="btn">${monthOptions().map(m => `<option value="${m}"${m === month ? ' selected' : ''}>${esc(monthLabel(m))}</option>`).join('')}</select>
@@ -1141,14 +1141,16 @@
       const open = x.batch_id && x.revenue != null ? ` data-action="mlr-view" data-id="${esc(x.batch_id)}" style="cursor:pointer"` : '';
       return `<td${open}>${statusBadge(x.status)}${fig}${who}</td>`;
     };
-    const sbuTotal = s => M.status.filter(x => x.sbu === s && x.status === 'approved' && x.revenue != null).reduce((a, x) => a + +x.revenue, 0);
+    /* the database adds Brand + PR; null = this person may not see the whole total */
+    const sbuTotal = s => { const x = M.status.find(r => r.sbu === s); return x && x.sbu_total != null ? +x.sbu_total : null; };
     const all = M.status.filter(x => x.status !== 'missing').length, need = M.status.length, appr = M.status.filter(x => x.status === 'approved').length;
-    const grand = M.status.filter(x => x.status === 'approved' && x.revenue != null).reduce((a, x) => a + +x.revenue, 0);
+    const totals = Array.from(new Set(M.status.map(x => x.sbu))).map(sbuTotal);
+    const grand = totals.some(t => t == null) ? null : totals.reduce((a, t) => a + t, 0);
     const grid = `<div class="card mt-16"><div class="card-head"><div><h3>Who has reported — ${esc(monthLabel(month))}</h3>
         <p class="card-sub">${all} of ${need} reports sent, ${appr} approved. ${lateExempt(month) ? 'First month: reports are not marked late.' : 'Due ' + esc(deadlineLabel(month)) + '.'} ${canSeeFigures ? 'Click a report to see its activities and evidence.' : 'Figures are shown to the reporting team, approvers, Strategic Planning and management.'}</p></div></div>
       <div class="table-wrap flat"><table class="data-table"><thead><tr><th>SBU</th><th>Brand (offline + digital)</th><th>PR</th>${canSeeFigures ? '<th class="num">Approved total</th>' : ''}</tr></thead>
-      <tbody>${sbus.map(s => `<tr><td><b>${esc(s.label)}</b></td>${cell(s.sbu, 'offline')}${cell(s.sbu, 'pr')}${canSeeFigures ? `<td class="num">${fmtBDT(sbuTotal(s.sbu))}</td>` : ''}</tr>`).join('')}
-      ${canSeeFigures ? `<tr><td><b>All SBUs</b></td><td colspan="2"></td><td class="num"><b>${fmtBDT(grand)}</b></td></tr>` : ''}</tbody></table></div></div>`;
+      <tbody>${sbus.map(s => `<tr><td><b>${esc(s.label)}</b></td>${cell(s.sbu, 'offline')}${cell(s.sbu, 'pr')}${canSeeFigures ? `<td class="num">${sbuTotal(s.sbu) == null ? '—' : fmtBDT(sbuTotal(s.sbu))}</td>` : ''}</tr>`).join('')}
+      ${canSeeFigures ? `<tr><td><b>All SBUs</b></td><td colspan="2"></td><td class="num"><b>${grand == null ? '—' : fmtBDT(grand)}</b></td></tr>` : ''}</tbody></table></div></div>`;
     /* KPI */
     const mineK = M.kpi.find(k => k.enroll === cloud.me.enroll);
     const kpiRows = M.kpi.map(k => `<tr><td><div class="cell-title">${esc(k.name)}</div><div class="cell-sub">${esc(FN_KEYS[k.function_key] || k.function_key)}</div></td>
