@@ -111,9 +111,9 @@
     p: 'The page that explains the MMS to everyone, from a new employee to management. It shows how daily work connects to the three objectives: Revenue, Market Share and Brand Equity.',
     fig: [screen('System Architecture', [{ n: 1, tabs: ['Objectives', 'How it runs', 'User journey', 'How people are evaluated', 'Revenue · Share · Equity', 'MarTech'] }, { n: 2, cols: [['Marketing Led Revenue', 'Click the card'], ['Market Share', 'Click the card'], ['Brand Equity', 'Click the card']] }, { n: 3, note: 'Animated flow: Employee → Calendar → Sign-off → Scorecard' }],
       ['Six tabs. **How people are evaluated** has sliders to try a sample score.', 'The three objectives. The **Marketing Led Revenue** card opens its own architecture in a pop-up.', 'The animated flow. You change its boxes and steps in Admin Panel → Process Architecture.'])],
-    steps: ['Start on **Objectives** and click a card to show what drives it.', 'Open **How it runs** and press a step to highlight its path.', 'Use **User journey** to show one role’s month: Employee, Team lead, Strategic Planner, CBDO or MD.'],
+    steps: ['Start on **Objectives** and click a card to show what drives it.', 'Open **How it runs** and press a step to highlight its path.', 'Use **User journey** to show one role’s month: Employee, Team lead, Strategic Planner, CBDO or MD.', 'Tell people to read **Know Your MMS**: a manual that shows each person only their own pages and duties, with MAYA.'],
     ex: ['Presenting to management in five minutes', ['Objectives → Marketing Led Revenue card → the pop-up shows who reports and who approves.', 'User journey → **CBDO**.', 'How people are evaluated → move “Evidence attached” to 0% and watch the sample score fall.']],
-    admin: ['Edit the flow in **Admin Panel → Process Architecture**.', 'The figures on **Revenue · Share · Equity** live in the database. Every employee can see them; only Strategic Planning and the System Admin change them.'],
+    admin: ['Edit the flow in **Admin Panel → Process Architecture**.', 'On **Know Your MMS** you can choose **Show the manual of** to check what another team reads. Other people see only their own.', 'The figures on **Revenue · Share · Equity** live in the database. Every employee can see them; only Strategic Planning and the System Admin change them.'],
     fix: [['“No figures yet”', 'The revenue, share and brand health figures have not been loaded into the database by Strategic Planning.']]
   });
 
@@ -532,19 +532,20 @@
     const m = document.getElementById('mnMain');
     if (m) { m.focus({ preventScroll: true }); const y = m.getBoundingClientRect().top; if (y < 60 || y > innerHeight * .6) m.scrollIntoView({ block: 'start' }); }
   }
-  /* the whole book on paper: a copy outside the app, removed after printing */
-  function print() {
+  /* a whole book on paper: a copy outside the app, removed after printing (also used by knowmms.js) */
+  function printBook(title, sub, names, html) {
     let box = document.getElementById('mnPrint');
     if (box) box.remove();
     box = document.createElement('div');
     box.id = 'mnPrint'; box.className = 'mn';
-    box.innerHTML = `<div class="mn-cover"><h1>Marketing Management System</h1><h2>Admin Manual</h2><p>The people, IDs and figures in this manual are made up.</p><ol>${CH.map(c => `<li>${esc(c.t)}</li>`).join('')}</ol></div>` + CH.map((c, i) => body(c, i + 1)).join('');
+    box.innerHTML = `<div class="mn-cover"><h1>${esc(title)}</h1><h2>${esc(sub)}</h2><p>The people, IDs and figures in this manual are made up.</p><ol>${names.map(t => `<li>${esc(t)}</li>`).join('')}</ol></div>` + html;
     document.body.appendChild(box);
     document.body.classList.add('mn-printing');
     const done = () => { document.body.classList.remove('mn-printing'); box.remove(); window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);
     window.print();
   }
+  const print = () => printBook('Marketing Management System', 'Admin Manual', CH.map(c => c.t), CH.map((c, i) => body(c, i + 1)).join(''));
   document.addEventListener('click', e => {
     const go = e.target.closest('[data-mn-go]');
     if (go) { open(go.dataset.mnGo); return; }
@@ -614,5 +615,5 @@
     #mnPrint *{-webkit-print-color-adjust:exact;print-color-adjust:exact}#mnPrint .mn-ch{break-before:page;max-width:none;font-size:11pt}#mnPrint .mn-fig,#mnPrint .mn-ex,#mnPrint .mn-ad,#mnPrint .mn-fix div{break-inside:avoid}#mnPrint h3{break-after:avoid}#mnPrint .mn-cover ol{columns:2}}
   `;
   document.head.appendChild(css);
-  Object.assign(M, { render, open, chapters: CH });
+  Object.assign(M, { render, open, chapters: CH, kit: { flow, screen, stack, grid, tree, f, printBook } });
 })();
