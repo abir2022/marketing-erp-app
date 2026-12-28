@@ -439,7 +439,7 @@ create policy to_withdraw on public.task_orders for delete to authenticated usin
 -- signoff_events:
 --   read    — the owner, the sign-off person, and oversight / leadership / admin
 --   create  — only about your own work, to another active person, as new and undecided
---   decide  — only the sign-off person, through public.signoff_decide()
+--   decide  — the sign-off person, or a System Admin on their behalf, through public.signoff_decide()
 --   seen    — each side marks its own copy, through public.signoff_mark_seen()
 --   resubmit — a new 'done' item answering your own item that was sent back for revision, once
 alter table public.signoff_events enable row level security;
@@ -462,21 +462,30 @@ create policy so_insert on public.signoff_events for insert to authenticated wit
 create policy so_delete on public.signoff_events for delete to authenticated using (app.my_role() = 'admin');
 
 -- The sign-off person approves, sends back for revision (optionally ticking what must be
--- updated), or rejects 'done' items.
+-- updated), or rejects 'done' items. A System Admin may do the same for anyone's item except
+-- their own; the decision note then says who decided and on whose behalf.
 drop function if exists public.signoff_decide(text[], text, text);
 create or replace function public.signoff_decide(p_ids text[], p_decision text, p_note text default null, p_fields text[] default null)
 returns integer language plpgsql volatile security definer set search_path = public, app as $$
-declare n integer;
+declare
+  n integer;
+  v_admin boolean := coalesce(app.my_role() = 'admin', false);
+  v_by text := case p_decision when 'approved' then 'Approved' when 'revision' then 'Sent back' else 'Rejected' end
+               || ' by ' || coalesce((app.me()).name, '') || ' (System Admin) on behalf of ';
 begin
   if p_decision not in ('approved','revision','rejected') then raise exception 'Unknown decision'; end if;
   if p_fields is not null and not (p_fields <@ array['note','evidence','details','hours','objective']) then
     raise exception 'Unknown field to update';
   end if;
-  update public.signoff_events
-     set decision = p_decision, decision_note = nullif(trim(p_note), ''), decided_at = now(),
+  update public.signoff_events s
+     set decision = p_decision,
+         decision_note = case when s.signoff_enroll = app.my_enroll() then nullif(trim(p_note), '')
+           else v_by || (select e.name from public.employees e where e.enroll = s.signoff_enroll) || coalesce(': ' || nullif(trim(p_note), ''), '') end,
+         decided_at = now(),
          revision_fields = case when p_decision = 'revision' then nullif(p_fields, '{}') end,
-         seen_at = coalesce(seen_at, now()), owner_seen_at = null
-   where id = any(p_ids) and signoff_enroll = app.my_enroll() and kind = 'done' and decision = 'pending';
+         seen_at = coalesce(s.seen_at, now()), owner_seen_at = null
+   where s.id = any(p_ids) and s.kind = 'done' and s.decision = 'pending'
+     and (s.signoff_enroll = app.my_enroll() or (v_admin and s.owner_enroll <> app.my_enroll()));
   get diagnostics n = row_count;
   return n;
 end $$;

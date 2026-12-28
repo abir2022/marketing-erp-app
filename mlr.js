@@ -883,7 +883,7 @@
         <p>${esc(GATES[gate].label)} · ${prev ? 'Resubmit after revision' : lateExempt(month) ? 'first month — not marked late' : 'due by ' + esc(deadlineLabel(month))} · signed off by ${esc(ap ? ap.name : 'your supervisor')}</p>
       </div><button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon('close', 18)}</button></div>
       <div class="modal-body" style="overflow:auto;max-height:calc(92vh - 150px)">
-        ${prev && prev.decision_note ? `<div class="callout warning mb-12">${icon('alert', 18)}<div><b>${esc(nameOfEnroll(prev.signoff_enroll))} asked:</b> ${esc(prev.decision_note)}</div></div>` : ''}
+        ${prev && prev.decision_note ? `<div class="callout warning mb-12">${icon('alert', 18)}<div><b>${esc(soBy(prev))} asked:</b> ${esc(soNote(prev))}</div></div>` : ''}
         ${late ? `<div class="callout warning mb-12">${icon('clock', 18)}<div>It was due by the 28th. You can still send it; it will be marked late.</div></div>` : ''}
         ${gate === 'offline' ? `<p class="muted small">For each SBU enter the month's <b>total sales</b>, <b>gross profit %</b> and, if you have it, <b>new customers</b>. Your registered campaigns, commissions, trade offers and offers that are valid this month are listed for you: you cannot change them here, only enter what each one cost this month. Digital campaigns belong here too; only PR is reported separately. The MMS works out the Brand Marketing Led Revenue and the ROMI as you type. Your supervisor approves it. Approved figures count in the KPI; figures waiting for the CBDO count at once, marked “Waiting to approve”.</p>` :
         `<p class="muted small">Add one row for each SBU you report for ${esc(monthLabel(month))}: its Marketing Led Revenue (0 if none) and remarks if you wish. One evidence link covers the whole report.</p>`}
@@ -1076,8 +1076,8 @@
     M.formMonth = f.month;
     const mine = f.submitted_by === cloud.me.enroll && f.status !== 'rejected';
     const canDecide = so && so.signoff_enroll === cloud.me.enroll && so.decision === 'pending';
-    /* a System Admin may approve a report that waits for the CBDO (the database checks it again) */
-    const ap = (cloud.roster || []).find(e => e.enroll === f.approver_enroll), forCbdo = !canDecide && cloud.me.role === 'admin' && f.status === 'pending' && f.signoff_id && f.submitted_by !== cloud.me.enroll && !!ap && ap.function_key === 'cbdo';
+    /* a System Admin may decide any waiting report except their own, for its supervisor (the database checks it again) */
+    const forSup = !canDecide && cloud.me.role === 'admin' && f.status === 'pending' && !!f.signoff_id && f.submitted_by !== cloud.me.enroll;
     const tot = rows.reduce((a, x) => a + +x.revenue, 0), sp = rows.reduce((a, x) => a + +x.spend, 0);
     $('#modalRoot').innerHTML = `<div class="modal-overlay" data-modal-overlay><div class="modal lg" role="dialog" aria-modal="true" style="width:min(1100px,100%)">
       <div class="modal-head"><div><h2>Marketing Led Revenue — ${esc(monthLabel(f.month))}</h2>
@@ -1100,10 +1100,10 @@
           ${x.gate === 'pr' && x.romi_link ? `<p class="small mt-8">Evidence: ${linkify(x.romi_link)}</p>` : ''}
           ${x.notes ? `<p class="small mt-8">${x.gate === 'pr' ? 'Remarks' : 'Notes'}: ${esc(x.notes)}</p>` : ''}</div>`).join('')}
       </div>
-      <div class="modal-foot">${canDecide ? `<button type="button" class="btn sm danger-hover" data-action="mlr-decide" data-decision="rejected" data-id="${esc(so.id)}">Reject</button>
-        <button type="button" class="btn sm" data-action="mlr-decide" data-decision="revision" data-id="${esc(so.id)}">Revision</button>
-        <button type="button" class="btn primary sm" data-action="mlr-decide" data-decision="approved" data-id="${esc(so.id)}">Approve</button>`
-        : (forCbdo ? `<button type="button" class="btn primary" data-action="mlr-for-cbdo" data-id="${esc(f.signoff_id)}">Approve on behalf of the CBDO</button>` : '') + (mine && f.gate === 'offline' ? `<button type="button" class="btn sm" data-action="mlr-link" data-batch="${esc(f.batch_id)}">${f.romi_link ? 'Change' : 'Add'} ROMI sheet link</button>` : '') + '<button type="button" class="btn" data-action="close-modal">Close</button>'}</div>
+      <div class="modal-foot">${canDecide || forSup ? `<button type="button" class="btn sm danger-hover" data-action="mlr-decide" data-decision="rejected" data-id="${esc(f.signoff_id)}">Reject</button>
+        <button type="button" class="btn sm" data-action="mlr-decide" data-decision="revision" data-id="${esc(f.signoff_id)}">Revision</button>
+        <button type="button" class="btn primary sm" data-action="mlr-decide" data-decision="approved" data-id="${esc(f.signoff_id)}"${forSup ? ` data-for="${esc(f.approver_enroll)}"` : ''}>${forSup ? 'Approve for ' + esc(nameOfEnroll(f.approver_enroll)) : 'Approve'}</button>`
+        : (mine && f.gate === 'offline' ? `<button type="button" class="btn sm" data-action="mlr-link" data-batch="${esc(f.batch_id)}">${f.romi_link ? 'Change' : 'Add'} ROMI sheet link</button>` : '') + '<button type="button" class="btn" data-action="close-modal">Close</button>'}</div>
     </div></div>`;
     document.body.classList.add('modal-open');
     modalState = { fields: [], onCancel: null };
@@ -1278,18 +1278,12 @@
     else if (a === 'mlr-key') exportKey();
     else if (a === 'mlr-settings') editSettings();
     else if (a === 'mlr-link') { closeModal(); attachLink(el.dataset.batch); }
-    else if (a === 'mlr-for-cbdo') {
-      const id = el.dataset.id;
-      confirmDialog({ title: 'Approve on behalf of the CBDO', message: 'The report will be approved. Your name is recorded as the person who approved it for the CBDO.', confirmLabel: 'Approve', onConfirm() {
-        cloud.sb.rpc('mlr_approve_for_cbdo', { p_signoff: id }).then(r => {
-          if (r.error) { toast('Could not approve: ' + errMsg(r.error), 'danger'); return; }
-          toast('Approved on behalf of the CBDO.', 'success'); M.loadedFor = ''; if (ui.view === 'mlr') renderView(); ordersLoad(false);
-        });
-      } });
-    }
     else if (a === 'mlr-decide') {
       const after = () => { M.loadedFor = ''; if (ui.view === 'mlr') renderView(); };
-      if (el.dataset.decision === 'approved') signoffDecide([el.dataset.id], 'approved').then(() => { closeModal(); after(); });
+      if (el.dataset.for) {
+        const id = el.dataset.id, who = nameOfEnroll(el.dataset.for);
+        confirmDialog({ title: 'Approve for ' + who, message: 'The report will be approved. Your name is recorded as the person who approved it on behalf of ' + who + '.', confirmLabel: 'Approve', onConfirm() { signoffDecide([id], 'approved').then(after); } });
+      } else if (el.dataset.decision === 'approved') signoffDecide([el.dataset.id], 'approved').then(() => { closeModal(); after(); });
       else { closeModal(); signoffDecideAsk([el.dataset.id], el.dataset.decision); setTimeout(after, 0); }
     }
   }, true);

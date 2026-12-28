@@ -71,7 +71,7 @@
       ['Function Lead', 'Own function and shared pages', 'Yes, and the team’s', 'Own function, incl. team’s items', 'MarTech Stack only', 'No'],
       ['Strategic Oversight', 'Everything', 'Yes', 'Own function', 'Yes', 'No'],
       ['Leadership (view)', 'Everything', 'No', 'No', 'No', 'No'],
-      ['System Admin', 'Everything', 'Yes', 'Every function', 'Yes', 'Yes']], 'Members of Strategic Planning can also change every function’s registers, and the CBDO can send tasks and sign off.')],
+      ['System Admin', 'Everything', 'Yes', 'Every function', 'Yes', 'Yes']], 'Members of Strategic Planning can also change every function’s registers, and the CBDO can send tasks and sign off. The System Admin can decide every approval along with the supervisor, except their own.')],
     steps: ['Decide the **function** first: it opens that function’s workspace.', 'Then pick the **role** with the least access that still lets the person do the job.', 'Set both in **Users & Roles**. The change is saved at once and works the next time they load the page.'],
     ex: ['Choosing a role', ['Samira joins the Creative team as a designer: function **Creative**, role **Employee**.', 'Three months later she runs the team: change the role to **Function Lead**. Her function stays the same.', 'A director only wants to read results: role **Leadership (view)**.']],
     admin: ['Keep the number of System Admins small. They can change everyone’s access.', 'A company address that is not on the list signs in with a read-only guest view and cannot see KPIs or the organogram.'],
@@ -81,11 +81,12 @@
   add('month', 'Start here', 'The admin’s month', {
     who: 'System Admin',
     p: 'The same few jobs come back every month. This is when to do them.',
-    fig: [flow([['Days 1–5', 'Brand and PR send Marketing Led Revenue for last month', 'v'], ['Every week', 'New joiners, leavers, problem reports, audit log', 'p'], ['Before day 27', 'Check every person has KPIs and targets', 'a'], ['Day 27', 'KPI reporting for this month opens', 'g'], ['To day 26', 'People report, supervisors approve', 'g'], ['After approval', 'Lock approved KPIs, check Team scores', 'n']], 'The KPI opening day is 27 unless you change it in KPI Responses → KPI settings.')],
-    steps: ['**Days 1–5:** open Marketing Led Revenue and look at “Who has reported”. Remind anyone still missing.',
-      '**Weekly:** ask MAYA “open reports”, and look through Users & Roles → Audit log.',
+    fig: [flow([['Every week', 'New joiners, leavers, problem reports, audit log', 'p'], ['Before day 27', 'Check every person has KPIs and targets', 'a'], ['Day 27', 'Marketing Led Revenue and KPIs of this month open', 'g'], ['Day 28', 'Marketing Led Revenue of Brand and PR is due', 'v'], ['To day 26', 'People report, supervisors approve', 'g'], ['After approval', 'Lock approved KPIs, check Team scores', 'n']], 'The KPI opening day is 27 unless you change it in KPI Responses → KPI settings.')],
+    steps: ['**Weekly:** ask MAYA “open reports”, and look through Users & Roles → Audit log.',
       '**By day 26:** open Employee KPIs. Everyone should have KPIs whose weights add up to 100%.',
-      '**From day 27:** open KPI Responses, filter by **Pending**, and remind people.',
+      '**Day 27:** send everyone the month’s request from **Request to submit**.',
+      '**Day 28:** open Marketing Led Revenue and look at “Who has reported”. Remind anyone still missing.',
+      '**From day 27 to 26:** open KPI Responses, filter by **Pending**, and remind people. Clear the bell’s **All approvals** if a supervisor is away.',
       '**After approvals:** My KPIs → Month lock → **Lock approved KPIs**.'],
     ex: ['January, for example', ['From **27 January** people can report January’s KPIs. They have until **26 February**.', 'January’s Marketing Led Revenue also opens on **27 January**, and is due by **28 January**.', 'Once supervisors have approved, you lock January.']],
     admin: ['Both open on the 27th: revenue is due by the 28th, KPIs can be reported until the 26th of the next month.'],
@@ -171,10 +172,10 @@
     fig: [tree([[['Brand: offline + digital', 'p'], ['PR', 'v']], [['Supervisor approves', 'a']], [['SBU total = Brand + PR', 'g']], [['Brand KPI: Brand + PR', 'n'], ['PR KPI: PR only', 'n'], ['Digital and others: sum of their SBUs', 'n']]], 'Approved figures count in KPIs. Figures waiting for the CBDO count at once, marked “Waiting to approve”.'),
       screen('Marketing Led Revenue', [{ n: 1, bar: ['January', '+Submit report', 'Detailed ROMI sheet'] }, { n: 2, table: ['SBU', 'Brand', 'PR', 'Total'], rows: [['SBU A', '{g:Approved} 2,00,000', '{g:Approved} 50,000', '2,50,000'], ['SBU B', '{a:Waiting for sign-off} 1,00,000', '{n:Not sent}', '0']] }, { n: 3, bar: ['Edit coverage', 'Calculation settings', 'Key for the Google ROMI sheet'] }],
         ['Pick the month. The submit button shows only for people who report.', 'Who has reported. Click a figure to see its activities and evidence.', 'Set-up, visible only to the System Admin.'])],
-    steps: ['A Brand Custodian presses **Submit**, enters total sales, gross profit %, the method and the expenses of the registered campaigns, and sends it.', 'The supervisor opens Notifications → **Sign-off** and approves, asks for a revision, or rejects.', 'Approved figures go straight into each person’s Marketing-Led Revenue KPI. When the supervisor is the **CBDO**, the figure is added at once and marked **Waiting to approve**; it is taken out again if the CBDO sends it back or rejects it.', '**Admin, for the CBDO:** on the Marketing Led Revenue page click a report marked **Waiting to approve** and press **Approve on behalf of the CBDO**. The report shows who approved it.'],
+    steps: ['From the 27th the form opens by itself when a Brand Custodian or PR member signs in. **Later** closes it; the **Submit** button on this page opens it again.', '**Brand Custodian:** for each SBU enter total sales, gross profit %, the sales of each zone (they must match the total) and the expense of each registered campaign and offer. With no campaign details, tick **Direct entry** and give the revenue, an evidence link and a note. **Recruitment** works from a customer sales table.', '**PR:** one row per SBU with its revenue, and one evidence link for the whole report.', 'The supervisor opens Notifications → **Sign-off** and approves, asks for a revision, or rejects.', 'Approved figures go straight into each person’s Marketing-Led Revenue KPI. When the supervisor is the **CBDO**, the figure is added at once and marked **Waiting to approve**; it is taken out again if the CBDO sends it back or rejects it.', '**Admin, for any supervisor:** on the Marketing Led Revenue page open a report that waits and press **Approve for** (the supervisor’s name), **Revision** or **Reject**. The report shows who decided.'],
     ex: ['Brand ROMI, with sample figures', ['Estimated revenue 10,00,000 BDT; revenue traced to campaigns 8,00,000 BDT. The **larger** counts: 10,00,000.', 'Gross profit 25% → 2,50,000 BDT.', 'This month’s cost 2,00,000 BDT.', 'ROMI = (2,50,000 − 2,00,000) ÷ 2,00,000 = **25%**. That is above the 20% bar, so the verdict is **Profitable**.']],
     admin: ['**Edit coverage** decides which SBUs a person reports or adds up. Saving replaces the person’s whole list, so tick every SBU they should keep.', '**Calculation settings:** credit % (60) and the Profitable bar (20%). They apply to new submissions.', '**Key for the Google ROMI sheet** is a secret. Give it only to whoever maintains that sheet.', 'If My KPIs revenue targets change, run **supabase/mlr_digital_to_brand.sql** again so both pages match.'],
-    fix: [['A Brand Custodian has no Submit button', 'No SBU is ticked for them in Edit coverage, or another month is selected.'], ['A figure is not in the KPI yet', 'It is waiting for sign-off. The KPI table shows it under Waiting.'], ['Marked late', 'It was sent after the 28th. It still counts once approved.']]
+    fix: [['“Set up the Demarcation Register first”', 'The SBU has no zones yet. Add them in Brand → Demarcation Register, or tick **Direct entry** for this month.'], ['A Brand Custodian has no Submit button', 'No SBU is ticked for them in Edit coverage, or another month is selected.'], ['A figure is not in the KPI yet', 'It waits for a supervisor other than the CBDO. The KPI table shows it under Waiting. It counts as soon as that supervisor, or a System Admin, approves it.'], ['Marked late', 'It was sent after the 28th. It still counts once approved.']]
   });
 
   add('kpi', 'Home pages', 'My KPIs', {
@@ -188,6 +189,18 @@
     ex: ['How one KPI scores', ['Target 200 leads, achieved 180: 180 ÷ 200 = **90%**.', 'Weight 30%: 90% × 30 = **27 points** of the 100 KPI points.', 'Had Nila reached 240, the KPI would still give 30: each KPI is capped at its weight.', 'With 85% on KPIs, 80% on tasks and 4 of 5 from her supervisor: 51 + 20 + 12 = **83**.']],
     admin: ['A supervisor going away can name a **delegate** from their own team on Team approvals for up to 90 days.', 'Friday and Saturday are not working days in the 3-day limit. Public holidays are not excluded yet.'],
     fix: [['“No KPIs set for you yet”', 'Add them in Admin Panel → Employee KPIs.'], ['The Marketing Led Revenue KPI is empty', 'The report is not sent or not approved yet. Its supervisor approves it in Notifications → **Sign-off**. The SBUs come from Marketing Led Revenue → **Edit coverage**.'], ['Reporting is closed', 'It opens on day 27 of the month and stays open to the 26th of the next month.'], ['Approved KPIs only partly count', 'Once approvals are recorded for a month, only approved KPIs count. The rest wait for the supervisor.']]
+  });
+
+  add('requests', 'Home pages', 'Request to submit', {
+    v: 'requests', who: 'Strategic Planning and System Admin send; everyone who gets it reports',
+    p: 'Asks people to send their Marketing Led Revenue and KPIs for a month, and shows who has done it. Each person gets the steps for their own role.',
+    fig: [flow([['Choose', 'Month, and everyone or some teams', 'p'], ['Send', 'It appears in the bell and on the Control Tower', 'p'], ['People report', 'Each part ticks itself when it is sent', 'g'], ['Follow up', 'See who is still missing', 'a']], 'One request, from sending to follow-up.'),
+      screen('Request to submit', [{ n: 1, form: [['Reports for', 'December 2026'], ['Who gets it', 'All Marketing']] }, { n: 2, note: 'Dear colleague, please submit your December 2026 reports in AR MMS…' }, { n: 3, bar: ['+Send in MMS', 'Send by email'] }],
+        ['From day 27 the current month is chosen for you.', 'The message. You can change it before sending.', 'Sends it inside the MMS. You can also send it by email, with the guide PDF attached by hand.'])],
+    steps: ['On day 27 open **Request to submit** and check the month.', 'Choose everyone or some teams, read the message and send.', 'For email, download the guide PDF, copy the formatted message and send it from your own mail.', 'Open the request later to see who has sent what.'],
+    ex: ['December', ['On 27 December you send the December request to all of Marketing.', 'A Brand Custodian sees two parts: Marketing Led Revenue, then KPIs. A Creative member sees KPIs only.', 'The card on their Control Tower goes away once everything is sent.']],
+    admin: ['The guide inside the request and the PDF use the same words. When a form changes, both need the change.'],
+    fix: [['Someone did not get it', 'Their team was not chosen, or they are not active in Users & Roles.'], ['The email has too many addresses', 'Copy the addresses into Bcc, as the page suggests.']]
   });
 
   add('tasks', 'Home pages', 'My Tasks', {
@@ -351,7 +364,7 @@
       flow([['Assign task', 'to a person or a whole function', 'p'], ['Receive', 'goes into their calendar', 'p'], ['Done', 'with evidence', 'g'], ['Sign-off', 'approve or revise', 'a']], 'A task order. Receiving within 2 days and resubmitting within 3 days earns Responsiveness points.')],
     steps: ['Open the bell daily and clear **Sign-off** first: other people’s scores wait for it.', 'For **Revision**, write what must change. The person sees your note and resubmits.', 'Use **Reject** only when the work should not count at all.'],
     ex: ['A useful revision note', ['Weak: “Not OK”.', 'Useful: “The link opens an empty folder. Please add the photos from 12 January.”']],
-    admin: ['Being an admin does not by itself let you assign tasks. That needs a team, or the function Strategic Planning or Office of the CBDO.'],
+    admin: ['**All approvals** (System Admin only) lists the activities, Marketing Led Revenue reports, leave and movement that wait for other supervisors. You can decide any of them except your own. The person sees that you decided on the supervisor’s behalf. KPI reports are in My KPIs → **Team approvals**.', 'Being an admin does not by itself let you assign tasks. That needs a team, or the function Strategic Planning or Office of the CBDO.'],
     fix: [['No pop-up on the computer', 'The browser must be allowed to show notifications for the site.'], ['A sign-off goes to the wrong person', 'The **Sign-off** field of that activity names them. Edit the activity.']]
   });
 

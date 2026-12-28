@@ -7945,7 +7945,7 @@ function homeNewsItems() {
   ordersWaiting().forEach(o => out.push({ id: 'o' + o.id, tag: ['Assigned task', 'purple'], title: o.task, sub: 'From ' + nameOfEnroll(o.from_enroll) + ' · ' + orderWhen(o.activity), act: `<button type="button" class="btn sm primary" data-action="receive-order" data-id="${esc(o.id)}">Receive</button>` }));
   mt.forEach(x => out.push({ id: 'm' + x.id, tag: ['Meeting', 'info'], title: x.title, sub: 'From ' + nameOfEnroll(x.from_enroll) + ' · ' + fmtDate(x.meet_date) + (x.meet_time ? ', ' + window.MEET.fmtTime(x.meet_time) : ''), act: `<button type="button" class="btn sm primary" data-action="meet-respond" data-status="accepted" data-id="${esc(x.id)}">Accept</button><button type="button" class="btn sm" data-action="meet-respond" data-status="declined" data-id="${esc(x.id)}">Decline</button>` }));
   ev.forEach(x => out.push({ id: 'e' + x.id, tag: ['Evidence asked', 'warning'], title: x.activity, sub: 'By ' + nameOfEnroll(x.from_enroll) + (x.occ_date ? ' · done ' + fmtDate(x.occ_date) : '') + (x.note ? ' · “' + x.note + '”' : ''), act: `<button type="button" class="btn sm primary" data-action="home-update" data-id="${esc(x.cal_id)}" data-date="${esc(x.occ_date || '')}">Add evidence</button>` }));
-  soMine().filter(x => x.decision === 'revision' && !soResubOf(x)).forEach(x => out.push({ id: 'r' + x.id, tag: ['Sent back', 'danger'], title: x.activity, sub: 'By ' + nameOfEnroll(x.signoff_enroll) + (x.decision_note ? ' · “' + x.decision_note + '”' : ''), act: `<button type="button" class="btn sm primary" data-action="so-resubmit" data-id="${esc(x.id)}">Correct and resubmit</button>` }));
+  soMine().filter(x => x.decision === 'revision' && !soResubOf(x)).forEach(x => out.push({ id: 'r' + x.id, tag: ['Sent back', 'danger'], title: x.activity, sub: 'By ' + soBy(x) + (soNote(x) ? ' · “' + soNote(x) + '”' : ''), act: `<button type="button" class="btn sm primary" data-action="so-resubmit" data-id="${esc(x.id)}">Correct and resubmit</button>` }));
   return out;
 }
 function homeNews() {
@@ -29846,7 +29846,7 @@ async function leaveCancel(id) {
 }
 function leaveRows(list, mode) {
   return list.map(l => {
-    const who = mode === 'decide' ? `<div class="cell-title">${esc(nameOfEnroll(l.enroll))}</div><div class="cell-sub">${esc((rosterBy('enroll', l.enroll) || {}).designation || '')}</div>` : '';
+    const who = mode === 'decide' ? `<div class="cell-title">${esc(nameOfEnroll(l.enroll))}</div><div class="cell-sub">${esc((rosterBy('enroll', l.enroll) || {}).designation || '')}</div>${l.approver_enroll && l.approver_enroll !== cloud.me.enroll ? `<div class="cell-sub">Supervisor: ${esc(nameOfEnroll(l.approver_enroll))}</div>` : ''}` : '';
     const act = mode === 'decide' && l.status === 'pending'
       ? `<button type="button" class="btn sm primary" data-action="leave-decide" data-id="${esc(l.id)}" data-decision="approved">Approve</button> <button type="button" class="btn sm danger-hover" data-action="leave-decide" data-id="${esc(l.id)}" data-decision="rejected">Reject</button>`
       : leaveCanCancel(l) ? `<button type="button" class="btn sm" data-action="leave-cancel" data-id="${esc(l.id)}">Cancel</button>` : '';
@@ -29957,7 +29957,7 @@ async function movementCancel(id) {
 }
 function movementRows(list, mode) {
   return list.map(m => {
-    const who = mode === 'decide' ? `<div class="cell-title">${esc(nameOfEnroll(m.enroll))}</div><div class="cell-sub">${esc((rosterBy('enroll', m.enroll) || {}).designation || '')}</div>` : '';
+    const who = mode === 'decide' ? `<div class="cell-title">${esc(nameOfEnroll(m.enroll))}</div><div class="cell-sub">${esc((rosterBy('enroll', m.enroll) || {}).designation || '')}</div>${m.approver_enroll && m.approver_enroll !== cloud.me.enroll ? `<div class="cell-sub">Supervisor: ${esc(nameOfEnroll(m.approver_enroll))}</div>` : ''}` : '';
     const act = mode === 'decide' && m.status === 'pending'
       ? `<button type="button" class="btn sm primary" data-action="movement-decide" data-id="${esc(m.id)}" data-decision="approved">Approve</button> <button type="button" class="btn sm danger-hover" data-action="movement-decide" data-id="${esc(m.id)}" data-decision="rejected">Reject</button>`
       : mvCanCancel(m) ? `<button type="button" class="btn sm" data-action="movement-cancel" data-id="${esc(m.id)}">Cancel</button>` : '';
@@ -30099,8 +30099,10 @@ async function ordersLoad(notify) {
       cloud.sb.from('task_orders').select('*').or('to_enroll.eq.' + me + ',from_enroll.eq.' + me).order('created_at', { ascending: false }).limit(300),
       cloud.sb.from('signoff_events').select('*').or('signoff_enroll.eq.' + me + ',owner_enroll.eq.' + me).order('created_at', { ascending: false }).limit(500),
       cloud.sb.from('leave_requests').select('*').order('created_at', { ascending: false }).limit(500),
-      cloud.sb.from('movement_requests').select('*').order('created_at', { ascending: false }).limit(500)
-    ]).then(x => { lv = x[2]; mv = x[3]; return x; });
+      cloud.sb.from('movement_requests').select('*').order('created_at', { ascending: false }).limit(500),
+      /* a System Admin may decide for any supervisor: what waits for the others */
+      isAdmin() ? cloud.sb.from('signoff_events').select('*').eq('kind', 'done').eq('decision', 'pending').neq('signoff_enroll', me).neq('owner_enroll', me).order('created_at', { ascending: false }).limit(500) : null
+    ]).then(x => { lv = x[2]; mv = x[3]; if (!x[4]) orders.others = []; else if (!x[4].error) orders.others = x[4].data || []; return x; });
   } catch (err) { return; }
   const before = {};
   orders.list.concat(orders.so).concat(leave.list).concat(movement.list).forEach(o => { before[o.id] = o.decision || o.status || true; });
@@ -30120,7 +30122,7 @@ async function ordersLoad(notify) {
     const newSo = orders.so.filter(x => x.signoff_enroll === me && !before[x.id]);
     if (newSo.length) msgs.push(newSo.length > 1 ? newSo.length + ' new sign-off updates' : soLine(newSo[0]));
     const newDec = orders.so.filter(x => x.owner_enroll === me && x.decision && x.decision !== 'pending' && before[x.id] && before[x.id] !== x.decision);
-    if (newDec.length) msgs.push(newDec.length > 1 ? newDec.length + ' of your activities were reviewed' : '"' + newDec[0].activity + '" — ' + DECISIONS[newDec[0].decision].label.toLowerCase() + ' by ' + nameOfEnroll(newDec[0].signoff_enroll));
+    if (newDec.length) msgs.push(newDec.length > 1 ? newDec.length + ' of your activities were reviewed' : '"' + newDec[0].activity + '" — ' + DECISIONS[newDec[0].decision].label.toLowerCase() + ' by ' + soBy(newDec[0]));
     const newLeave = leaveToDecide().filter(l => !before[l.id]);
     if (newLeave.length) msgs.push(newLeave.length > 1 ? newLeave.length + ' leave requests to approve' : 'Leave request from ' + nameOfEnroll(newLeave[0].enroll) + ': ' + leaveRange(newLeave[0]));
     const leaveDec = leaveMine().filter(l => (l.status === 'approved' || l.status === 'rejected') && before[l.id] && before[l.id] !== l.status);
@@ -30187,6 +30189,26 @@ function ordersLive() {
 function ordersWaiting() { return orders.list.filter(o => o.to_enroll === cloud.me.enroll && o.status === 'sent'); }
 function soForMe() { return orders.so.filter(x => x.signoff_enroll === cloud.me.enroll); }
 function soToDecide() { return soForMe().filter(x => x.kind === 'done' && x.decision === 'pending'); }
+/* a System Admin can decide on a supervisor's behalf; the database writes that into the decision note */
+const SO_BEHALF = /^(?:Approved|Sent back|Rejected) by (.+?) \(System Admin\) on behalf of ([^:]+?)(?:: ([\s\S]*))?$/;
+function soBy(x) { const m = SO_BEHALF.exec(x.decision_note || ''); return m ? m[1] + ' (System Admin) for ' + m[2] : nameOfEnroll(x.signoff_enroll); }
+function soNote(x) { const m = SO_BEHALF.exec(x.decision_note || ''); return m ? m[3] || '' : x.decision_note || ''; }
+/* what waits for other supervisors; only a System Admin gets these */
+function othersLeave() { return isAdmin() ? leave.list.filter(l => l.status === 'pending' && l.enroll !== cloud.me.enroll && leaveToDecide().indexOf(l) === -1) : []; }
+function othersMove() { return isAdmin() ? movement.list.filter(m => m.status === 'pending' && m.enroll !== cloud.me.enroll && mvToDecide().indexOf(m) === -1) : []; }
+function othersCount() { return isAdmin() ? (orders.others || []).length + othersLeave().length + othersMove().length : 0; }
+function othersTabHtml() {
+  const so = orders.others || [], lv = othersLeave(), mv = othersMove(), k = window.kpiWaiting ? window.kpiWaiting() : 0;
+  const sec = (title, list, heads, rows) => list.length ? `<h3 style="font-size:14px;margin:0;padding:14px 14px 8px">${esc(title)} (${list.length})</h3><table class="data-table"><thead><tr>${heads.map(h => `<th scope="col">${h}</th>`).join('')}<th scope="col" class="right"><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table>` : '';
+  const body = sec('Activities and Marketing Led Revenue', so, ['Activity', 'Status'], soRows(so, 'so'))
+    + sec('Leave', lv, ['Person', 'Days', 'Reason', 'Status'], leaveRows(lv, 'decide'))
+    + sec('Movement', mv, ['Person', 'Movement', 'Location', 'Reason', 'Status'], movementRows(mv, 'decide'));
+  return {
+    tools: k ? `<button type="button" class="btn sm" data-action="kpim-open" data-view="kpi/approvals">KPI reports to approve (${k})</button>` : '',
+    body: (body ? '<p class="muted small" style="margin:0;padding:12px 14px 0">These wait for other supervisors. As System Admin you can decide for them. Your name is recorded.</p>' : '')
+      + (body || emptyState('check', 'Nothing waits for other supervisors', 'Activities, Marketing Led Revenue, leave and movement that wait for any supervisor appear here. KPI reports are in My KPIs → Team approvals.'))
+  };
+}
 function soUnseen() { return soForMe().filter(x => x.kind !== 'done' && !x.seen_at); }
 function soMine() { return orders.so.filter(x => x.owner_enroll === cloud.me.enroll && x.kind === 'done'); }
 function soMineUnseen() { return soMine().filter(x => x.decision !== 'pending' && !x.owner_seen_at); }
@@ -30373,6 +30395,7 @@ const revFieldLabel = k => (REV_FIELDS.find(f => f.k === k) || {}).label || k;
 async function signoffDecide(ids, decision, note, fields) {
   const r = await cloud.sb.rpc('signoff_decide', { p_ids: ids, p_decision: decision, p_note: note || null, p_fields: fields && fields.length ? fields : null });
   if (r.error) { toast('Could not save the decision: ' + (r.error.message || r.error), 'danger'); return; }
+  if (!r.data) { toast('Nothing was changed. It may already be decided.', 'warning'); await ordersLoad(false); return; }
   toast((r.data || 0) + ' activity(ies) ' + DECISIONS[decision].label.toLowerCase() + '.', 'success');
   await ordersLoad(false);
 }
@@ -30386,7 +30409,8 @@ function signoffDecideAsk(ids, decision) {
   const label = decision === 'revision' ? 'Ask for revision' : (ids.length > 1 ? 'Reject all' : 'Reject');
   const isRev = decision === 'revision';
   /* a Marketing Led Revenue report has no hours/objective fields: ask only what to change */
-  const mlrOnly = ids.every(i => { const x = (orders.so || []).find(o => o.id === i); return x && String(x.cal_id || '').indexOf('mlr:') === 0; });
+  const mlrOnly = ids.every(i => { const x = (orders.so || []).concat(orders.others || []).find(o => o.id === i); return x && String(x.cal_id || '').indexOf('mlr:') === 0; });
+  const back = ids.some(i => (orders.others || []).some(o => o.id === i)) ? 'others' : 'so';
   openFormModal({
     title: label + (ids.length > 1 ? ' (' + ids.length + ' activities)' : ''),
     subtitle: isRev && mlrOnly ? 'Write what to change. The report goes back to the person, who corrects it and resubmits.' : isRev ? 'Tick what must be updated and/or write what to change. The person gets those fields to fill in and resubmits; you then see exactly what changed.' : 'The person is told it was not accepted.',
@@ -30399,9 +30423,9 @@ function signoffDecideAsk(ids, decision) {
     onSubmit(v) {
       const fields = isRev ? REV_FIELDS.map(f => f.k).filter(k => v.fields && v.fields[k]) : [];
       if (isRev && !fields.length && !(v.note || '').trim()) { toast(mlrOnly ? 'Write what needs to change.' : 'Tick what must be updated, or write what needs to change.', 'warning'); return false; }
-      signoffDecide(ids, decision, v.note, fields).then(() => { orders.tab = 'so'; openOrdersModal(); });
+      signoffDecide(ids, decision, v.note, fields).then(() => { openOrdersModal(back); });
     },
-    onCancel() { setTimeout(() => { orders.tab = 'so'; openOrdersModal(); }, 0); }
+    onCancel() { setTimeout(() => { openOrdersModal(back); }, 0); }
   });
 }
 /* make sure your own calendar is the one loaded (you may be looking at someone else's) */
@@ -30497,9 +30521,10 @@ async function signoffMarkSeen(ids) {
   await ordersLoad(false);
 }
 
-function openOrdersModal() {
+function openOrdersModal(tab) {
   const c = notifCounts();
-  if (!orders.tab || !document.querySelector('#ordersModal')) {
+  if (tab === 'so' || tab === 'others') orders.tab = tab;
+  else if (!orders.tab || !document.querySelector('#ordersModal')) {
     orders.tab = c.req ? 'req' : c.maya && !(c.meet || c.evid || c.orders || soToDecide().length || c.mine) ? 'maya' : c.meet ? 'meet' : c.evid ? 'evid' : c.orders ? 'in' : soToDecide().length || soUnseen().length ? 'so' : c.mine ? 'mine' : (orders.tab || 'in');
   }
   $('#modalRoot').innerHTML = `<div class="modal-overlay" data-modal-overlay><div class="modal lg" role="dialog" aria-modal="true" id="ordersModal"></div></div>`;
@@ -30536,7 +30561,7 @@ function soRows(list, mode) {
   return list.map(x => {
     const d = x.decision ? (DECISIONS[x.decision] || DECISIONS.pending) : null;
     const isNew = mode === 'so' ? (x.kind === 'done' ? x.decision === 'pending' : !x.seen_at) : (x.decision !== 'pending' && !x.owner_seen_at);
-    const head = mode === 'so' ? soLine(x) : '“' + x.activity + '” — sign-off by ' + nameOfEnroll(x.signoff_enroll);
+    const head = mode === 'so' ? soLine(x) : '“' + x.activity + '” — sign-off by ' + soBy(x);
     let st = d ? badge(d.label, d.tone) : badge((CAL_STATUS[x.status] || {}).label || (x.kind === 'received' ? 'Received' : x.status || ''), x.kind === 'received' ? 'info' : (CAL_STATUS[x.status] || {}).tone || 'neutral');
     const resub = x.decision === 'revision' ? soResubOf(x) : null;
     if (resub) st += ' ' + badge('Resubmitted', 'purple');
@@ -30554,9 +30579,11 @@ function soRows(list, mode) {
       <td><div class="cell-title">${isNew ? badge('New', 'info') + ' ' : ''}${x.prev_id ? badge('Resubmission ' + soRound(x), 'purple') + ' ' : ''}${esc(head)} ${objectiveBadge(x.objective)}</div>
         ${x.cal_id ? `<div class="cell-sub">${actTag(x.cal_id, x.owner_enroll)}</div>` : ''}${x.occ_date ? `<div class="cell-sub">For ${esc(fmtDate(x.occ_date))}</div>` : ''}
         ${x.note ? `<div class="cell-sub">Note: ${esc(x.note)}</div>` : ''}${x.evidence ? `<div class="cell-sub">Evidence: ${linkify(x.evidence)}</div>` : ''}
-        ${x.decision_note ? `<div class="cell-sub">${mode === 'so' ? 'Your' : nameOfEnroll(x.signoff_enroll) + '’s'} comment: ${esc(x.decision_note)}</div>` : ''}
+        ${mode === 'so' && x.signoff_enroll !== cloud.me.enroll ? `<div class="cell-sub">Supervisor: ${esc(nameOfEnroll(x.signoff_enroll))}</div>` : ''}
+        ${mode === 'so' && soBy(x) !== nameOfEnroll(x.signoff_enroll) ? `<div class="cell-sub">Decided by ${esc(soBy(x))}</div>` : ''}
+        ${soNote(x) ? `<div class="cell-sub">${mode === 'so' && soBy(x) === nameOfEnroll(x.signoff_enroll) ? 'Your comment' : 'Comment'}: ${esc(soNote(x))}</div>` : ''}
         ${x.revision_fields && x.revision_fields.length ? `<div class="cell-sub">To update: ${esc(x.revision_fields.map(revFieldLabel).join(', '))}</div>` : ''}
-        ${x.prev_id ? (() => { const p = orders.so.find(o => o.id === x.prev_id); return p && (p.decision_note || (p.revision_fields || []).length) ? `<div class="cell-sub">Revision asked: ${esc(p.decision_note || '')}${(p.revision_fields || []).length ? ' (' + esc(p.revision_fields.map(revFieldLabel).join(', ')) + ')' : ''}</div>` : ''; })() : ''}
+        ${x.prev_id ? (() => { const p = orders.so.find(o => o.id === x.prev_id); return p && (soNote(p) || (p.revision_fields || []).length) ? `<div class="cell-sub">Revision asked: ${esc(soNote(p))}${(p.revision_fields || []).length ? ' (' + esc(p.revision_fields.map(revFieldLabel).join(', ')) + ')' : ''}</div>` : ''; })() : ''}
         ${soChangesHtml(x.changes)}
         ${resub ? `<div class="cell-sub">Resubmitted ${esc(fmtStamp(resub.created_at))}${resub.decision !== 'pending' ? ' — ' + esc((DECISIONS[resub.decision] || {}).label || '') : ''}</div>` : ''}
         <div class="cell-sub">${esc(fmtStamp(x.created_at))}${x.decided_at ? ' · decided ' + esc(fmtStamp(x.decided_at)) : ''}</div></td>
@@ -30573,7 +30600,7 @@ function renderOrdersModal() {
   const sent = orders.list.filter(o => o.from_enroll === me);
   const soList = soForMe().slice().sort((a, b) => ((b.kind === 'done' && b.decision === 'pending') - (a.kind === 'done' && a.decision === 'pending')) || String(b.created_at).localeCompare(String(a.created_at)));
   const mine = soMine().slice().sort((a, b) => ((b.decision === 'revision' && !soResubOf(b)) - (a.decision === 'revision' && !soResubOf(a))) || String(b.created_at).localeCompare(String(a.created_at)));
-  const tab = ['in', 'so', 'mine', 'out', 'leave', 'move', 'meet', 'evid', 'kpi', 'maya', 'req', 'gw'].indexOf(orders.tab) !== -1 ? orders.tab : 'in';
+  const tab = ['in', 'so', 'mine', 'out', 'leave', 'move', 'meet', 'evid', 'kpi', 'maya', 'req', 'gw'].concat(isAdmin() ? 'others' : []).indexOf(orders.tab) !== -1 ? orders.tab : 'in';
   const c = notifCounts();
   const toDecide = soToDecide(), unseen = soUnseen(), mineUnseen = soMineUnseen();
   const tabBtn = (id, label, n) => `<button type="button" class="tab${tab === id ? ' active' : ''}" data-action="orders-tab" data-tab="${id}">${esc(label)}${n ? ' (' + n + ')' : ''}</button>`;
@@ -30581,6 +30608,9 @@ function renderOrdersModal() {
   if (tab === 'req' && window.reqTabHtml) {
     const rt = window.reqTabHtml();
     tools = rt.tools; body = rt.body;
+  } else if (tab === 'others') {
+    const ot = othersTabHtml();
+    tools = ot.tools; body = ot.body;
   } else if (tab === 'gw') {
     body = gwTabHtml().body;
   } else if (tab === 'meet' && window.meetTabHtml) {
@@ -30622,14 +30652,14 @@ function renderOrdersModal() {
     body = mine.length ? `<table class="data-table"><thead><tr><th scope="col">Activity</th><th scope="col">Result</th><th scope="col" class="right"></th></tr></thead><tbody>${soRows(mine, 'mine')}</tbody></table>`
       : emptyState('check', 'No reviews yet', 'When you mark an activity done, your sign-off person reviews it and the result appears here.');
   }
-  const summary = [c.meet ? c.meet + ' meeting invite(s) to answer' : '', c.evid ? c.evid + ' request(s) to add evidence' : '', c.orders ? c.orders + ' task order(s) to receive' : '', toDecide.length ? toDecide.length + ' to sign off' : '', unseen.length ? unseen.length + ' new update(s)' : '', leaveToDecide().length ? leaveToDecide().length + ' leave request(s) to approve' : '', leaveMineUnseen().length ? leaveMineUnseen().length + ' leave result(s)' : '', mvToDecide().length ? mvToDecide().length + ' movement request(s) to approve' : '', mvMineUnseen().length ? mvMineUnseen().length + ' movement result(s)' : '', c.mine ? c.mine + ' new review result(s)' : ''].filter(Boolean).join(' · ') || 'You are all caught up';
+  const summary = [c.meet ? c.meet + ' meeting invite(s) to answer' : '', c.evid ? c.evid + ' request(s) to add evidence' : '', c.orders ? c.orders + ' task order(s) to receive' : '', toDecide.length ? toDecide.length + ' to sign off' : '', othersCount() ? othersCount() + ' waiting for other supervisors' : '', unseen.length ? unseen.length + ' new update(s)' : '', leaveToDecide().length ? leaveToDecide().length + ' leave request(s) to approve' : '', leaveMineUnseen().length ? leaveMineUnseen().length + ' leave result(s)' : '', mvToDecide().length ? mvToDecide().length + ' movement request(s) to approve' : '', mvMineUnseen().length ? mvMineUnseen().length + ' movement result(s)' : '', c.mine ? c.mine + ' new review result(s)' : ''].filter(Boolean).join(' · ') || 'You are all caught up';
   box.innerHTML = `
     <div class="modal-head">
       <div><h2>Notifications</h2><p>${esc(summary)}</p></div>
       <button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon('close', 18)}</button>
     </div>
     <div class="modal-body">
-      <div class="tabs">${window.reqTabHtml && window.REQS && window.REQS.hasTab() ? tabBtn('req', 'Requests', c.req) : ''}${isAdmin() || gwLimited() ? tabBtn('gw', 'Gateway', c.gw) : ''}${window.mayaAlertTabHtml ? tabBtn('maya', 'MAYA', c.maya) : ''}${window.kpiTabHtml ? tabBtn('kpi', 'KPIs', c.kpi) : ''}${window.meetTabHtml ? tabBtn('meet', 'Meetings', c.meet) : ''}${window.evidTabHtml ? tabBtn('evid', 'Evidence', c.evid) : ''}${tabBtn('in', 'Task orders', c.orders)}${tabBtn('so', 'Sign-off', c.so)}${tabBtn('mine', 'My reviews', c.mine)}${tabBtn('leave', 'Leave', c.leave)}${tabBtn('move', 'Movement', c.move)}${tabBtn('out', 'Sent by me', 0)}</div>
+      <div class="tabs">${window.reqTabHtml && window.REQS && window.REQS.hasTab() ? tabBtn('req', 'Requests', c.req) : ''}${isAdmin() || gwLimited() ? tabBtn('gw', 'Gateway', c.gw) : ''}${window.mayaAlertTabHtml ? tabBtn('maya', 'MAYA', c.maya) : ''}${window.kpiTabHtml ? tabBtn('kpi', 'KPIs', c.kpi) : ''}${window.meetTabHtml ? tabBtn('meet', 'Meetings', c.meet) : ''}${window.evidTabHtml ? tabBtn('evid', 'Evidence', c.evid) : ''}${tabBtn('in', 'Task orders', c.orders)}${tabBtn('so', 'Sign-off', c.so)}${isAdmin() ? tabBtn('others', 'All approvals', othersCount()) : ''}${tabBtn('mine', 'My reviews', c.mine)}${tabBtn('leave', 'Leave', c.leave)}${tabBtn('move', 'Movement', c.move)}${tabBtn('out', 'Sent by me', 0)}</div>
       ${(tools || desktopButton()) ? `<div class="order-actions mt-12" style="justify-content:flex-start">${tools}<span style="flex:1"></span>${desktopButton()}</div>` : ''}
       <div class="table-wrap flat mt-12">${body}</div>
     </div>

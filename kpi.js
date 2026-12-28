@@ -475,7 +475,7 @@
   function apprNote(code) {
     const r = apprRow(code);
     if (!r || r.status !== 'revision') return '';
-    return `<div class="callout kpim-err">${icon('alert', 18)}<div><b>Your supervisor asked for changes:</b> ${esc(r.decision_note || '')}. Correct the figures below and press Submit KPI report to send them again.</div></div>`;
+    return `<div class="callout kpim-err">${icon('alert', 18)}<div><b>${esc(r.decided_by ? nameOfEnroll(r.decided_by) : 'Your supervisor')} asked for changes:</b> ${esc(r.decision_note || '')}. Correct the figures below and press Submit KPI report to send them again.</div></div>`;
   }
   /* the KPIs with an achievement in this submit, as the approval service stores them */
   function approvalItems(entries) {
@@ -641,7 +641,7 @@
     if (!T.rows.length) return emptyState('check', 'Nothing waiting for you', 'KPI reports from people who report to you appear here when they are sent for approval.');
     return `<p class="kpim-note">Approve a KPI report, or ask for a revision with a note explaining what to change.</p>
       <div class="table-wrap flat"><table class="data-table kpim-sbt"><thead><tr><th>Person</th><th>KPI</th><th class="num">Target</th><th>Achievement</th><th>Sent</th><th>Decide by</th><th>Note (needed for a revision)</th><th></th></tr></thead><tbody>
-      ${T.rows.map(r => `<tr><td>${esc(r.emp_name || r.enroll)}<br><small class="kpim-muted">${esc(r.enroll)} · ${esc(mLabel(String(r.month).slice(0, 7)))}</small></td>
+      ${T.rows.map(r => `<tr><td>${esc(r.emp_name || r.enroll)}<br><small class="kpim-muted">${esc(r.enroll)} · ${esc(mLabel(String(r.month).slice(0, 7)))}${r.approver_enroll && r.approver_enroll !== K.init.me.enroll ? '<br>Supervisor: ' + esc(nameOfEnroll(r.approver_enroll)) : ''}</small></td>
         <td>${esc(r.kpi_code)}${r.kpi_name ? ' — ' + esc(r.kpi_name) : ''}</td>
         <td class="num">${esc(r.target || '—')}${unitTxt(r.unit)}</td>
         <td class="num">${esc(r.actual)}${unitTxt(r.unit)}</td>
@@ -1672,7 +1672,7 @@
     let body = NOTE.err ? errBox(NOTE.err) : '';
     if (NOTE.mine.length) body += `<h3 class="kpim-sec">Your reports</h3>` + NOTE.mine.map(r => row(r,
       statusBadge(r.status),
-      (r.decision_note ? esc(r.decision_note) + '. ' : '') + (r.status === 'revision' ? (monthClosed(String(r.month).slice(0, 7)) ? 'This month has ended. Add the correction to this month\'s report' : 'Send it again by ' + dateOf(r.revision_due_at)) : 'Approved by your supervisor'),
+      (r.decision_note ? esc(r.decision_note) + '. ' : '') + (r.status === 'revision' ? (monthClosed(String(r.month).slice(0, 7)) ? 'This month has ended. Add the correction to this month\'s report' : 'Send it again by ' + dateOf(r.revision_due_at)) : 'Approved by ' + esc(r.decided_by ? nameOfEnroll(r.decided_by) : 'your supervisor')),
       `<button type="button" class="btn sm" data-action="kpim-open" data-view="kpi/report">Open My KPIs</button>`)).join('');
     if (NOTE.queue.length) body += `<h3 class="kpim-sec">To decide</h3>` + NOTE.queue.map(r => row(
       { kpi_code: r.kpi_code, kpi_name: r.kpi_name, month: r.month },
@@ -1696,6 +1696,7 @@
   }
   window.kpiLoad = kpiLoad;
   window.kpiCount = kpiCount;
+  window.kpiWaiting = () => NOTE.queue.length;
   window.kpiTabHtml = kpiTabHtml;
 
   /* ---------- wiring into the app ---------- */
