@@ -189,7 +189,7 @@ Blank out `url` and `anonKey` in `MMS_CLOUD_CONFIG` and push. The app goes back 
 
 ## Marketing Led Revenue (ROMI in the MMS)
 
-The Brand Custodians (offline and digital marketing together) and PR report each month's marketing-led revenue per SBU on the 1st–5th; their supervisor approves, asks for a revision, or rejects it in Sign-off. Every employee's Marketing-Led Revenue KPI is worked out from the approved figures (Brand, Digital and the supporting functions: Brand + PR of their SBUs; PR: PR revenue only). This is the one approved exception to the "no currency" rule; the figures are seen only by the reporting team, approvers, Strategic Planning and management.
+The Brand Custodians (offline and digital marketing together) and PR report each month's marketing-led revenue per SBU: it opens on the 27th and is due by the 28th; their supervisor (or a System Admin) approves, asks for a revision, or rejects it in Sign-off. Every employee's Marketing-Led Revenue KPI is worked out from the approved figures (Brand, Digital and the supporting functions: Brand + PR of their SBUs; PR: PR revenue only). This is the one approved exception to the "no currency" rule; the figures are seen only by the reporting team, approvers, Strategic Planning and management.
 
 1. SQL Editor: run `supabase/mlr.sql`, then `supabase/mlr_seed.sql`, then `supabase/mlr_digital_to_brand.sql` (all safe to re-run). The last one gives each Digital member their SBUs and the same target as in My KPIs (for each SBU, the target of whoever enters its revenue), so it needs `kpi_revenue.sql` first; run it again if those targets change. The seed loads the 11 SBUs, who covers which SBU (from the KPI sheet's "SBU Mapping" tab) and the F01 targets for Dec 2026–Mar 2027.
 2. Deploy the site with `mlr.js` and `mlr_reg.js` next to `index.html` (the page loads both).
@@ -227,6 +227,10 @@ The System Admin (Admin Panel → Request to submit) and Strategic Planning (Req
 1. SQL Editor: run `supabase/submit_requests.sql` after `kpi_approvals.sql` and `mlr.sql` (safe to re-run).
 2. Deploy the site with `requests.js` and the `guides/` folder next to `index.html` (`.vercelignore` publishes both).
 3. The guide PDF is made from `docs/guides/submit-guide.html` (the command is at the top of that file). Keep its steps in the same words as `GUIDE` in `requests.js`.
+
+## A System Admin decides every approval
+
+Run `supabase/admin_approvals.sql` once (safe to re-run). A System Admin can then approve, send back or reject any activity sign-off and Marketing Led Revenue report along with the supervisor, never their own. KPI reports, leave and movement already allow it; the last result of the file must say `yes` in all four rows.
 
 ## Evidence requests (MAYA team performance)
 
@@ -269,7 +273,7 @@ per period, so a second tab or device shows the same alert rather than a copy.
 | Alert | Who | When |
 |---|---|---|
 | Morning brief: open tasks today, overdue items, meetings, done work without evidence | everyone signed in (not guests) | every working day |
-| Monthly Leadership Report deadline | Brand (their SBUs) and PR (all SBUs) with a report not yet sent | the 2nd and the 5th |
+| Monthly Leadership Report deadline | Brand (their SBUs) and PR (all SBUs) with a report not yet sent | the 27th and the 28th, and once after that when it is late |
 | KPI deadline | people with KPIs who haven't sent the month's report | 3 days before the window closes, and its last day |
 | Weekly team note: done, late and without evidence, per person | anyone named as Supervisor in Users & Roles | from Sunday, about the week before |
 | Figure alerts: SBU revenue or ROMI moved more than 25%, SBUs not submitted | Strategic Planning, the CBDO, the System Admin | from the 6th, about the month just reported |

@@ -21,10 +21,10 @@
   /* the how-to steps: the same words as the PDF guide */
   const GUIDE = {
     signin: 'Sign in to AR MMS: press “Continue with Google (company account)” and choose your @akijresource.com account, or type your company email and password. No password yet? Press “First time? Create your password”.',
-    brand: 'Marketing Led Revenue (by the 28th): open Marketing Led Revenue in the menu and press “Submit Brand (offline + digital)”. For each SBU you cover, enter the month’s total sales and gross profit %, and the expense of each registered campaign or offer for the month (0 if none). Press “Submit to” your supervisor.',
-    pr: 'Marketing Led Revenue (by the 28th): open Marketing Led Revenue in the menu and press “Submit PR”. For each SBU add a row (“Add SBU”): choose the SBU, type its Marketing Led Revenue (0 if none) and remarks if you wish. Then paste one evidence link at the bottom (required). Press “Submit to” your supervisor.',
-    kpi: 'KPIs: open My KPIs → Submit KPIs. For each KPI enter the achievement, add a row for each activity with an evidence link, and fill in the plan for the next 3 months where it is asked. Press “Submit KPI report”.',
-    after: 'Your supervisor signs it off. If they ask for a change, the bell tells you: fix it and send it again.'
+    brand: 'Marketing Led Revenue (by the 28th): from the 27th the form opens by itself when you sign in. To open it later, open Marketing Led Revenue in the menu and press “Submit Brand (offline + digital)”. For each SBU you cover, enter the month’s total sales and gross profit %. Open “Zone sales” and enter each zone’s average monthly sales and its sales this month; together the zones must match the total sales. Then enter the expense of each registered campaign or offer for the month (0 if none). No campaign details? Tick “Direct entry” and give the revenue, an evidence link and a note. Press “Submit to” your supervisor.',
+    pr: 'Marketing Led Revenue (by the 28th): from the 27th the form opens by itself when you sign in. To open it later, open Marketing Led Revenue in the menu and press “Submit PR”. For each SBU add a row (“Add SBU”): choose the SBU, type its Marketing Led Revenue (0 if none) and remarks if you wish. Then paste one evidence link at the bottom (required). Press “Submit to” your supervisor.',
+    kpi: 'KPIs: open My KPIs → Submit KPIs. The Marketing-Led Revenue KPI is already filled in: do not type it. For each other KPI enter the achievement and add a row for each activity with an evidence link (dates are optional). The plan for the next 3 months is needed only where a month has no target. Press “Submit KPI report”.',
+    after: 'Your supervisor signs it off. Marketing Led Revenue counts in the KPI once it is approved; if the CBDO is your supervisor it counts at once and shows “Waiting to approve”. If they ask for a change, the bell tells you: fix it and send it again.'
   };
   const fresh = () => ({
     adm: { rows: null, busy: false, err: '', missing: false, loaded: false, to: {}, data: {}, open: null, filter: 'all', email: null },
@@ -39,10 +39,10 @@
   const missing = e => !!e && (e.code === 'PGRST205' || e.code === '42P01' || /schema cache|does not exist|Bucket not found/i.test(String(e.message || '')));
   const errText = (e, fallback) => missing(e) ? SQL_MSG : ((e && e.message) || fallback);
   const pad = n => String(n).padStart(2, '0');
-  /* the MLR report month: last month, Dhaka time (as mlr.js reportMonth) */
-  function lastMonth() {
+  /* the month open for reporting, Dhaka time (as mlr.js reportMonth): this month from the 27th, otherwise last month */
+  function openMonth() {
     const d = new Date(Date.now() + (6 * 60 + new Date().getTimezoneOffset()) * 60000);
-    const p = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+    const p = new Date(d.getFullYear(), d.getMonth() - (d.getDate() >= 27 ? 0 : 1), 1);
     return p.getFullYear() + '-' + pad(p.getMonth() + 1);
   }
   const monthLabel = ym => { const s = String(ym || '').slice(0, 7); return new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' }); };
@@ -65,7 +65,7 @@
     return d.aud === 'all' ? ros : ros.filter(e => d.teams.indexOf(e.function_key) !== -1);
   }
   function draft() {
-    if (!R.draft) { const m = lastMonth(); R.draft = { month: m, aud: 'all', teams: [], msg: defaultMessage(monthLabel(m)), edited: false }; }
+    if (!R.draft) { const m = openMonth(); R.draft = { month: m, aud: 'all', teams: [], msg: defaultMessage(monthLabel(m)), edited: false }; }
     return R.draft;
   }
   function refresh() { if (typeof ui !== 'undefined' && (ui.view === 'admin' || ui.view === 'requests')) renderView(); }
