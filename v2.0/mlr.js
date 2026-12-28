@@ -35,8 +35,12 @@
   /* November 2026 was the first month, reported under the old 1st–5th rule: it is never marked late */
   const LATE_FROM = '2026-12-01';
   function lateExempt(month) { return String(month) < LATE_FROM; }
-  function inWindow() { const d = dhakaToday().d; return d >= OPEN_DAY && d <= DUE_DAY; }
-  function deadlineLabel(month) { return DUE_DAY + ' ' + monthLabel(month); }
+  /* the last day a month's report is on time: the 28th, or the day the System Admin extended it to (deadlines.js) */
+  function dueDay(month) { return window.MMSDUE ? window.MMSDUE.due('mlr', month) : String(month).slice(0, 8) + pad(DUE_DAY); }
+  function inWindow(month) { const t = dhakaToday(); return t.y + '-' + pad(t.m + 1) + '-' + pad(t.d) <= dueDay(month || reportMonth()); }
+  function deadlineLabel(month) { return +dueDay(month).slice(8, 10) + ' ' + monthLabel(dueDay(month)); }
+  /* the months that can be sent today: the open one, then earlier months kept open by an extension */
+  function openMonths() { const rm = reportMonth(); return [rm].concat((window.MMSDUE ? window.MMSDUE.months('mlr') : []).map(m => m + '-01').filter(m => m < rm).reverse()); }
   function on() { return typeof cloudSignedIn === 'function' && cloudSignedIn() && cloud.sb; }
   function myGate() { return on() && !isGuest() ? GATE_OF_FN[cloud.me.function_key] || '' : ''; }
   function sbuLabel(s) { const x = M.sbus.find(o => o.sbu === s); return x ? x.label : s; }
@@ -68,6 +72,7 @@
     M.cover = (c && c.data) || [];
   }
   async function loadMonth(month) {
+    if (window.MMSDUE) await window.MMSDUE.load();
     const [st, k] = await Promise.all([cloud.sb.rpc('mlr_status', { p_month: month }), cloud.sb.rpc('mlr_kpi', { p_month: month })]);
     if (st.error) throw st.error;
     M.month = month;
@@ -136,11 +141,11 @@
   /* once every SBU of mine is sent for the month, the activity's days this month are done */
   function syncCalendarDone() {
     const c = ensureCalendarTask();
-    if (!c || M.loadedFor !== reportMonth() || !mySbus().length) return;
+    if (!c || openMonths().indexOf(M.loadedFor) === -1 || !mySbus().length) return;
     const done = !openSbus().length;
     let changed = false;
     /* the activity sits on the 28th of the month being reported (moved to the next working day off a weekend or holiday) */
-    const rm = reportMonth(), [ry, rmo] = rm.split('-').map(Number), last = new Date(ry, rmo, 0).getDate();
+    const rm = M.loadedFor, [ry, rmo] = rm.split('-').map(Number), last = new Date(ry, rmo, 0).getDate();
     for (let d = DUE_DAY; d <= Math.min(last, DUE_DAY + 6); d++) {
       const ds = rm.slice(0, 8) + pad(d);
       if (!calOccursOn(c, ds)) continue;
@@ -832,8 +837,12 @@
         method: x.method || '', method_value: x.method_value, new_customers: x.new_customers, romi_link: x.romi_link || '', zones: x.zones || [], season_idx: x.season_idx,
         lines: (x.lines || []).map(l => Object.assign(emptyLine(), l)) }));
     } else {
-      try { await loadMonth(month); } catch (e) { toast('Could not load Marketing Led Revenue: ' + errMsg(e), 'danger'); return; }
-      const open = openSbus();
+      let open = [];
+      try {   /* the month asked for; otherwise the first one that still has an SBU to send */
+        if (window.MMSDUE) await window.MMSDUE.load();
+        const can = openMonths();
+        for (const m of can.indexOf(opts.month) !== -1 ? [opts.month] : can) { await loadMonth(m); month = m; open = openSbus(); if (open.length) break; }
+      } catch (e) { toast('Could not load Marketing Led Revenue: ' + errMsg(e), 'danger'); return; }
       if (!open.length) {
         const rev = myRevisionItems();
         if (rev.length) { openForm({ prev: rev[0] }); return; }
@@ -876,7 +885,7 @@
     const done = prev ? [] : M.status.filter(x => x.gate === gate && x.covered_by_me && ['pending', 'approved', 'revision'].indexOf(x.status) !== -1);
     const openAll = prev ? items.map(i => i.sbu) : openSbus();
     if (gate === 'pr' && prev) prLink = (items[0] || {}).romi_link || '';
-    const late = !prev && !inWindow() && !lateExempt(month);
+    const late = !prev && !inWindow(month) && !lateExempt(month);
     $('#modalRoot').innerHTML = `<div class="modal-overlay" data-modal-overlay><div class="modal lg" role="dialog" aria-modal="true" id="mlrModal" style="width:min(1100px,100%)">
       <div class="modal-head"><div>
         <h2>Marketing Led Revenue — ${esc(monthLabel(month))}</h2>
@@ -884,7 +893,7 @@
       </div><button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon('close', 18)}</button></div>
       <div class="modal-body" style="overflow:auto;max-height:calc(92vh - 150px)">
         ${prev && prev.decision_note ? `<div class="callout warning mb-12">${icon('alert', 18)}<div><b>${esc(soBy(prev))} asked:</b> ${esc(soNote(prev))}</div></div>` : ''}
-        ${late ? `<div class="callout warning mb-12">${icon('clock', 18)}<div>It was due by the 28th. You can still send it; it will be marked late.</div></div>` : ''}
+        ${late ? `<div class="callout warning mb-12">${icon('clock', 18)}<div>It was due by ${esc(deadlineLabel(month))}. You can still send it; it will be marked late.</div></div>` : ''}
         ${gate === 'offline' ? `<p class="muted small">For each SBU enter the month's <b>total sales</b>, <b>gross profit %</b> and, if you have it, <b>new customers</b>. Your registered campaigns, commissions, trade offers and offers that are valid this month are listed for you: you cannot change them here, only enter what each one cost this month. Digital campaigns belong here too; only PR is reported separately. The MMS works out the Brand Marketing Led Revenue and the ROMI as you type. Your supervisor approves it. Approved figures count in the KPI; figures waiting for the CBDO count at once, marked “Waiting to approve”.</p>` :
         `<p class="muted small">Add one row for each SBU you report for ${esc(monthLabel(month))}: its Marketing Led Revenue (0 if none) and remarks if you wish. One evidence link covers the whole report.</p>`}
         ${done.length ? `<p class="small">${icon('check', 14)} Already sent: ${done.map(x => esc(sbuLabel(x.sbu)) + ' (' + esc(x.submitter || '') + ', ' + esc((DECISIONS[x.status] || {}).label || x.status) + ')').join(' · ')}</p>` : ''}
@@ -1023,7 +1032,7 @@
       try { localStorage.removeItem(draftKey(month)); } catch (e) { /* ignore */ }
       closeModal();
       toast('Sent to ' + (ap ? ap.name : 'your supervisor') + ' for sign-off' + (r.data && r.data.late ? ' (marked late)' : '') + '.', 'success');
-      try { await loadMonth(reportMonth()); } catch (e) { /* ignore */ }
+      try { await loadMonth(month); } catch (e) { /* ignore */ }
       if (typeof ordersLoad === 'function') ordersLoad(false);
       syncCalendarDone();
       if (ui.view === 'mlr') renderView();
@@ -1126,12 +1135,12 @@
       }
       return pageHead('Performance', 'Marketing Led Revenue', '', '') + (M.err ? emptyState('alert', 'Could not load', M.err) + '<p style="text-align:center"><button type="button" class="btn" data-action="mlr-retry">Try again</button></p>' : '<p class="muted">Loading…</p>');
     }
-    const month = M.month, gate = myGate(), rm = reportMonth();
+    const month = M.month, gate = myGate();
     const canSeeFigures = M.status.some(x => x.revenue != null || +x.sbu_total > 0);
     const head = pageHead('Performance', 'Marketing Led Revenue',
       'Each brand\'s marketing-led revenue = Brand (offline and digital together, by the Brand Custodians) + PR, reported per SBU each month (it opens on the 27th and is due by the 28th) and signed off by the supervisor. Every employee\'s Marketing-Led Revenue KPI comes from these figures: approved ones, and those waiting for the CBDO, which count at once and are marked “Waiting to approve”.',
       `<select id="mlrMonth" class="btn">${monthOptions().map(m => `<option value="${m}"${m === month ? ' selected' : ''}>${esc(monthLabel(m))}</option>`).join('')}</select>
-       ${gate && month === rm ? `<button type="button" class="btn primary" data-action="mlr-open">${icon('send', 15)}<span>Submit ${esc(GATES[gate].label)}</span></button>` : ''}
+       ${gate && openMonths().indexOf(month) !== -1 ? `<button type="button" class="btn primary" data-action="mlr-open">${icon('send', 15)}<span>Submit ${esc(GATES[gate].label)}</span></button>` : ''}
        <a class="btn" href="${ROMI_SHEET}" target="_blank" rel="noopener">${icon('external', 15)}<span>Detailed ROMI sheet</span></a>`);
     /* SBU × gate grid */
     const sbus = M.sbus.filter(s => M.status.some(x => x.sbu === s.sbu));
@@ -1165,6 +1174,7 @@
         <p class="card-sub">Brand: the full total of their brands (Brand + PR). PR: only the PR revenue of their SBUs. Digital and every other function: the full total of the SBUs they are responsible for. Approved figures count, and those waiting for the CBDO count at once, marked “Waiting to approve”. The “Waiting” column is sent to another supervisor and not counted yet.</p></div></div>
       ${M.kpi.length ? `<div class="table-wrap flat"><table class="data-table"><thead><tr><th>Person</th><th>Counts</th><th class="num">Achieved (BDT)</th><th class="num">Waiting</th><th class="num">Target</th><th class="num">Achievement</th></tr></thead><tbody>${kpiRows}</tbody></table></div>`
         : emptyState('target', 'No KPI to show', 'You have no Marketing-Led Revenue KPI, or no SBU is mapped to you yet.')}</div>`;
+    const ext = window.MMSDUE ? window.MMSDUE.notes('mlr').map(t => `<div class="callout mt-16">${icon('calendar', 18)}<div>${esc(t)}</div></div>`).join('') : '';
     const stats = mineK ? `<div class="stat-grid mt-16">${statCard('My Marketing-Led Revenue', fmtBDT(mineK.actual) + ' BDT', mineK.basis)}${statCard('Target', mineK.target_crore != null ? (+mineK.target_crore).toFixed(2) + ' Cr' : '—', monthLabel(month))}${statCard('Achievement', mineK.achievement != null ? mineK.achievement + '%' : '—', +mineK.unapproved ? 'Waiting to approve: ' + fmtBDT(mineK.unapproved) + ' BDT, already counted' : +mineK.waiting ? fmtBDT(mineK.waiting) + ' BDT waiting for sign-off' : 'approved figures', mineK.achievement >= 80 ? 'success' : mineK.achievement >= 50 ? 'warning' : 'danger')}</div>` : '';
     /* Brand ROMI (cost spread over the months each campaign keeps working) */
     const calc = M.calcFor === month ? M.calc : [];
@@ -1185,7 +1195,7 @@
         <div style="display:flex;gap:8px"><button type="button" class="btn sm" data-action="mlr-cover">${icon('edit', 14)}<span>Edit coverage</span></button>
         <button type="button" class="btn sm" data-action="mlr-settings">${icon('settings', 14)}<span>Calculation settings</span></button>
         <button type="button" class="btn sm" data-action="mlr-key">${icon('shield', 14)}<span>Key for the Google ROMI sheet</span></button></div></div></div>` : '';
-    return head + stats + grid + romiCard + kpi + admin;
+    return head + ext + stats + grid + romiCard + kpi + admin;
   }
 
   async function editCoverage() {
@@ -1272,7 +1282,7 @@
     e.preventDefault(); e.stopPropagation();
     const a = el.dataset.action;
     if (a === 'mlr-retry') { M.err = ''; renderView(); }
-    else if (a === 'mlr-open') openForm();
+    else if (a === 'mlr-open') openForm({ month: M.month });
     else if (a === 'mlr-view') viewBatch(el.dataset.id);
     else if (a === 'mlr-cover') editCoverage();
     else if (a === 'mlr-key') exportKey();
@@ -1295,7 +1305,7 @@
   window.mlrOnStatus = function (c, prev, next, ds, after) {
     if (next !== 'done') return true;                     /* nothing to send for other statuses */
     calSetStatus(c, ds, prev); save(); renderView();      /* it becomes done when the report is sent */
-    openForm();
+    openForm({ month: String(ds || '').slice(0, 7) + '-01' });
     if (after) setTimeout(after, 0);
     return true;
   };
@@ -1314,7 +1324,12 @@
     if (typeof ordersLoad === 'function') { try { await ordersLoad(false); } catch (e) { /* ignore */ } }
     const rev = myRevisionItems();
     if (rev.length) { M.shownPopup = true; openForm({ prev: rev[0] }); return; }
-    if (inWindow() && openSbus().length) { M.shownPopup = true; openForm(); }
+    for (const m of openMonths()) {   /* on time, and something still to send: the form opens by itself */
+      if (!inWindow(m)) continue;
+      if (M.loadedFor !== m) { try { await loadMonth(m); } catch (e) { return; } syncCalendarDone(); }
+      if (openSbus().length) { M.shownPopup = true; openForm({ month: m }); return; }
+    }
+    if (M.loadedFor !== reportMonth()) { try { await loadMonth(reportMonth()); } catch (e) { /* the page loads it again */ } }
   };
   /* for MAYA (maya.js): fill the unsent draft from a sheet, then open the form */
   Object.assign(M, { openForm, draftKey, openSbus, myGate, reportMonth, loadBase, loadMonth });

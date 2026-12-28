@@ -89,7 +89,7 @@
       '**From day 27 to 26:** open KPI Responses, filter by **Pending**, and remind people. Clear the bell’s **All approvals** if a supervisor is away.',
       '**After approvals:** My KPIs → Month lock → **Lock approved KPIs**.'],
     ex: ['January, for example', ['From **27 January** people can report January’s KPIs. They have until **26 February**.', 'January’s Marketing Led Revenue also opens on **27 January**, and is due by **28 January**.', 'Once supervisors have approved, you lock January.']],
-    admin: ['Both open on the 27th: revenue is due by the 28th, KPIs can be reported until the 26th of the next month.'],
+    admin: ['Both open on the 27th: revenue is due by the 28th, KPIs can be reported until the 26th of the next month.', 'People need more time? Extend that month in **Request to submit → Deadlines**.'],
     fix: [['Someone missed the KPI window', 'If “Lock KPIs of months that have ended” is on, only the System Admin can still change that month. Edit it for them in KPI Responses.']]
   });
 
@@ -197,9 +197,9 @@
     fig: [flow([['Choose', 'Month, and everyone or some teams', 'p'], ['Send', 'It appears in the bell and on the Control Tower', 'p'], ['People report', 'Each part ticks itself when it is sent', 'g'], ['Follow up', 'See who is still missing', 'a']], 'One request, from sending to follow-up.'),
       screen('Request to submit', [{ n: 1, form: [['Reports for', 'December 2026'], ['Who gets it', 'All Marketing']] }, { n: 2, note: 'Dear colleague, please submit your December 2026 reports in AR MMS…' }, { n: 3, bar: ['+Send in MMS', 'Send by email'] }],
         ['From day 27 the current month is chosen for you.', 'The message. You can change it before sending.', 'Sends it inside the MMS. You can also send it by email, with the guide PDF attached by hand.'])],
-    steps: ['On day 27 open **Request to submit** and check the month.', 'Choose everyone or some teams, read the message and send.', 'For email, download the guide PDF, copy the formatted message and send it from your own mail.', 'Open the request later to see who has sent what.'],
+    steps: ['On day 27 open **Request to submit** and check the month.', 'Choose everyone or some teams, read the message and send.', 'For email, download the guide PDF, copy the formatted message and send it from your own mail.', 'Open the request later to see who has sent what.', '**To extend a deadline:** in **Deadlines** at the top press **Extend** beside the month and report, choose the new last day and save. **Back to normal** undoes it.'],
     ex: ['December', ['On 27 December you send the December request to all of Marketing.', 'A Brand Custodian sees two parts: Marketing Led Revenue, then KPIs. A Creative member sees KPIs only.', 'The card on their Control Tower goes away once everything is sent.']],
-    admin: ['The guide inside the request and the PDF use the same words. When a form changes, both need the change.'],
+    admin: ['Only a System Admin can extend a deadline, up to three months ahead, for everyone at once. Until the new day the month stays open, also next to the new month, and nothing sent is marked late. Marketing Led Revenue already marked late is corrected.', 'Example: December’s Marketing Led Revenue is normally due by 28 December. Extend it to 5 January, and a report sent on 4 January is on time.', 'The guide inside the request and the PDF use the same words. When a form changes, both need the change.'],
     fix: [['Someone did not get it', 'Their team was not chosen, or they are not active in Users & Roles.'], ['The email has too many addresses', 'Copy the addresses into Bcc, as the page suggests.']]
   });
 

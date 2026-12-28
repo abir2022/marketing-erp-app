@@ -373,6 +373,7 @@ create policy mlr_settings_admin on public.mlr_settings for update to authentica
 --             lines: [{ activity, kind, channel, spend, effort, months, revenue, how, evidence }] }]   (offline = Brand)
 -- p_prev:  the sign-off item that was sent back for revision (resubmission), or null.
 drop function if exists public.mlr_submit(date, jsonb, text);
+-- After running this file again, run report_deadlines.sql again too: it adds the extended deadlines.
 create or replace function public.mlr_submit(p_month date, p_items jsonb, p_prev text default null)
 returns jsonb
 language plpgsql volatile security definer set search_path = public, app as $$

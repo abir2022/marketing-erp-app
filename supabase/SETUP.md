@@ -281,3 +281,10 @@ per period, so a second tab or device shows the same alert rather than a copy.
 People stop or restart a type by telling MAYA, for example "stop the morning brief", "mute
 figure alerts", "turn the weekly note back on", or "my alerts". Before the SQL is run, alerts
 still work but stay in that browser, and the MAYA tab says so.
+
+## Extended deadlines
+
+Run `supabase/report_deadlines.sql` once in the SQL Editor (safe to run again; run it again after
+re-running `mlr.sql`, `kpi_report_window.sql` or `kpi_first_month.sql`). The System Admin then moves the last
+day of one month's KPIs or Marketing Led Revenue in **Request to submit → Deadlines**. Until that day
+the month stays open and nothing is marked late. Without the file the normal deadlines apply.

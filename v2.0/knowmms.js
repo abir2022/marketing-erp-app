@@ -121,6 +121,14 @@
     fix: [['You forgot your password', 'On the sign-in page press **Forgot password?** or **Email me a one-time code instead**.'], ['A page you heard of is not in your menu', 'It is not open to your role. This manual leaves those pages out.']]
   }));
 
+  add('Start here', 'install', 'Install it on your PC or phone', any, c => ({
+    p: 'You can use the MMS like an app: with its own AR icon and its own window. It is the same MMS, with the same sign-in and the same work.',
+    fig: [grid(['Your device', 'How to install'], [['PC: Chrome or Edge', 'Your name, top right → **Install app** → **Install**'], ['Android phone', 'Open the MMS in Chrome → your name → **Install app** → **Install**'], ['iPhone or iPad', 'The **Share** button → **Add to Home Screen** → **Add**']])],
+    steps: ['Open the MMS in your browser and press your name at the top right.', 'Press **Install app** and follow what it says.', 'From now on open the MMS with the **AR** icon.'],
+    know: ['You always get the newest version. There is nothing to update.', 'The app needs the internet, just like the website.', 'Signing in with an emailed code? Type the 6-digit code in the app. The link in the email opens the browser.'],
+    fix: [['The app looks old or stuck', 'Press your name → **Reload the app**.'], ['There is no install question', 'The app is already installed, or your browser cannot install it. Use Chrome or Edge on a PC.']]
+  }));
+
   add('Your daily work', 'tower', 'Control Tower', any, c => ({
     v: 'dashboard', p: 'Your home page. It shows what is new for you, your scores, your KPIs and what is still to do today.',
     fig: [screen('My work', [{ n: 1, note: 'Good morning, Nila Rahman' }, { n: 2, bar: ['+Update my work (3)', 'Add activity'] }, { n: 3, stats: [['Effectiveness', '34 / 50', 'g'], ['Efficiency', '40 / 50', 'g'], ['Marketing Led Revenue', '62%', 'a']] }, { n: 4, cols: [['Dealer visits', '3 done · 1 planned · 5 needed'], ['Visit 5 dealers', 'Today · Update']] }],
@@ -260,7 +268,7 @@
   add('Your team', 's-req', 'Request to submit', c => SP(c) || c.admin, c => ({
     v: 'requests', p: 'Asks people to send their Marketing Led Revenue and KPIs, and shows who has done it.',
     fig: [flow([['Choose', 'month and teams', 'p'], ['Send', 'bell and Control Tower', 'p'], ['People report', 'each part ticks itself', 'g'], ['Follow up', 'who is missing', 'a']])],
-    steps: ['On day 27 open **Request to submit** and check the month.', 'Choose **All Marketing** or some teams, and read the message.', 'Press **Send in MMS**. **Send by email** prepares a message for your own mail.', 'Come back later to see who is still missing.'], fix: []
+    steps: ['On day 27 open **Request to submit** and check the month.', 'Choose **All Marketing** or some teams, and read the message.', 'Press **Send in MMS**. **Send by email** prepares a message for your own mail.', 'Come back later to see who is still missing.', c.admin ? '**Deadlines** at the top: press **Extend** to give everyone more time for one month.' : '**Deadlines** at the top shows the last day of each month. The System Admin can extend it.'], fix: []
   }));
   add('Your team', 's-lock', 'Month lock and team scores', SP, c => ({
     v: 'kpi', p: 'Your team closes the month: you check the approved KPIs and lock them, so the figures cannot change any more.',
@@ -281,7 +289,7 @@
   }));
 
   /* ---- month end ---- */
-  const MLR_WHEN = 'It opens on the **27th** and is due by the **28th** of the month.';
+  const MLR_WHEN = 'It opens on the **27th** and is due by the **28th** of the month. If the System Admin extends a month, the page shows the new last day.';
   add('Month end', 'mlr-b', 'Send your Marketing Led Revenue', BR, c => ({
     v: 'mlr', p: 'You report what marketing earned for each SBU you cover: offline and digital together. ' + MLR_WHEN,
     fig: [screen('Submit Brand (offline + digital)', [{ n: 1, form: [['SBU total sales (BDT)', '5,00,00,000'], ['Gross profit %', '18'], ['New customers', '12']] }, { n: 2, table: ['Zone sales', 'Average month', 'This month'], rows: [['North', '2,00,00,000', '2,60,00,000'], ['South', '2,20,00,000', '2,40,00,000']] }, { n: 3, table: ['Campaign or offer', 'Expense this month'], rows: [['Winter dealer push', '1,00,000']] }, { n: 4, bar: ['+Submit to your supervisor'] }],
@@ -310,7 +318,7 @@
   }));
 
   add('Month end', 'kpi', 'My KPIs', any, c => ({
-    v: 'kpi', p: 'You report each KPI of the month here, with the activities and evidence behind it. A month opens on the 27th and stays open until the 26th of the next month.',
+    v: 'kpi', p: 'You report each KPI of the month here, with the activities and evidence behind it. A month opens on the 27th and stays open until the 26th of the next month, or longer if the System Admin extends it: the page then shows the new last day.',
     fig: [screen('My KPIs', [{ n: 1, tabs: ['Submit KPIs', 'Previous KPIs', 'Monthly score'].concat(c.boss ? ['Team approvals'] : []) }, { n: 2, form: [['KPI', 'Your KPI'], ['Target', '200'], ['Weight', '30%'], ['Achievement', '180']] }, { n: 3, table: ['Activity', 'Evidence link'], rows: [['What you did for this KPI', 'https://…']] }, { n: 4, bar: ['+Submit KPI report'] }],
       ['Report, look back, and see your score.', 'One card for each KPI.', 'The work behind the result. Dates are optional.', 'You can send it again until the month is locked.']),
       flow([['Submitted', 'by you', 'p'], ['Approved', 'by your supervisor', 'g'], ['Locked', 'month closed', 'n']], 'If your supervisor asks for a revision, correct it and send it again.'),

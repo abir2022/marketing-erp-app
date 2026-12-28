@@ -16,6 +16,7 @@ language sql stable security definer set search_path = public, app as $$
   select coalesce((select s.first_month from public.kpi_settings s where s.id = 1), date '2026-12-01')
 $$;
 
+-- After running this file again, run report_deadlines.sql again too: it adds the extended deadlines.
 -- May the signed-in person send or change a report for this month? Returns '' or the reason why not.
 -- Same as in kpi_report_window.sql, plus: nothing before the first month.
 create or replace function app.kpi_report_month_block(p_month date) returns text
