@@ -3582,7 +3582,7 @@
     /* revenue and spend totals */
     if (!anyFig) return hiddenFigs();
     const rows = R.status.filter(isOne).filter(x => x.status !== 'missing' && x.status !== 'rejected' && (x.revenue != null || x.spend != null));
-    const ok = rows.filter(x => x.status === 'approved'), wait = rows.filter(x => x.status === 'pending' || x.status === 'revision');
+    const ok = rows.filter(x => x.status === 'approved' || x.counts), wait = rows.filter(x => !x.counts && (x.status === 'pending' || x.status === 'revision')), open = ok.filter(x => x.status !== 'approved');
     const sum = (list, f) => list.reduce((a, x) => a + num(x[f]), 0);
     const by = {};
     ok.forEach(x => { const k = x.label || x.sbu; by[k] = by[k] || { rev: 0, sp: 0 }; by[k].rev += num(x.revenue); by[k].sp += num(x.spend); });
@@ -3592,7 +3592,8 @@
     const items = keys.map(k => `<b>${escH(k)}</b> — ${T('revenue', 'রাজস্ব')} ${money(by[k].rev)} · ${T('spend', 'খরচ')} ${money(by[k].sp)}`);
     const perMonth = months.length > 1 ? `<p class="m-muted">${months.map(mo => `${escH(MLABEL(ym(mo)))}: ${money(sum(ok.filter(x => x.month === mo), 'revenue'))}`).join(' · ')}</p>` : '';
     const ins = await insightFor(R, months, { field, one, low, names: named });
-    return ans(head + (whyQ ? ins : '') + `<p>${T('Marketing Led Revenue (approved)', 'মার্কেটিং লেড রাজস্ব (অনুমোদিত)')}: <b>${money(sum(ok, 'revenue'))}</b> · ${T('spend', 'খরচ')} <b>${money(sum(ok, 'spend'))}</b></p>`
+    return ans(head + (whyQ ? ins : '') + `<p>${open.length ? T('Marketing Led Revenue', 'মার্কেটিং লেড রাজস্ব') : T('Marketing Led Revenue (approved)', 'মার্কেটিং লেড রাজস্ব (অনুমোদিত)')}: <b>${money(sum(ok, 'revenue'))}</b> · ${T('spend', 'খরচ')} <b>${money(sum(ok, 'spend'))}</b></p>`
+      + (open.length ? `<p>⏳ ${T('Counted, waiting to approve', 'হিসাবে আছে, অনুমোদনের অপেক্ষায়')}: ${money(sum(open, 'revenue'))} (${open.length})</p>` : '')
       + (wait.length ? `<p>⏳ ${T('Still waiting for approval', 'অনুমোদনের অপেক্ষায়')}: ${money(sum(wait, 'revenue'))} (${wait.length})</p>` : '') + perMonth
       + (items.length > 1 || !one ? `<p>${T('By SBU', 'SBU অনুযায়ী')}${low ? T(' (lowest first)', ' (কম থেকে বেশি)') : ''}:</p>` + listHtml(items, 10) : '') + (whyQ ? '' : ins),
     { pose: 'point', chips: moreChip(items, T('By SBU', 'SBU অনুযায়ী')).concat(chips) });
@@ -3613,7 +3614,7 @@
   const insOrd = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' })[n % 10] || 'th');
   /* what the person can see: "Revenue", or "PR revenue" when the other gates' figures are hidden from them */
   function insScope(rows, f) {
-    const ap = rows.filter(x => x.status === 'approved'), key = f === 'sp' ? 'spend' : 'revenue';
+    const ap = rows.filter(x => x.status === 'approved' || x.counts), key = f === 'sp' ? 'spend' : 'revenue';
     const seen = ap.filter(x => x[key] != null).map(x => x.gate).filter((g, i, a) => g && a.indexOf(g) === i);
     const hidden = ap.some(x => x[key] == null);
     const word = f === 'sp' ? T('spend', 'খরচ') : T('revenue', 'রাজস্ব');
@@ -3721,7 +3722,7 @@
     if (!kt.people.length) return ans(T(`No revenue targets are set for ${mon} yet.`, `${mon}-এর জন্য এখনো কোনো রাজস্ব টার্গেট দেওয়া নেই।`), { pose: 'talk', chips });
     const of = (a, b) => T(`(${money(a)} of ${money(b)})`, `(${money(b)}-এর মধ্যে ${money(a)})`);
     const fnLines = kt.fns.map(f => `<b>${escH(fnLabel(f.fn))}</b>: ${Math.round(f.pct)}% ${T('of target', 'টার্গেটের')} ${of(f.actual, f.target)}`);
-    const people = kt.people.map(p => `${escH(p.name)} — ${Math.round(p.pct)}% ${of(p.actual, p.target)}${p.waiting ? T(` · ${money(p.waiting)} waiting for approval`, ` · ${money(p.waiting)} অনুমোদনের অপেক্ষায়`) : ''}`);
+    const people = kt.people.map(p => `${escH(p.name)} — ${Math.round(p.pct)}% ${of(p.actual, p.target)}${p.unapproved ? T(' · waiting to approve', ' · অনুমোদনের অপেক্ষায়') : ''}${p.waiting ? T(` · ${money(p.waiting)} waiting for approval`, ` · ${money(p.waiting)} অনুমোদনের অপেক্ষায়`) : ''}`);
     /* the quarter at this pace, per function; the target counts only when every month of the quarter has one */
     const fc = kt.fns.map(f => {
       const tot = {};
@@ -3736,7 +3737,7 @@
     return ans(`<p>🎯 <b>${T('Revenue against target', 'টার্গেটের সাথে রাজস্ব')}</b> — ${mon}</p>` + listHtml(fnLines, 10)
       + `<p>${T('Lowest first:', 'সবচেয়ে কম আগে:')}</p>` + listHtml(people, 5)
       + (ahead.length ? `<div class="m-insight"><p><b>${T('What this means', 'এর মানে')}</b></p><ul>${ahead.slice(0, 3).map(x => `<li>${x}</li>`).join('')}</ul></div>` : '')
-      + `<p class="m-muted">${T('Approved Monthly Leadership Report revenue against each person\'s Monthly Reports target.', 'অনুমোদিত মাসিক রিপোর্টের রাজস্ব, প্রত্যেকের মাসিক রিপোর্ট টার্গেটের সাথে।')}</p>`,
+      + `<p class="m-muted">${T('Monthly Leadership Report revenue (approved, or waiting for the CBDO) against each person\'s Monthly Reports target.', 'মাসিক রিপোর্টের রাজস্ব (অনুমোদিত, অথবা CBDO-র অনুমোদনের অপেক্ষায়), প্রত্যেকের মাসিক রিপোর্ট টার্গেটের সাথে।')}</p>`,
     { pose: kt.fns.some(f => f.pct < 80) ? 'concern' : 'point', chips: moreChip(people, T('Everyone against target', 'সবার টার্গেট')).concat(chips) });
   }
 

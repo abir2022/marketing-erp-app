@@ -88,10 +88,16 @@
       const r = await cloud.sb.rpc('kpi_revenue_view', { p_month: month + '-01' });
       if (r.error || !r.data) return null;
       const v = r.data, f = x => x == null ? '' : M.fmt(x);
-      v.uom = uom; v.target = f(v.target); v.ach = f(v.ach); v.note = v.note || '';
+      v.uom = uom; v.target = f(v.target); v.ach = f(v.ach); v.waiting = f(v.waiting); v.unapproved = f(v.unapproved); v.note = v.note || '';
       v.parts = (v.parts || []).map(p => Object.assign(p, { target: f(p.target), ach: f(p.ach) }));
       v.review = (v.review || []).map(p => Object.assign(p, { target: f(p.target), ach: f(p.ach) }));
       return v.type === 'own' && !v.review.length ? null : v;
+    },
+    /* people whose revenue KPI fills in from Marketing Led Revenue, per open month: 'enroll|month' -> crore sent but not approved yet */
+    async waits(months) {
+      const w = {};
+      await Promise.all(months.map(async m => { const r = await cloud.sb.rpc('mlr_kpi', { p_month: m + '-01' }); if (!r.error) (r.data || []).forEach(x => { if ((x.sbus || []).length) w[x.enroll + '|' + m] = M.fmt((+x.waiting || 0) / 1e7); }); }));
+      return w;
     },
     checkMonth(m) { if (!M.months().some(x => x.key === m)) throw new Error('That month is closed for reporting.'); return m; },
     async load(month) {
@@ -170,14 +176,14 @@
       if (action === 'load') return M.load(M.checkMonth(String(p.month || '')));
       if (action === 'submit') return M.submit(p);
       if (action === 'history') {
-        const [defs, tg, reps] = await Promise.all([M.defs(me.enroll), M.targets(me.enroll), M.reports(me.enroll)]);
+        const [defs, tg, reps, waits] = await Promise.all([M.defs(me.enroll), M.targets(me.enroll), M.reports(me.enroll), M.waits(open)]);
         const rows = reps.map(M.row), ms = {}; open.forEach(m => { ms[m] = 1; }); rows.forEach(r => { ms[r.month] = 1; });
         Object.keys(tg).forEach(k => Object.keys(tg[k]).forEach(m => { ms[m] = 1; }));
-        return { rows, kpis: M.kpiList(defs, tg), months: Object.keys(ms).filter(x => x <= cur).sort().reverse(), open };
+        return { rows, kpis: M.kpiList(defs, tg), months: Object.keys(ms).filter(x => x <= cur).sort().reverse(), open, waits };
       }
       if (action === 'responses') {
-        const [defs, tg, reps] = await Promise.all([M.defs(''), M.targets(''), M.reports('')]);
-        return { rows: reps.map(M.row), kpis: M.kpiList(defs, tg), open, checks: ['Verified', 'Rejected', 'Need more evidence'] };
+        const [defs, tg, reps, waits] = await Promise.all([M.defs(''), M.targets(''), M.reports(''), M.waits(open)]);
+        return { rows: reps.map(M.row), kpis: M.kpiList(defs, tg), open, waits, checks: ['Verified', 'Rejected', 'Need more evidence'] };
       }
       /* ---- System Admin screens ---- */
       if (action === 'edit' || action === 'delete') {
@@ -321,6 +327,7 @@
     if (!R.rows) return '';   /* the revenue tables are not there yet */
     const who = list => list.map(e => R.names[e] ? esc(R.names[e]) : `<span class="kpim-req">${esc(e)}: no revenue KPI</span>`).join(', ');
     return `<details class="card mt-16" id="kpimRvBox"${R.open ? ' open' : ''}><summary><b>Marketing-Led Revenue roles</b> <small class="kpim-muted">· ${R.rows.filter(x => x.active).length} SBUs · used when KPI reports are kept in the MMS</small></summary>
+      <p class="kpim-note"><b>The achievement now comes from the Marketing Led Revenue reports.</b> This table only decides whose target is the SBU’s target: the people under “Types the figure”, or the first of a pair. The other columns are no longer used.</p>
       <p class="kpim-note">Type Enroll IDs, separated by commas. <b>Types the figure</b>: enters the SBU's revenue (several people: the SBU is their sum). <b>Pair</b>: two people; whoever sends first types it, the other gets the same figure and reviews it. <b>Reviews</b>: may correct or lock the figure. <b>Gets the same figure</b>: their revenue KPI copies this SBU. Everybody else's revenue KPI adds up the SBUs set for them in Employee KPIs.</p>
       <div class="table-wrap flat"><table class="data-table" id="kpimRv"><thead><tr><th>SBU</th><th>On</th>${RV_ROLES.map(x => `<th>${esc(x[1])}</th>`).join('')}</tr></thead><tbody>
       ${R.rows.map(o => `<tr data-rv-row><td><input class="input" data-rv="sbu" value="${esc(o.sbu)}" aria-label="SBU"></td>
@@ -678,7 +685,24 @@
           <td><label class="kpim-lock"><input type="checkbox" class="kpim-rvl"${d && d.lock ? ' checked' : ''}> Lock</label></td></tr>`;
       }).join('')}</tbody></table></div>`;
   }
+  /* the revenue KPI, filled in from approved Marketing Led Revenue reports */
+  function mlrCard(k, d) {
+    const v = k.rev, u = unitTxt(k.uom), pct = v.ach !== '' && +v.target > 0 ? pctTxt(v.ach / v.target) : '';
+    const st = p => (p.approved ? badge('Approved', 'success') + ' ' : '') + (p.waiting ? badge('Waiting to approve', 'warning') : p.back ? badge('Sent back', 'danger') : p.approved ? '' : badge('Not sent yet', 'neutral'));
+    return `<div class="card kpim-card" data-code="${esc(k.code)}">
+      <div class="kpim-h"><h3>${esc(k.code)} — ${esc(k.name)}</h3>${badge('Fills in by itself', 'info')}</div>
+      <div class="kpim-meta">UoM: <b>${esc(k.uom || '—')}</b>${k.wt !== '' ? ' · Weight: ' + esc(pctTxt(k.wt)) : ''}</div>
+      <div class="kpim-pills"><span class="kpim-pill">Target ${esc(d.month.label)}: <b>${k.target !== '' ? esc(k.target) + u : 'not set'}</b></span>
+        <span class="kpim-pill${v.ach !== '' ? ' wt' : ' dim'}">Achievement: <b>${v.ach !== '' ? esc(v.ach) + u + (pct ? ' (' + esc(pct) + ')' : '') : 'nothing to count yet'}</b></span>
+        ${v.unapproved !== '' ? badge('Waiting to approve' + (v.unapproved !== v.ach ? ': ' + v.unapproved + u : ''), 'warning') : ''}
+        ${v.waiting !== '' ? `<span class="kpim-pill">Not counted yet, waiting to approve: <b>${esc(v.waiting) + u}</b></span>` : ''}</div>
+      <div class="callout kpim-auto">${icon('sparkle', 16)}<div>This KPI is ${esc(v.desc)}. You do not type it here.${v.unapproved !== '' ? ' It already counts; the CBDO’s approval is still open.' : ''}${v.waiting !== '' ? ' The waiting amount counts as soon as ' + (v.approvers ? '<b>' + esc(v.approvers) + '</b> approves it' : 'it is approved') + '.' : ''}
+        <div class="mt-8"><button type="button" class="btn sm" data-action="kpim-open" data-view="mlr">Open Marketing Led Revenue</button></div></div></div>
+      <div class="table-wrap flat"><table class="data-table"><thead><tr><th>SBU</th><th>Sent by</th><th>Status</th><th class="num">Counted (${esc(k.uom || '')})</th></tr></thead><tbody>
+        ${v.parts.map(p => `<tr><td>${esc(p.sbu)}</td><td>${esc(p.who || '—')}</td><td>${st(p)}</td><td class="num">${p.submitted ? esc(p.ach) : '—'}</td></tr>`).join('')}</tbody></table></div></div>`;
+  }
   function autoCard(k, d, dr) {
+    if (k.rev.mlr) return mlrCard(k, d);
     const v = k.rev, s = k.saved || {}, auto = v.type !== 'src', u = unitTxt(k.uom);
     let h = `<div class="card kpim-card" data-code="${esc(k.code)}">
       <div class="kpim-h"><h3>${esc(k.code)} — ${esc(k.name)}</h3>${badge(auto ? 'Filled automatically' : 'Locked', auto ? 'info' : 'neutral')}</div>
@@ -837,14 +861,18 @@
     }).catch(e => { h.err = e.message; }).finally(() => { h.busy = false; refresh('kpi'); });
   }
   /* reports of month m, plus a "pending" line for each KPI in the list with no report that month */
-  function monthLines(rows, kpis, m, keyOf) {
+  function monthLines(rows, kpis, m, keyOf, waits) {
     const mine = rows.filter(r => r.month === m), have = {};
     mine.forEach(r => { have[keyOf(r)] = 1; });
     const pend = kpis.filter(k => !have[keyOf(k)]).map(k => ({ pending: true, month: m, enroll: k.enroll, emp: k.emp, func: k.func, code: k.code, name: k.name,
-      uom: k.uom, target: k.targets[m] || '', wt: k.wt, rev: k.rev, type: 'Pending' }));
+      uom: k.uom, target: k.targets[m] || '', wt: k.wt, rev: k.rev, type: 'Pending', wait: k.rev && waits ? waits[k.enroll + '|' + m] : undefined }));   /* wait: a number (0: nothing sent yet) when the KPI fills in by itself */
     return { rows: mine, pend };
   }
-  const statusBadgeOf = r => r.pending ? badge('Pending', 'warning') : r.type === 'Auto' ? badge('Filled automatically', 'info') : badge('Submitted', 'success');
+  const waitTxt = r => r.wait ? r.wait + unitTxt(r.uom) + ' waiting to approve' : r.wait === 0 ? 'fills in from Marketing Led Revenue' : '';
+  /* a revenue row that already counts while the CBDO's approval is open (the database writes it in the remark) */
+  const unapproved = r => r.type === 'Auto' && /waiting to approve/i.test(r.remark || '');
+  const openMark = r => unapproved(r) ? '<br>' + badge('Waiting to approve', 'warning') : '';
+  const statusBadgeOf = r => r.pending ? badge(r.wait ? 'Waiting to approve' : 'Pending', 'warning') : r.type === 'Auto' ? badge('Filled automatically', 'info') : badge('Submitted', 'success');
   function renderHistory() {
     const h = K.hist;
     if (!h.data && !h.busy && !h.err) loadHist();
@@ -852,19 +880,19 @@
     if (!h.data) return loadingBox('Loading your previous KPIs…');
     const d = h.data, m = h.month, byCode = r => r.code;
     if (!d.months.length) return emptyState('target', 'Nothing yet', 'Your KPI reports will appear here month by month.');
-    const L = monthLines(d.rows, d.kpis, m, byCode), open = d.open.indexOf(m) !== -1;
+    const L = monthLines(d.rows, d.kpis, m, byCode, d.waits), open = d.open.indexOf(m) !== -1;
     const opts = d.months.map(x => { const q = monthLines(d.rows, d.kpis, x, byCode); return `<option value="${esc(x)}"${x === m ? ' selected' : ''}>${esc(mLabel(x))} · ${q.rows.length} submitted${q.pend.length ? ', ' + q.pend.length + ' pending' : ''}</option>`; }).join('');
     const score = L.rows.reduce((a, r) => a + (+r.wsc || 0), 0);
     const line = r => `<tr>
       <td>${statusBadgeOf(r)}</td>
       <td><b>${esc(r.code)}</b><br><small class="kpim-muted">${esc(r.name)}</small></td>
       <td class="num">${esc(r.target || '—')}${r.target ? unitTxt(r.uom) : ''}</td>
-      <td class="num">${r.pending ? '—' : esc(r.ach || '—') + (r.ach ? unitTxt(r.uom) : '')}</td>
+      <td class="num">${r.pending ? (waitTxt(r) ? `<small class="kpim-muted">${esc(waitTxt(r))}</small>` : '—') : esc(r.ach || '—') + (r.ach ? unitTxt(r.uom) : '') + openMark(r)}</td>
       <td class="num">${r.pending ? '—' : esc(pctTxt(r.pct))}</td><td class="num">${esc(pctTxt(r.wt))}</td><td class="num">${r.pending ? '—' : esc(pctTxt(r.wsc))}</td>
       <td>${r.pending ? '' : r.check ? badge(r.check, r.check === 'Verified' ? 'success' : r.check === 'Rejected' ? 'danger' : 'warning') : '<span class="kpim-muted">—</span>'}</td>
       <td><small>${r.pending ? '' : esc(r.at)}</small></td>
       <td class="kpim-actions">${r.pending
-        ? (open && !monthClosed(m) && !monthNotOpen(m) ? `<button type="button" class="btn sm" data-action="kpim-report-month" data-month="${esc(m)}">Report now</button>` : `<small class="kpim-muted">${monthNotOpen(m) ? 'Opens on ' + K.cfg.openDay + ' ' + esc(mLabel(m)) : 'Month closed'}</small>`)
+        ? r.wait !== undefined ? '<button type="button" class="btn sm" data-action="kpim-open" data-view="mlr">Open revenue</button>' : (open && !monthClosed(m) && !monthNotOpen(m) ? `<button type="button" class="btn sm" data-action="kpim-report-month" data-month="${esc(m)}">Report now</button>` : `<small class="kpim-muted">${monthNotOpen(m) ? 'Opens on ' + K.cfg.openDay + ' ' + esc(mLabel(m)) : 'Month closed'}</small>`)
         : iconBtn('kpim-view', r.key, 'view', 'View')}</td></tr>`;
     return `
       <div class="toolbar mt-16">
@@ -882,7 +910,7 @@
         <thead><tr><th>Status</th><th class="kpim-kcol">KPI</th><th class="num">Target</th><th class="num">Achievement</th><th class="num">Ach %</th><th class="num">Weight</th><th class="num">Score</th><th>Manager check</th><th>Submitted</th><th></th></tr></thead>
         <tbody>${L.rows.concat(L.pend).map(line).join('') || `<tr><td colspan="10">${emptyState('target', 'No KPIs this month', 'There were no KPIs set for you in ' + mLabel(m) + '.')}</td></tr>`}</tbody>
       </table></div>
-      <div class="callout mt-16">${icon('clipboard', 18)}<div>Months open for reporting: ${d.open.map(x => esc(mLabel(x))).join(' and ')}. A <b>Pending</b> KPI in an open month can still be reported with <b>Report now</b>. Marketing-Led Revenue fills itself in for people who don't enter it, once the SBU figures arrive.</div></div>`;
+      <div class="callout mt-16">${icon('clipboard', 18)}<div>Months open for reporting: ${d.open.map(x => esc(mLabel(x))).join(' and ')}. A <b>Pending</b> KPI in an open month can still be reported with <b>Report now</b>. The Marketing Led Revenue KPI fills in by itself from the report sent in <b>Marketing Led Revenue</b>: at once when the CBDO is the supervisor (marked <b>Waiting to approve</b>), after approval for everyone else.</div></div>`;
   }
 
   /* ---------- admin: KPI Responses ---------- */
@@ -890,7 +918,7 @@
     const a = K.adm;
     a.busy = true; a.err = ''; refresh('admin');
     call('responses').then(d => {
-      a.rows = d.rows; a.kpis = d.kpis || []; a.open = d.open || []; a.checks = d.checks || [];
+      a.rows = d.rows; a.kpis = d.kpis || []; a.open = d.open || []; a.checks = d.checks || []; a.waits = d.waits;
       const ms = admMonths();
       if (!a.month || (a.month !== 'all' && ms.indexOf(a.month) === -1)) a.month = ms[0] || 'all';
     }).catch(e => { a.err = e.message; }).finally(() => { a.busy = false; refresh('admin'); });
@@ -903,7 +931,7 @@
     const keep = r => (!a.fn || r.func === a.fn) && (!a.emp || String(r.enroll) === a.emp);
     let sub = (a.rows || []).filter(r => (a.month === 'all' || r.month === a.month) && keep(r) && (!a.type || r.type === a.type));
     let pend = [];
-    if (a.month !== 'all' && !a.type) pend = monthLines(a.rows || [], (a.kpis || []).filter(keep), a.month, keyOf).pend;
+    if (a.month !== 'all' && !a.type) pend = monthLines(a.rows || [], (a.kpis || []).filter(keep), a.month, keyOf, a.waits).pend;
     if (a.status === 'submitted') pend = [];
     if (a.status === 'pending') sub = [];
     return sub.concat(pend);
@@ -930,8 +958,8 @@
       if (r.pending) return `<tr data-s="${esc(s)}" class="kpim-pend">
         <td><b>${esc(r.emp)}</b><br><small class="kpim-muted">${esc(r.enroll)} · ${esc(r.func)}</small></td>
         <td>${esc(r.code)}<br><small class="kpim-muted">${esc(r.name)}</small></td>
-        <td class="num">${esc(r.target || '—')}${r.target ? unitTxt(r.uom) : ''}</td><td class="num">—</td><td class="num">—</td>
-        <td class="num">${esc(pctTxt(r.wt))}</td><td class="num">—</td><td class="num">—</td><td></td><td>${badge('Pending', 'warning')}</td>
+        <td class="num">${esc(r.target || '—')}${r.target ? unitTxt(r.uom) : ''}</td><td class="num">${waitTxt(r) ? `<small class="kpim-muted">${esc(waitTxt(r))}</small>` : '—'}</td><td class="num">—</td>
+        <td class="num">${esc(pctTxt(r.wt))}</td><td class="num">—</td><td class="num">—</td><td></td><td>${statusBadgeOf(r)}</td>
         <td><small class="kpim-muted">${a.open.indexOf(r.month) !== -1 ? 'not reported yet' : 'not reported'}</small></td><td></td></tr>`;
       const tone = r.type === 'Auto' ? 'info' : r.type === 'Demo' ? 'purple' : 'success';
       const chk = r.check ? badge(r.check, r.check === 'Verified' ? 'success' : r.check === 'Rejected' ? 'danger' : 'warning') : '<span class="kpim-muted">—</span>';
@@ -939,7 +967,7 @@
         <td><b>${esc(r.emp)}</b><br><small class="kpim-muted">${esc(r.enroll)} · ${esc(r.func)}</small></td>
         <td>${esc(r.code)}<br><small class="kpim-muted">${esc(r.name)}</small></td>
         <td class="num">${esc(r.target || '—')}${r.target ? unitTxt(r.uom) : ''}</td>
-        <td class="num">${esc(r.ach || '—')}${r.ach ? unitTxt(r.uom) : ''}</td>
+        <td class="num">${esc(r.ach || '—')}${r.ach ? unitTxt(r.uom) : ''}${openMark(r)}</td>
         <td class="num">${esc(pctTxt(r.pct))}</td><td class="num">${esc(pctTxt(r.wt))}</td><td class="num">${esc(pctTxt(r.wsc))}</td>
         <td class="num">${r.nact == null ? '—' : esc(r.nact)}</td><td>${chk}</td><td>${badge(r.type, tone)}</td>
         <td><small>${esc(r.at)}</small></td>
@@ -988,7 +1016,7 @@
     const pre = t => `<div class="kpim-pre">${linkify(t || '—')}</div>`;
     modal(r.emp + ' · ' + r.code, r.name + ' · ' + mLabel(r.month), `<div class="table-wrap flat"><table class="data-table kpim-kv"><tbody>
       ${line('Function / Enroll', esc(r.func) + ' · ' + esc(r.enroll))}${line('Target', esc(r.target || '—') + (r.target ? u : ''))}
-      ${line('Achievement', esc(r.ach || '—') + (r.ach ? u : '') + ' · ' + esc(pctTxt(r.pct)) + ' of target')}
+      ${line('Achievement', esc(r.ach || '—') + (r.ach ? u : '') + ' · ' + esc(pctTxt(r.pct)) + ' of target' + (unapproved(r) ? ' ' + badge('Waiting to approve', 'warning') : ''))}
       ${line('Weight · Score', esc(pctTxt(r.wt)) + ' · ' + esc(pctTxt(r.wsc)))}
       ${line('Activities', pre(r.act))}${line('Dates', pre(r.adate))}${line('Evidence', pre(r.evid))}
       ${line('Planned', [[r.p1m, r.p1], [r.p2m, r.p2], [r.p3m, r.p3]].filter(x => x[0]).map(x => esc(x[0]) + ': ' + esc(x[1] || '—')).join(' · ') || '—')}
@@ -1195,7 +1223,7 @@
       <div class="card mt-16"><div class="kpim-h"><h3>${esc(me.name)}</h3><span class="kpim-muted">Enroll ${esc(me.enroll)} · ${esc(FN_KEYS[me.fn] || me.fn || '')}</span></div>
         <div class="form-grid mt-8">
           <div class="field"><label for="kpimSetWing">Wing / function in the KPI List <span class="kpim-req">*</span></label><select id="kpimSetWing" class="input">${S.data.wings.concat(S.data.wings.indexOf(wing) === -1 && wing ? [wing] : []).map(w => `<option${w === wing ? ' selected' : ''}>${esc(w)}</option>`).join('')}</select></div>
-          <div class="field"><label for="kpimSetSbu">SBU for Marketing-Led Revenue <small class="kpim-muted">(optional: ${K.cfg.source === 'mms' && S.data.sbus && S.data.sbus.length ? 'All, All except …, or names from this list: ' + esc(S.data.sbus.join(', ')) : 'e.g. ACCL, AIL or All'})</small></label><input id="kpimSetSbu" class="input" value="${esc(sbu)}"></div>
+          <div class="field"><label for="kpimSetSbu">SBU for Marketing-Led Revenue <small class="kpim-muted">(optional; for the achievement set the same SBUs in Marketing Led Revenue → Edit coverage. ${K.cfg.source === 'mms' && S.data.sbus && S.data.sbus.length ? 'All, All except …, or names from this list: ' + esc(S.data.sbus.join(', ')) : 'e.g. ACCL, AIL or All'})</small></label><input id="kpimSetSbu" class="input" value="${esc(sbu)}"></div>
         </div></div>
       ${sheet.length ? `<div class="card"><div class="kpim-sec" style="margin-top:0">From the KPI sheet (${sheet.length}) – change these in the KPI sheet</div>
         <div class="table-wrap flat"><table class="data-table kpim-adm"><thead><tr><th>Code</th><th class="kpim-kcol">KPI</th><th>UoM</th><th class="num">Weight</th>${S.data.months.map(m => `<th class="num">${esc(mLabel(m).replace(/ (\d{2})(\d{2})$/, ' $2'))}</th>`).join('')}</tr></thead><tbody>
@@ -1310,6 +1338,7 @@
       kpiNote = !rows.length ? 'No KPI reported for this month, so this part is 0.'
         : tracked ? counted.length + ' of ' + rows.length + ' reported KPIs approved. Only approved KPIs count.'
         : rows.length + ' KPIs reported. Approval was not recorded for this month, so all of them count.';
+      if (rows.some(unapproved)) kpiNote += ' Marketing Led Revenue is counted and waiting to approve.';
     }
     /* 2. Task delivery: due work done on time, repetitive 70% and innovative 30% */
     let task = null, taskNote = 'Nothing was due in your calendar this month, so this part is left out.', miss = 0;

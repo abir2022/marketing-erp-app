@@ -1117,17 +1117,17 @@
   function renderPage() {
     if (!on()) return pageHead('Performance', 'Marketing Led Revenue', '', '') + emptyState('chart', 'Sign in to see Marketing Led Revenue', 'This page works with the shared database.');
     if (M.loadedFor !== (M.month || reportMonth())) {
-      if (!M.busy) {
+      if (!M.busy && !M.err) {   /* after a failed load, wait for Try again: retrying by itself would never stop */
         M.busy = true;
         loadBase().then(() => loadMonth(M.month || reportMonth())).catch(e => { M.err = errMsg(e); })
           .finally(() => { M.busy = false; if (ui.view === 'mlr') renderView(); });
       }
-      return pageHead('Performance', 'Marketing Led Revenue', '', '') + (M.err ? emptyState('alert', 'Could not load', M.err) : '<p class="muted">Loading…</p>');
+      return pageHead('Performance', 'Marketing Led Revenue', '', '') + (M.err ? emptyState('alert', 'Could not load', M.err) + '<p style="text-align:center"><button type="button" class="btn" data-action="mlr-retry">Try again</button></p>' : '<p class="muted">Loading…</p>');
     }
     const month = M.month, gate = myGate(), rm = reportMonth();
     const canSeeFigures = M.status.some(x => x.revenue != null || +x.sbu_total > 0);
     const head = pageHead('Performance', 'Marketing Led Revenue',
-      'Each brand\'s marketing-led revenue = Brand (offline and digital together, by the Brand Custodians) + PR, reported per SBU each month (it opens on the 27th and is due by the 28th) and signed off by the supervisor. Every employee\'s Marketing-Led Revenue KPI comes from these approved figures.',
+      'Each brand\'s marketing-led revenue = Brand (offline and digital together, by the Brand Custodians) + PR, reported per SBU each month (it opens on the 27th and is due by the 28th) and signed off by the supervisor. Every employee\'s Marketing-Led Revenue KPI comes from these figures: approved ones, and those waiting for the CBDO, which count at once and are marked “Waiting to approve”.',
       `<select id="mlrMonth" class="btn">${monthOptions().map(m => `<option value="${m}"${m === month ? ' selected' : ''}>${esc(monthLabel(m))}</option>`).join('')}</select>
        ${gate && month === rm ? `<button type="button" class="btn primary" data-action="mlr-open">${icon('send', 15)}<span>Submit ${esc(GATES[gate].label)}</span></button>` : ''}
        <a class="btn" href="${ROMI_SHEET}" target="_blank" rel="noopener">${icon('external', 15)}<span>Detailed ROMI sheet</span></a>`);
@@ -1139,30 +1139,31 @@
       const fig = x.revenue != null ? `<div class="cell-sub">${fmtBDT(x.revenue)} BDT</div>` : '';
       const who = x.submitter ? `<div class="cell-sub">${esc(x.submitter)}${x.late ? ' · late' : ''}</div>` : '';
       const open = x.batch_id && x.revenue != null ? ` data-action="mlr-view" data-id="${esc(x.batch_id)}" style="cursor:pointer"` : '';
-      return `<td${open}>${statusBadge(x.status)}${fig}${who}</td>`;
+      return `<td${open}>${x.counts && x.status === 'pending' ? badge('Waiting to approve', 'warning') : statusBadge(x.status)}${fig}${who}</td>`;
     };
     /* the database adds Brand + PR; null = this person may not see the whole total */
     const sbuTotal = s => { const x = M.status.find(r => r.sbu === s); return x && x.sbu_total != null ? +x.sbu_total : null; };
     const all = M.status.filter(x => x.status !== 'missing').length, need = M.status.length, appr = M.status.filter(x => x.status === 'approved').length;
+    const openSbu = s => M.status.some(x => x.sbu === s && x.status === 'pending' && x.counts);   /* counted, the CBDO has not decided yet */
     const totals = Array.from(new Set(M.status.map(x => x.sbu))).map(sbuTotal);
     const grand = totals.some(t => t == null) ? null : totals.reduce((a, t) => a + t, 0);
     const grid = `<div class="card mt-16"><div class="card-head"><div><h3>Who has reported — ${esc(monthLabel(month))}</h3>
         <p class="card-sub">${all} of ${need} reports sent, ${appr} approved. ${lateExempt(month) ? 'First month: reports are not marked late.' : 'Due ' + esc(deadlineLabel(month)) + '.'} ${canSeeFigures ? 'Click a report to see its activities and evidence.' : 'Figures are shown to the reporting team, approvers, Strategic Planning and management.'}</p></div></div>
-      <div class="table-wrap flat"><table class="data-table"><thead><tr><th>SBU</th><th>Brand (offline + digital)</th><th>PR</th>${canSeeFigures ? '<th class="num">Approved total</th>' : ''}</tr></thead>
-      <tbody>${sbus.map(s => `<tr><td><b>${esc(s.label)}</b></td>${cell(s.sbu, 'offline')}${cell(s.sbu, 'pr')}${canSeeFigures ? `<td class="num">${sbuTotal(s.sbu) == null ? '—' : fmtBDT(sbuTotal(s.sbu))}</td>` : ''}</tr>`).join('')}
+      <div class="table-wrap flat"><table class="data-table"><thead><tr><th>SBU</th><th>Brand (offline + digital)</th><th>PR</th>${canSeeFigures ? '<th class="num">Total</th>' : ''}</tr></thead>
+      <tbody>${sbus.map(s => `<tr><td><b>${esc(s.label)}</b></td>${cell(s.sbu, 'offline')}${cell(s.sbu, 'pr')}${canSeeFigures ? `<td class="num">${sbuTotal(s.sbu) == null ? '—' : fmtBDT(sbuTotal(s.sbu))}${openSbu(s.sbu) ? '<div class="cell-sub">Waiting to approve</div>' : ''}</td>` : ''}</tr>`).join('')}
       ${canSeeFigures ? `<tr><td><b>All SBUs</b></td><td colspan="2"></td><td class="num"><b>${grand == null ? '—' : fmtBDT(grand)}</b></td></tr>` : ''}</tbody></table></div></div>`;
     /* KPI */
     const mineK = M.kpi.find(k => k.enroll === cloud.me.enroll);
     const kpiRows = M.kpi.map(k => `<tr><td><div class="cell-title">${esc(k.name)}</div><div class="cell-sub">${esc(FN_KEYS[k.function_key] || k.function_key)}</div></td>
       <td class="small">${esc(k.basis)}<div class="cell-sub">${esc((k.sbus || []).map(sbuLabel).join(', ') || 'No SBU mapped')}</div></td>
-      <td class="num">${fmtBDT(k.actual)}<div class="cell-sub">${fmtCr(k.actual)}</div></td><td class="num">${+k.waiting ? fmtBDT(k.waiting) : '—'}</td>
+      <td class="num">${fmtBDT(k.actual)}<div class="cell-sub">${fmtCr(k.actual)}</div>${+k.unapproved ? `<div class="cell-sub">${+k.unapproved === +k.actual ? '' : fmtBDT(k.unapproved) + ' '}Waiting to approve</div>` : ''}</td><td class="num">${+k.waiting ? fmtBDT(k.waiting) : '—'}</td>
       <td class="num">${k.target_crore != null ? (+k.target_crore).toFixed(2) + ' Cr' : '—'}</td>
       <td class="num">${k.achievement != null ? badge(k.achievement + '%', k.achievement >= 80 ? 'success' : k.achievement >= 50 ? 'warning' : 'danger') : '—'}</td></tr>`).join('');
     const kpi = `<div class="card mt-16"><div class="card-head"><div><h3>Marketing-Led Revenue KPI — ${esc(monthLabel(month))}</h3>
-        <p class="card-sub">Brand: the full total of their brands (Brand + PR). PR: only the PR revenue of their SBUs. Digital and every other function: the full total of the SBUs they are responsible for. Approved figures only; “waiting” is sent but not yet approved.</p></div></div>
+        <p class="card-sub">Brand: the full total of their brands (Brand + PR). PR: only the PR revenue of their SBUs. Digital and every other function: the full total of the SBUs they are responsible for. Approved figures count, and those waiting for the CBDO count at once, marked “Waiting to approve”. The “Waiting” column is sent to another supervisor and not counted yet.</p></div></div>
       ${M.kpi.length ? `<div class="table-wrap flat"><table class="data-table"><thead><tr><th>Person</th><th>Counts</th><th class="num">Achieved (BDT)</th><th class="num">Waiting</th><th class="num">Target</th><th class="num">Achievement</th></tr></thead><tbody>${kpiRows}</tbody></table></div>`
         : emptyState('target', 'No KPI to show', 'You have no Marketing-Led Revenue KPI, or no SBU is mapped to you yet.')}</div>`;
-    const stats = mineK ? `<div class="stat-grid mt-16">${statCard('My Marketing-Led Revenue', fmtBDT(mineK.actual) + ' BDT', mineK.basis)}${statCard('Target', mineK.target_crore != null ? (+mineK.target_crore).toFixed(2) + ' Cr' : '—', monthLabel(month))}${statCard('Achievement', mineK.achievement != null ? mineK.achievement + '%' : '—', +mineK.waiting ? fmtBDT(mineK.waiting) + ' BDT waiting for sign-off' : 'approved figures', mineK.achievement >= 80 ? 'success' : mineK.achievement >= 50 ? 'warning' : 'danger')}</div>` : '';
+    const stats = mineK ? `<div class="stat-grid mt-16">${statCard('My Marketing-Led Revenue', fmtBDT(mineK.actual) + ' BDT', mineK.basis)}${statCard('Target', mineK.target_crore != null ? (+mineK.target_crore).toFixed(2) + ' Cr' : '—', monthLabel(month))}${statCard('Achievement', mineK.achievement != null ? mineK.achievement + '%' : '—', +mineK.unapproved ? 'Waiting to approve: ' + fmtBDT(mineK.unapproved) + ' BDT, already counted' : +mineK.waiting ? fmtBDT(mineK.waiting) + ' BDT waiting for sign-off' : 'approved figures', mineK.achievement >= 80 ? 'success' : mineK.achievement >= 50 ? 'warning' : 'danger')}</div>` : '';
     /* Brand ROMI (cost spread over the months each campaign keeps working) */
     const calc = M.calcFor === month ? M.calc : [];
     const tone = v => v === 'Profitable' ? 'success' : v === 'Break-even' || v === 'No marketing cost' || v === 'No report yet' ? 'neutral' : 'warning';
@@ -1268,7 +1269,8 @@
     if (!el) return;
     e.preventDefault(); e.stopPropagation();
     const a = el.dataset.action;
-    if (a === 'mlr-open') openForm();
+    if (a === 'mlr-retry') { M.err = ''; renderView(); }
+    else if (a === 'mlr-open') openForm();
     else if (a === 'mlr-view') viewBatch(el.dataset.id);
     else if (a === 'mlr-cover') editCoverage();
     else if (a === 'mlr-key') exportKey();
@@ -1281,7 +1283,7 @@
     }
   }, true);
   document.addEventListener('change', e => {
-    if (e.target && e.target.id === 'mlrMonth') { M.month = e.target.value; M.loadedFor = ''; renderView(); }
+    if (e.target && e.target.id === 'mlrMonth') { M.month = e.target.value; M.loadedFor = ''; M.err = ''; renderView(); }
   });
 
   /* called by the app */
