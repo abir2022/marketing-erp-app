@@ -7107,16 +7107,19 @@ function toast(msg, tone) {
   function init() {
     const root = document.getElementById('modalRoot');
     if (!root) return;
-    let open = false;
+    let open = false, last = null, held = null;
+    root.addEventListener('focusin', e => { held = e.target; });
     new MutationObserver(() => {
-      const has = !!root.querySelector('.modal');
+      const dlg = root.querySelector('.modal'), has = !!dlg;
       if (has && !open) { opener = document.activeElement && document.activeElement !== document.body ? document.activeElement : opener; open = true; onOpen(root); }
-      else if (has) { onOpen(root); }
+      /* focus moves only for a new pop-up, or when a redraw removed the item that had it: a form that updates its own totals must not pull the focus away from the next field */
+      else if (has && (dlg !== last || (held && !held.isConnected))) { onOpen(root); }
       else if (!has && open) {
         open = false;
         if (opener && document.contains(opener) && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
         opener = null;
       }
+      last = dlg;
     }).observe(root, { childList: true, subtree: true });
     document.addEventListener('keydown', e => {
       if (e.key !== 'Tab') return;
