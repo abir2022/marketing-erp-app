@@ -445,6 +445,9 @@
     { id: 'notif', kw: ['notification', 'notifications', 'bell', 'sign-off request', 'signoff request', 'approval request', 'approve', 'approvals'], t: 'Notifications',
       d: 'Sign-off requests, approvals, revision requests and assigned tasks appear under the bell at the top.',
       ok: () => has('openOrdersModal') && signedIn(), run: () => openOrdersModal(), btn: 'Open notifications' },
+    { id: 'manual', kw: ['user manual', 'manual', 'my manual', 'know your mms', 'know my mms', 'handbook'], t: 'Know Your MMS, your own manual',
+      d: 'Your own user manual: only the pages you have and what you have to do. It is in System Architecture → Know Your MMS.',
+      ok: () => allowed('architecture') && !!window.KNOWMMS, run: () => go('architecture/guide'), btn: 'Open my manual' },
     { id: 'person', kw: ['find person', 'find a person', 'colleague', 'search employee', 'someone else', 'employee calendar', 'other person'], t: 'Find a person',
       d: 'Use “Search employee…” at the top to open a colleague\'s calendar (as far as your role allows).',
       ok: () => !!qs('#empSearch'), run: () => { const i = qs('#empSearch'); spotlight('#empPicker'); i.focus(); }, btn: 'Search now' },
@@ -1890,10 +1893,10 @@
     say(`<p>Welcome aboard! 🚀 How would you like to learn the MMS?</p>`, {
       chips: [
         { label: '🎬 Take the guided tour', run: () => { if (has('tourStart')) { closePanel(); tourStart(); } else basics(0); }, cls: 'solid' },
-        { label: '💬 5 basics, here in chat', run: () => basics(0) },
+        { label: '💬 5 basics, here in chat', run: () => basics(0) }].concat(allowed('architecture') && window.KNOWMMS ? [{ label: '📘 My own manual', run: () => go('architecture/guide') }] : [], [
         { label: '🎯 Show me how to…', run: walkMenu },
         { label: '🔑 What can my role see?', run: explainRole }
-      ], pose: 'wave' });
+      ]), pose: 'wave' });
   }
   function basics(i) {
     const s = BASICS[i];

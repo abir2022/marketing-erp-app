@@ -14059,7 +14059,7 @@ function renderArchitecture() {
     'How the Marketing Management System turns everyday marketing work into three business outcomes: Marketing Led Revenue, Market Share and Brand Equity.',
     `<button type="button" class="btn${present ? ' primary' : ''}" data-action="arch-present">${icon(present ? 'close' : 'dashboard', 16)}<span>${present ? 'Exit presentation' : 'Present'}</span></button>`);
   const body = tab === 'flow' ? archFlowTab() : tab === 'journey' ? archJourneyTab() : tab === 'evaluation' ? archEvalTab()
-    : tab === 'figures' ? archFiguresTab() : tab === 'martech' ? archMartechTab() : archOverviewTab();
+    : tab === 'figures' ? archFiguresTab() : tab === 'martech' ? archMartechTab() : tab === 'guide' && window.KNOWMMS ? KNOWMMS.render() : archOverviewTab();   /* knowmms.js: the reader's own user manual */
   const idx = ARCH_TABS.findIndex(t => t.id === tab);
   const hint = present ? `<p class="muted small arch-keys">Use ← and → to move between sections · Esc to leave the presentation · ${idx + 1} / ${ARCH_TABS.length}</p>` : '';
   const enter = ARCH.lastTab !== tab;
@@ -31129,5 +31129,6 @@ if (document.readyState === 'loading') {
   <script src="maya.js"></script>
   <script src="tracker.js"></script>
   <script src="manual.js"></script>
+  <script src="knowmms.js"></script>
 </body>
 </html>
