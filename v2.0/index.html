@@ -8,6 +8,12 @@
   <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#071633">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="AR MMS">
+  <script src="pwa.js"></script>
   <style>
 /* =========================================================================
    AKIJ Resource — Marketing Management System (Local Build)
@@ -9278,7 +9284,9 @@ function perfLive(cal, st, period, person, start, leaveDays) {
   const doneH = sumH(done);
   const linked = done.reduce((a, u) => a + u.hours * (PERF_OBJECTIVES.indexOf(u.c.objective) !== -1 ? 1 : 0.5), 0);
   const innovH = sumH(done.filter(u => u.c.category === 'Innovative'));
-  const isOnTime = u => perfDoneOn(u.c, u.dsDone || u.ds) <= u.ds;
+  /* Marketing Led Revenue: on time until the extended deadline, when the System Admin has moved it */
+  const dueOf = u => u.c.mlr && window.MMSDUE ? MMSDUE.calDue(u.ds) : u.ds;
+  const isOnTime = u => perfDoneOn(u.c, u.dsDone || u.ds) <= dueOf(u);
   const timed = done.filter(u => perfDoneOn(u.c, u.dsDone || u.ds));
   const onTime = timed.filter(isOnTime).length;
   const asg = units.filter(u => u.c.orderId), asgDone = asg.filter(u => u.done);
@@ -9306,7 +9314,7 @@ function perfLive(cal, st, period, person, start, leaveDays) {
     return avail ? Math.round(got / avail * 50 * 10) / 10 : 0;
   };
   const eff = dim(PERF_PARTS.eff), effi = dim(PERF_PARTS.effi);
-  const overdue = units.filter(u => !u.done && u.ds < todayISO());
+  const overdue = units.filter(u => !u.done && dueOf(u) < todayISO());
   return { start: start || '', scored: has, eff, effi, composite: has ? perfComposite(eff, effi) : 0, pts, ratio: r, use, units, done, overdue, doneH, innovH,
     timed: timed.length, onTime, asg, asgDone, asgOpen, asgOnTime: asgTimed.filter(isOnTime).length, asgTimed: asgTimed.length };
 }
@@ -29048,6 +29056,7 @@ function authGate(mode, msg) {
         <button type="button" class="link-btn" data-auth="to-signup">First time? Create your password</button>
       </div>
       <button type="button" class="link-btn auth-small" data-auth="to-code">Email me a one-time code instead</button>
+      ${window.MMSPWA ? MMSPWA.link() : ''}
       ${msgBox}`;
   }
   const card = `<div class="auth-card" role="dialog" aria-modal="true" aria-label="Sign in">${brand}${body}<a class="auth-foot" href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></div>`;
@@ -29726,6 +29735,7 @@ function cuTrayHtml() {
       ${mvLst ? `<div class="muted small">Your movement</div>${mvLst}` : ''}
     </div>`}
     ${guest ? '' : `<div class="cu-t-sec"><button type="button" class="btn" data-action="org-profile" data-id="${esc(me.enroll)}">My profile</button></div>`}
+    ${window.MMSPWA ? MMSPWA.menu() : ''}
     <div class="cu-t-sec"><button type="button" class="btn" data-action="cloud-signout">Sign out</button></div>`;
 }
 function cuTrayToggle(force) {
@@ -31118,6 +31128,7 @@ if (document.readyState === 'loading') {
 
   </script>
   <script src="mediplex.js"></script>
+  <script src="deadlines.js"></script>
   <script src="mlr.js"></script>
   <script src="mlr_reg.js"></script>
   <script src="meetings.js"></script>

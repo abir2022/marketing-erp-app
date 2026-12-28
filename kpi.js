@@ -52,7 +52,7 @@
     day: iso => { const p = String(iso).split('-'); return p[2] + '-' + MON3[+p[1] - 1] + '-' + p[0]; },
     dateLabel: a => !a.adate ? 'Full month' : M.day(a.adate) + (a.edate ? ' to ' + M.day(a.edate) : ''),
     stamp: v => { if (!v) return ''; const p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dhaka', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(v)).forEach(x => { p[x.type] = x.value; }); return p.day + '-' + p.month + '-' + p.year + ' ' + p.hour + ':' + p.minute; },
-    months: () => { const cur = todayDhaka().slice(0, 7), o = openMonth(), s = {}; [cur, M.add(cur, -1), o, M.add(o, -1)].forEach(k => { s[k] = 1; });
+    months: () => { const cur = todayDhaka().slice(0, 7), o = openMonth(), s = {}; [cur, M.add(cur, -1), o, M.add(o, -1)].concat(extMonths()).forEach(k => { s[k] = 1; });
       return Object.keys(s).sort().reverse().map(k => ({ key: k, label: M.label(k) })); },
     /* every row of a table the signed-in person may read, 1,000 at a time */
     async all(table, build) {
@@ -251,7 +251,7 @@
   let cfgWait = null;
   function cfgReady() {
     if (!cloud.sb) return Promise.resolve();
-    if (!cfgWait) cfgWait = cloud.sb.from('kpi_settings').select('*').eq('id', 1).limit(1).then(r => {
+    if (!cfgWait) cfgWait = Promise.all([cloud.sb.from('kpi_settings').select('*').eq('id', 1).limit(1), window.MMSDUE ? window.MMSDUE.load() : null]).then(([r]) => {
       const row = !r.error && r.data && r.data[0];
       K.cfg.setup = !row;   /* kpi_settings.sql has not been run yet: January start, nothing locked */
       if (row) { K.cfg.yearStart = +row.year_start || 1; K.cfg.lockPrev = !!row.lock_previous_month; K.cfg.hasSource = 'source' in row; K.cfg.source = row.source === 'mms' ? 'mms' : 'sheet'; K.cfg.hasDay = 'report_open_day' in row; K.cfg.openDay = +row.report_open_day || 27; }
@@ -267,12 +267,14 @@
      day of the next month (27 Dec to 26 Jan for December). Without the setting, the month is the calendar month, as before. */
   const openMonth = () => { const t = todayDhaka(), cur = t.slice(0, 7); return !K.cfg.hasDay || +t.slice(8, 10) >= K.cfg.openDay ? cur : M.add(cur, -1); };
   const beforeStart = m => !!m && !!K.cfg.firstMonth && m < K.cfg.firstMonth;   /* before KPIs began: closed to everyone */
-  const monthClosed = m => beforeStart(m) || (!!m && K.cfg.lockPrev && !isSysAdmin() && m < openMonth());
+  /* months the System Admin keeps open longer (deadlines.js) */
+  const extMonths = () => window.MMSDUE ? window.MMSDUE.months('kpi') : [];
+  const monthClosed = m => beforeStart(m) || (!!m && K.cfg.lockPrev && !isSysAdmin() && m < openMonth() && extMonths().indexOf(m) === -1);
   const monthNotOpen = m => !!m && K.cfg.hasDay && !isSysAdmin() && m > openMonth();
   /* the months this person may report now, out of the ones the source offers */
   const reportMonths = list => { list = (list || []).filter(x => !beforeStart(x.key));
     if (!K.cfg.hasDay || isSysAdmin()) return list;
-    const o = openMonth(), ok = list.filter(x => x.key === o || (!K.cfg.lockPrev && x.key === M.add(o, -1)));
+    const o = openMonth(), ok = list.filter(x => x.key === o || extMonths().indexOf(x.key) !== -1 || (!K.cfg.lockPrev && x.key === M.add(o, -1)));
     /* before the very first month opens, show that month: it cannot be sent yet, and the note above the form says when it opens */
     return ok.length ? ok : beforeStart(o) ? list.filter(x => x.key === K.cfg.firstMonth) : list.filter(x => x.key <= o).slice(0, 1); };
   const openNote = () => { const cur = todayDhaka().slice(0, 7), o = openMonth();
@@ -295,7 +297,7 @@
         <select class="input filter-select" id="kpimCfgDay">${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}"${i + 1 === c.openDay ? ' selected' : ''}>${i + 1}</option>`).join('')}</select>` : ''}
         <button type="button" class="btn primary sm" data-action="kpim-cfg-save"${c.saving ? ' disabled' : ''}>${c.saving ? 'Saving…' : 'Save settings'}</button>
       </div>
-      <p class="kpim-note">Quarters and the year score follow the start month. When the lock is on, people cannot send or change a KPI report for a month that has ended; only the System Admin can.${c.hasDay ? ' Reporting rule: a month is reported from day ' + c.openDay + ' of that month to the day before day ' + c.openDay + ' of the next month' + (c.openDay === 1 ? ' (the calendar month)' : '') + '; after that the month has ended.' : ''}${c.hasSource ? ' Switching where reports are kept does not copy reports across: each place shows only the reports saved in it.' : ''}</p></div>`;
+      <p class="kpim-note">Quarters and the year score follow the start month. When the lock is on, people cannot send or change a KPI report for a month that has ended; only the System Admin can. To give everyone more time for one month, use <b>Deadlines</b> in Request to submit.${c.hasDay ? ' Reporting rule: a month is reported from day ' + c.openDay + ' of that month to the day before day ' + c.openDay + ' of the next month' + (c.openDay === 1 ? ' (the calendar month)' : '') + '; after that the month has ended.' : ''}${c.hasSource ? ' Switching where reports are kept does not copy reports across: each place shows only the reports saved in it.' : ''}</p></div>`;
   }
   /* ---------- admin: who types, pairs, reviews and copies each SBU's Marketing-Led Revenue (MMS tables) ---------- */
   K.rv = { rows: null, busy: false, err: '', saving: false, names: {}, open: false };
@@ -814,8 +816,8 @@
     if (K.err) return head + tabs + errBox(K.err, 'kpim-reload');
     if (K.loading || !K.data) return head + tabs + loadingBox('Loading ' + ((months.find(m => m.key === K.month) || {}).label || 'the month') + '…');
     const d = K.data, msg = K.msg ? `<div class="callout kpim-${K.msg.tone}">${icon(K.msg.tone === 'ok' ? 'check' : 'alert', 18)}<div>${K.msg.html}</div></div>` : '';
-    const on27 = openNote();
-    return head + tabs + msg + (on27 ? `<div class="callout">${icon('calendar', 18)}<div>${esc(on27)}</div></div>` : '') + revBanner() + `
+    const on27 = [openNote()].concat(window.MMSDUE ? window.MMSDUE.notes('kpi') : []).filter(Boolean);
+    return head + tabs + msg + on27.map(t => `<div class="callout">${icon('calendar', 18)}<div>${esc(t)}</div></div>`).join('') + revBanner() + `
       <div class="card kpim-who"><b>${esc(d.emp)}</b> · ${esc(d.func)} · Enroll ${esc(d.enroll)}<br>
         <span class="kpim-muted">Reporting month: <b>${esc(d.month.label)}</b> · ${d.kpis.length} KPIs · fill what applies this month; leave the rest blank.</span></div>
       ${monthClosed(K.month) ? `<div class="callout kpim-err">${icon('alert', 18)}<div><b>${esc(d.month.label)} has ended, so its KPIs are locked.</b> You can read this report but not change it. Ask the System Admin if a figure needs to change.</div></div>` : ''}

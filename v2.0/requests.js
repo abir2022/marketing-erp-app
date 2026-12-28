@@ -47,10 +47,15 @@
   }
   const monthLabel = ym => { const s = String(ym || '').slice(0, 7); return new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' }); };
   const people = n => n + ' ' + (n === 1 ? 'person' : 'people');
-  function defaultMessage(label) {
+  /* the deadline in words: the normal one, or the day the System Admin extended it to (deadlines.js) */
+  const DUE = () => window.MMSDUE;
+  const mlrBy = ym => ym && DUE() && DUE().until('mlr', ym) ? DUE().dayLabel(DUE().due('mlr', ym)) : 'the 28th';
+  const kpiBy = ym => ym && DUE() && DUE().until('kpi', ym) ? ' by ' + DUE().dayLabel(DUE().due('kpi', ym)) : '';
+  const guideFor = (t, ym) => t.replace('(by the 28th)', '(by ' + mlrBy(ym) + ')').replace(/^KPIs:/, 'KPIs' + (kpiBy(ym) ? ' (' + kpiBy(ym).trim() + ')' : '') + ':');
+  function defaultMessage(label, ym) {
     return 'Dear colleague,\n\n'
       + 'Please submit your ' + label + ' reports in AR MMS.\n\n'
-      + 'Brand Custodians and PR: first your Marketing Led Revenue for each SBU you cover, by the 28th, then your KPIs.\n'
+      + 'Brand Custodians and PR: first your Marketing Led Revenue for each SBU you cover, by ' + mlrBy(ym) + ', then your KPIs' + kpiBy(ym) + '.\n'
       + 'Everyone else: your KPIs. Your Marketing Led Revenue fills in from the Brand and PR reports for your SBUs.\n\n'
       + 'Thank you.';
   }
@@ -65,7 +70,7 @@
     return d.aud === 'all' ? ros : ros.filter(e => d.teams.indexOf(e.function_key) !== -1);
   }
   function draft() {
-    if (!R.draft) { const m = openMonth(); R.draft = { month: m, aud: 'all', teams: [], msg: defaultMessage(monthLabel(m)), edited: false }; }
+    if (!R.draft) { const m = openMonth(); R.draft = { month: m, aud: 'all', teams: [], msg: defaultMessage(monthLabel(m), m), edited: false }; }
     return R.draft;
   }
   function refresh() { if (typeof ui !== 'undefined' && (ui.view === 'admin' || ui.view === 'requests')) renderView(); }
@@ -187,7 +192,7 @@
     if (!R.adm.loaded && !R.adm.busy) setTimeout(loadAdmin, 0);
     if (R.adm.missing) return `<div class="callout">${icon('alert', 18)}<div>${esc(SQL_MSG)}</div></div>`;
     const open = (R.adm.rows || []).find(q => q.id === R.adm.open);
-    return composeHtml()
+    return (DUE() ? DUE().card() : '') + composeHtml()
       + (R.adm.email === 'draft' ? emailCard(null, null) : '')
       + (R.adm.err ? `<div class="callout">${icon('alert', 18)}<div>${esc(R.adm.err)}</div></div>` : '')
       + `<div class="card" style="padding:14px 18px"><h3 style="margin:0 0 8px">Sent requests</h3>${listHtml()}</div>`
@@ -239,9 +244,9 @@
       + 'Open AR MMS: ' + url + '\n\n'
       + 'How to submit\n'
       + '1. ' + GUIDE.signin + '\n'
-      + '2. Brand Custodians — ' + GUIDE.brand + '\n'
-      + '   PR — ' + GUIDE.pr + '\n'
-      + '3. Everyone — ' + GUIDE.kpi + '\n'
+      + '2. Brand Custodians — ' + guideFor(GUIDE.brand, mkey(req.month)) + '\n'
+      + '   PR — ' + guideFor(GUIDE.pr, mkey(req.month)) + '\n'
+      + '3. Everyone — ' + guideFor(GUIDE.kpi, mkey(req.month)) + '\n'
       + GUIDE.after + '\n\n'
       + 'The guideline PDF is attached.\n\n'
       + contactLine();
@@ -254,8 +259,8 @@
       + '<h3 style="margin:16px 0 8px;font-size:15px">How to submit</h3>'
       + '<ol style="margin:0 0 12px;padding-left:22px">'
       + '<li style="' + LI + '">' + esc(GUIDE.signin) + '</li>'
-      + '<li style="' + LI + '"><b>Brand Custodians:</b> ' + esc(GUIDE.brand) + '<br><b>PR:</b> ' + esc(GUIDE.pr) + '</li>'
-      + '<li style="' + LI + '"><b>Everyone:</b> ' + esc(GUIDE.kpi) + '</li></ol>'
+      + '<li style="' + LI + '"><b>Brand Custodians:</b> ' + esc(guideFor(GUIDE.brand, mkey(req.month))) + '<br><b>PR:</b> ' + esc(guideFor(GUIDE.pr, mkey(req.month))) + '</li>'
+      + '<li style="' + LI + '"><b>Everyone:</b> ' + esc(guideFor(GUIDE.kpi, mkey(req.month))) + '</li></ol>'
       + '<p style="' + P + '">' + esc(GUIDE.after) + '</p>'
       + '<p style="' + P + '">The guideline PDF is attached.</p>'
       + '<p style="' + P + ';color:#6b7280">Problems? Contact ' + esc(contact().name) + (contact().email ? ', <a href="mailto:' + esc(contact().email) + '">' + esc(contact().email) + '</a>' : '') + '</p></div>';
@@ -454,18 +459,18 @@
     }
     return `<ul style="list-style:none;padding:0;margin:8px 0">${h}</ul>`;
   }
-  function guideHtml() {
+  function guideHtml(ym) {
     const fn = cloud.me && cloud.me.function_key;
     const steps = [GUIDE.signin].concat(fn === 'brand' ? [GUIDE.brand] : fn === 'pr' ? [GUIDE.pr] : [], [GUIDE.kpi]);
     return `<details class="req-guide" style="margin:0 0 8px"><summary style="cursor:pointer;font-weight:600">How to submit</summary>
-      <ol style="margin:6px 0 4px 18px;padding:0">${steps.map(t => `<li style="margin:0 0 6px">${esc(t)}</li>`).join('')}</ol>
+      <ol style="margin:6px 0 4px 18px;padding:0">${steps.map(t => `<li style="margin:0 0 6px">${esc(guideFor(t, ym))}</li>`).join('')}</ol>
       <p class="muted" style="margin:0">${esc(GUIDE.after)}</p></details>`;
   }
   function cardInner(q, withMessage) {
     return `<h3 style="margin:0 0 2px">📋 ${esc(monthLabel(q.month))} reports</h3>
       <p class="muted" style="margin:0">Please submit these in AR MMS.</p>
       ${stepsHtml(q)}
-      ${guideHtml()}
+      ${guideHtml(mkey(q.month))}
       ${withMessage && q.message ? `<details style="margin:0 0 8px"><summary>Message</summary><p style="white-space:pre-wrap;margin:6px 0 0">${esc(q.message)}</p></details>` : ''}
       <div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center">
         <a class="btn sm" href="${GUIDE_PDF}" target="_blank" rel="noopener" data-req-guide="1">📄 Guide as PDF</a>
@@ -507,7 +512,7 @@
     if (!t || !t.closest || !t.closest('.req-card')) return;
     const d = draft();
     if (t.id === 'reqMonth') {
-      if (/^\d{4}-\d{2}$/.test(t.value)) { d.month = t.value; if (!d.edited) { d.msg = defaultMessage(monthLabel(d.month)); const m = document.getElementById('reqMsg'); if (m) m.value = d.msg; } }
+      if (/^\d{4}-\d{2}$/.test(t.value)) { d.month = t.value; if (!d.edited) { d.msg = defaultMessage(monthLabel(d.month), d.month); const m = document.getElementById('reqMsg'); if (m) m.value = d.msg; } }
     } else if (t.id === 'reqMsg') { d.msg = t.value; d.edited = true; }
     else if (t.name === 'reqAud') { d.aud = t.value === 'teams' ? 'teams' : 'all'; document.querySelectorAll('.req-team').forEach(c => { c.disabled = d.aud === 'all'; }); }
     else if (t.classList.contains('req-team')) { d.teams = Array.prototype.filter.call(document.querySelectorAll('.req-team'), c => c.checked).map(c => c.value); }
@@ -530,6 +535,8 @@
     load, count, tabHtml, bannerHtml, status, hasTab,
     emailLinks,
     defaultMessage,
+    /* a deadline moved: a message the sender has not edited gets the new day */
+    deadlineChanged: () => { if (R.draft && !R.draft.edited) R.draft.msg = defaultMessage(monthLabel(R.draft.month), R.draft.month); },
     _mine: () => R.mine,
     _reset: () => { Object.assign(R, fresh()); }
   });

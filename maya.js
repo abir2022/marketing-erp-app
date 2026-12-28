@@ -445,6 +445,12 @@
     { id: 'notif', kw: ['notification', 'notifications', 'bell', 'sign-off request', 'signoff request', 'approval request', 'approve', 'approvals'], t: 'Notifications',
       d: 'Sign-off requests, approvals, revision requests and assigned tasks appear under the bell at the top.',
       ok: () => has('openOrdersModal') && signedIn(), run: () => openOrdersModal(), btn: 'Open notifications' },
+    { id: 'extend', kw: ['extend deadline', 'extend the deadline', 'deadline extension', 'change deadline', 'more time to submit'], t: 'Extend a deadline',
+      d: 'Give everyone more time for one month\'s KPIs or Marketing Led Revenue: Request to submit → Deadlines → Extend.',
+      ok: () => signedIn() && !guest() && cloudObj().me.role === 'admin', run: () => go('requests'), btn: 'Open Deadlines' },
+    { id: 'install', kw: ['install', 'install app', 'install the app', 'install mms', 'download app', 'download the app', 'mobile app', 'phone app', 'desktop app'], t: 'Install the MMS on your PC or phone',
+      d: 'Use the MMS like an app, with its own icon and window. It is also under your name (top right) → Install app.',
+      ok: () => !!window.MMSPWA && !MMSPWA.installed(), run: () => MMSPWA.install(), btn: 'Install app' },
     { id: 'manual', kw: ['user manual', 'manual', 'my manual', 'know your mms', 'know my mms', 'handbook'], t: 'Know Your MMS, your own manual',
       d: 'Your own user manual: only the pages you have and what you have to do. It is in System Architecture → Know Your MMS.',
       ok: () => allowed('architecture') && !!window.KNOWMMS, run: () => go('architecture/guide'), btn: 'Open my manual' },
@@ -3942,7 +3948,7 @@
     const notes = [];
     if (fig.unit.mult !== 1) notes.push(T(`Figures read as ${fig.unit.name} taka.`, `অঙ্কগুলো ${({ lakh: 'লাখ', crore: 'কোটি', thousand: 'হাজার', million: 'মিলিয়ন' })[fig.unit.name] || fig.unit.name} টাকা ধরে পড়েছি।`));
     await say(`<p>${T(`📝 I filled your <b>${ml}</b> report draft:`, `📝 আপনার <b>${ml}</b> রিপোর্টের খসড়ায় বসিয়েছি:`)}</p><ul>${lines}</ul>${kept}${skip}${notes.length ? `<p class="m-muted">${notes.join(' ')}</p>` : ''}<p>${T('Opening the form — check the figures and submit it yourself. I never submit for you.', 'ফর্মটা খুলছি — অঙ্কগুলো দেখে নিজে জমা দিন। আমি কখনো আপনার হয়ে জমা দিই না।')}</p>`, { pose: 'happy' });
-    try { await MLR.openForm(); } catch (e) { /* the form shows its own errors */ }
+    try { await MLR.openForm({ month }); } catch (e) { /* the form shows its own errors */ }
   }
   /* ---- a sales sheet against the Monthly Leadership Reports ---- */
   async function loadSbus() {

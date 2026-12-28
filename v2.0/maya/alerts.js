@@ -216,13 +216,23 @@
 
   /* Monthly Leadership Report: Brand reports the SBUs it covers, PR reports every SBU; a month opens on the 27th, due the 28th */
   const GATE_OF_FN = { brand: 'offline', pr: 'pr' };
-  async function ruleMlr(ctx) {
-    const ds = ctx.today, day = +ds.slice(8, 10), m = ctx.me;
-    const step = day === 27 ? 1 : day === 28 ? 2 : 3;   /* 27th: due tomorrow · 28th: due today · after: late — once each */
+  /* the open month first, then earlier months the System Admin still keeps open (deadlines.js) */
+  async function eachOpen(kind, open, make) {
+    if (window.MMSDUE) await window.MMSDUE.load();
+    const more = window.MMSDUE ? window.MMSDUE.months(kind).filter(x => x < open) : [];
+    for (const month of more.concat(open)) { const a = await make(month); if (a) return a; }
+    return null;
+  }
+  const ruleMlr = ctx => eachOpen('mlr', +ctx.today.slice(8, 10) >= 27 ? ctx.today.slice(0, 7) : ymAdd(ctx.today.slice(0, 7), -1), month => mlrAlert(ctx, month));
+  async function mlrAlert(ctx, month) {
+    const ds = ctx.today, m = ctx.me;
     const gate = m && GATE_OF_FN[m.function_key];
     if (!gate) return null;
-    const month = day >= 27 ? ds.slice(0, 7) : ymAdd(ds.slice(0, 7), -1), mdate = month + '-01';
+    const mdate = month + '-01';
     if (mdate < '2026-11-01') return null;   /* reporting began with November 2026 */
+    const due = window.MMSDUE ? window.MMSDUE.due('mlr', month) : month + '-28';
+    const step = ds > due ? 3 : ds === due ? 2 : ds === addDaysIso(due, -1) ? 1 : 0;   /* the day before · the day · after: late — once each */
+    if (!step) return null;   /* extended: no reminder until the day before */
     let sbus;
     if (gate === 'pr') { const r = await cloud.sb.from('mlr_sbus').select('*'); if (r.error) return null; sbus = (r.data || []).filter(x => x.active !== false).map(x => x.sbu); }
     else { const r = await cloud.sb.from('mlr_cover').select('*').eq('enroll', m.enroll); if (r.error) return null; sbus = (r.data || []).map(x => x.sbu); }
@@ -232,9 +242,9 @@
     const left = (st.data || []).filter(x => x.gate === gate && sbus.indexOf(x.sbu) !== -1 && x.status === 'missing');
     if (!left.length) return null;
     const names = left.map(x => escA(x.label || x.sbu)).join(', ');
-    const due = month + '-28';
+    const moved = due > month + '-28' ? ':' + due : '';   /* an extended deadline gets its own reminders */
     return {
-      key: 'mlr:' + mdate + ':' + step, kind: 'deadline',
+      key: 'mlr:' + mdate + ':' + step + moved, kind: 'deadline',
       title: step === 3
         ? { en: `${MON_EN[+month.slice(5, 7) - 1]}'s Monthly Leadership Report was due ${dayEn(due)} — it's late`, bn: `${MON_BN[+month.slice(5, 7) - 1]} মাসের Monthly Leadership Report জমার শেষ তারিখ ছিল ${dayBn(due)} — দেরি হয়ে গেছে` }
         : step === 2
@@ -256,11 +266,13 @@
   async function ruleKpi(ctx) {
     const ds = ctx.today, m = ctx.me;
     if (!m) return null;
-    const cfg = await kpiCfg();
-    const cur = ds.slice(0, 7);
-    const month = !cfg.hasDay || +ds.slice(8, 10) >= cfg.openDay ? cur : ymAdd(cur, -1);
+    const cfg = await kpiCfg(), cur = ds.slice(0, 7);
+    return eachOpen('kpi', !cfg.hasDay || +ds.slice(8, 10) >= cfg.openDay ? cur : ymAdd(cur, -1), month => kpiAlert(ctx, cfg, month));
+  }
+  async function kpiAlert(ctx, cfg, month) {
+    const ds = ctx.today, m = ctx.me;
     if (cfg.firstMonth && month < cfg.firstMonth) return null;
-    const close = cfg.hasDay ? addDaysIso(ymAdd(month, 1) + '-' + String(cfg.openDay).padStart(2, '0'), -1) : lastDay(month);
+    const close = window.MMSDUE && window.MMSDUE.until('kpi', month) ? window.MMSDUE.due('kpi', month) : cfg.hasDay ? addDaysIso(ymAdd(month, 1) + '-' + String(cfg.openDay).padStart(2, '0'), -1) : lastDay(month);
     const which = ds === close ? 'last' : ds >= addDaysIso(close, -3) && ds < close ? '3' : '';
     if (!which) return null;
     const [d, a] = await Promise.all([cloud.sb.from('kpi_defs').select('*').eq('enroll', m.enroll).eq('active', true).limit(500),
