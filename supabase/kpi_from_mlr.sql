@@ -98,6 +98,26 @@ revoke all on function app.mlr_counts(text, text) from public, anon, authenticat
 revoke all on function public.mlr_status(date), public.mlr_kpi(date) from public, anon;
 grant execute on function public.mlr_status(date), public.mlr_kpi(date) to authenticated;
 
+-- A System Admin approves a report on the CBDO's behalf. Only a report that waits for the CBDO, never the admin's own,
+-- and only to approve it. The comment on the report names the admin; the audit log keeps the change as well.
+create or replace function public.mlr_approve_for_cbdo(p_signoff text) returns integer
+language plpgsql volatile security definer set search_path = public, app as $$
+declare n integer;
+begin
+  if app.my_role() is distinct from 'admin' then raise exception 'Only a System Admin can approve on behalf of the CBDO'; end if;
+  update public.signoff_events s
+     set decision = 'approved', decided_at = now(), seen_at = coalesce(s.seen_at, now()), owner_seen_at = null, revision_fields = null,
+         decision_note = 'Approved by ' || (app.me()).name || ' (System Admin) on behalf of ' || c.name || ' (CBDO)'
+    from public.employees c
+   where s.id = p_signoff and s.cal_id like 'mlr:%' and s.kind = 'done' and s.decision = 'pending'
+     and c.enroll = s.signoff_enroll and c.function_key = 'cbdo' and c.active and s.owner_enroll <> app.my_enroll();
+  get diagnostics n = row_count;
+  if n = 0 then raise exception 'This report is not waiting for the CBDO any more. Open the page again.'; end if;
+  return n;
+end $$;
+revoke all on function public.mlr_approve_for_cbdo(text) from public, anon;
+grant execute on function public.mlr_approve_for_cbdo(text) to authenticated;
+
 -- Everyone whose revenue KPI is automatic: their KPI, SBUs and the gates that count for them.
 create or replace function app.kpi_mlr_people()
 returns table (enroll text, code text, fn text, gates text[], sbus text[])
