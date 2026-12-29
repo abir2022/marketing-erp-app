@@ -34,6 +34,7 @@
      Answers the same requests as the sheet's service, in the same shapes, so the screens do not change.
      Reading goes through the tables' read rules; a report is saved only by kpi_report_save. */
   const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const KPI_SBU = { 'AKIJ Agro Feed Ltd.': 'AAFL', 'Akij Property Development Ltd.': 'APDL' };   /* Marketing Led Revenue's name: the KPI lists' name */
   const M = {
     ym: v => String(v || '').slice(0, 7),
     add: (k, n) => { const t = +k.slice(0, 4) * 12 + (+k.slice(5, 7) - 1) + n; return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); },
@@ -154,7 +155,8 @@
     /* Employee KPIs screen: every person's KPIs can be changed here, so all of them are "local" */
     async setup() {
       const soft = (t, o) => M.all(t, q => q.order(o)).catch(() => []);
-      const [defs, tg, map, sb, roles] = await Promise.all([M.defs(''), M.targets(''), soft('kpi_revenue_map', 'enroll'), soft('kpi_revenue_sbus', 'sort_order'), soft('kpi_revenue_roles', 'sbu')]);
+      const [defs, tg, map, sb, roles, cover] = await Promise.all([M.defs(''), M.targets(''), soft('kpi_revenue_map', 'enroll'), soft('kpi_revenue_sbus', 'sort_order'), soft('kpi_revenue_roles', 'sbu'), soft('mlr_cover', 'enroll')]);
+      const cov = {}; cover.forEach(x => { (cov[x.enroll] = cov[x.enroll] || []).push(KPI_SBU[x.sbu] || x.sbu); });   /* Edit coverage: whose SBUs add up */
       const cur = todayDhaka().slice(0, 7), ms = {}; [0, 1, 2, 3].forEach(n => { ms[M.add(cur, n)] = 1; });
       Object.keys(tg).forEach(k => Object.keys(tg[k]).forEach(m => { if (m >= M.add(cur, -1)) ms[m] = 1; }));
       const months = Object.keys(ms).sort(), sbuText = {}; map.forEach(x => { sbuText[x.enroll] = x.source_text || (x.sbus || []).join(', '); });
@@ -164,7 +166,7 @@
         (local[d.enroll] = local[d.enroll] || []).push({ code: d.code, name: d.name, freq: d.frequency || 'Monthly', wt: d.weight == null ? '' : Math.round(+d.weight * 1e6) / 1e4, uom: d.uom || '#', dir: d.direction,
           targets: t, tdef: d.target_def || '', desc: d.description || '', measure: d.how_measured || '', evreq: d.evidence_required || '', status: '', wing: d.wing, sbu: sbuText[d.enroll] || '' }); });
       Object.keys(FN_WING).forEach(k => { wings[FN_WING[k]] = 1; });
-      return { list: M.kpiList(defs, tg), local, wings: Object.keys(wings).sort(), months, map, roles, raw: tg, sbus: sb.filter(x => x.active !== false).map(x => x.sbu) };
+      return { list: M.kpiList(defs, tg), local, wings: Object.keys(wings).sort(), months, map, cov, roles, raw: tg, sbus: sb.filter(x => x.active !== false).map(x => x.sbu) };
     },
     async call(action, p) {
       if (!cloud.me || !cloud.me.enroll || String(cloud.me.enroll).indexOf('guest:') === 0) throw new Error('Your account is not on the MMS team list, so it has no KPIs.');
@@ -1136,7 +1138,9 @@
   /* ---------- admin: Targets (every monthly target in one table) ---------- */
   K.tg = { who: 'rev', edits: {}, saving: false, msg: null };
   const tgKey = (e, c, m) => e + '|' + c + '|' + m, tgSame = (a, b) => String(a == null ? '' : a).trim() === String(b == null ? '' : b).trim();
-  /* an SBU's revenue target is the target of whoever enters its revenue; the others add their SBUs up */
+  /* an SBU's revenue target is the target of whoever enters its revenue. Only Brand and PR have their own target;
+     everybody else's is the sum of their SBUs (supabase/targets_from_sbus.sql keeps it) */
+  const tgAuto = (fn, enroll) => fn !== 'brand' && fn !== 'pr' && !!(K.set.data.cov[enroll] || []).length;
   function tgSbu(sbu, m) {
     const L = K.set.data, r = L.roles.filter(x => x.sbu === sbu).sort((a, b) => a.position - b.position || String(a.enroll).localeCompare(String(b.enroll)));
     let src = r.filter(x => x.role === 'enter'); if (r.some(x => x.role === 'pair')) src = r.filter(x => x.role === 'pair').slice(0, 1);
@@ -1147,7 +1151,7 @@
     const L = K.set.data, mine = L.roles.filter(x => x.enroll === k.enroll), enter = mine.filter(x => x.role === 'enter' || x.role === 'pair').map(x => x.sbu);
     if (enter.length) return { sbus: enter, enter: true };
     const copy = mine.filter(x => x.role === 'copy').map(x => x.sbu), map = L.map.find(x => x.enroll === k.enroll);
-    return { sbus: copy.length ? copy : ((map && map.sbus) || []).filter(s => L.sbus.indexOf(s) !== -1), enter: false };
+    return { sbus: L.cov[k.enroll] || (copy.length ? copy : ((map && map.sbus) || []).filter(s => L.sbus.indexOf(s) !== -1)), enter: false };
   }
   const tgSum = (sbus, m) => { const v = sbus.map(s => tgSbu(s, m)); return v.length && v.every(x => x != null) ? Math.round(v.reduce((a, b) => a + b, 0) * 1e4) / 1e4 : null; };
   function tgChanges() {
@@ -1177,7 +1181,7 @@
     if (T.who === 'rev') { rows.forEach(k => { info[k.enroll] = tgPart(k); }); rows.sort((a, b) => info[b.enroll].enter - info[a.enroll].enter || String(info[a.enroll].enter ? info[a.enroll].sbus[0] : fnOf[a.enroll]).localeCompare(String(info[b.enroll].enter ? info[b.enroll].sbus[0] : fnOf[b.enroll])) || act[a.enroll].localeCompare(act[b.enroll])); }
     const cell = (k, m) => {
       const id = tgKey(k.enroll, k.code, m), part = k.rev ? (info[k.enroll] || tgPart(k)) : null, v = id in T.edits ? T.edits[id] : k.targets[m];
-      if (k.rev && fnOf[k.enroll] === 'digital') { const s = tgSum(part.sbus, m); return `<td class="num">${s == null ? '—' : esc(Math.round(s * 100) / 100)}<div><small class="kpim-muted">fills in by itself</small></div></td>`; }
+      if (k.rev && tgAuto(fnOf[k.enroll], k.enroll)) { const s = tgSum(part.sbus, m); return `<td class="num">${s == null ? '—' : esc(Math.round(s * 100) / 100)}<div><small class="kpim-muted">sum of their SBUs</small></div></td>`; }
       const hint = part && !part.enter && part.sbus.length ? `<div data-tg-sum="${esc(part.sbus.join(','))}" data-m="${esc(m)}" data-own="${esc(id)}" data-red="${fnOf[k.enroll] === 'brand' ? 1 : ''}"></div>` : '';
       return `<td class="num"><input class="input kpim-tgin${tgSame(v, k.targets[m]) ? '' : ' changed'}" data-tg="${esc(id)}" inputmode="decimal" value="${esc(v == null ? '' : v)}" aria-label="${esc((T.who === 'rev' ? act[k.enroll] : k.name) + ', ' + mLabel(m))}">${hint}</td>`;
     };
@@ -1187,7 +1191,7 @@
         <button type="button" class="btn sm" data-action="kpim-set-reload">${icon('activity', 14)}<span>Refresh</span></button></div>
       ${T.msg ? `<div class="callout kpim-${T.msg.tone}">${icon(T.msg.tone === 'ok' ? 'check' : 'alert', 18)}<div>${T.msg.html}</div></div>` : ''}
       <div class="card"><div class="kpim-h"><h3>${T.who === 'rev' ? 'Marketing Led Revenue targets, BDT Crore' : 'Targets of ' + esc(act[T.who])}</h3></div>
-        <p class="kpim-note">${T.who === 'rev' ? 'Type over a number and save. The change reaches My KPIs, Marketing Led Revenue and the Control Tower together. “Enters” means this person’s target is the SBU’s target. A red SBU sum means a Brand person’s target differs from the sum of their SBUs; for other teams the sum is only for information.' : 'Type over a number and save. For % KPIs type 10 or 10%.'}</p>
+        <p class="kpim-note">${T.who === 'rev' ? 'Only the Brand and PR teams have their own target: type over a number and save. Everybody else’s target is the sum of their SBUs and fills in by itself. The change reaches My KPIs, Marketing Led Revenue and the Control Tower together. “Enters” means this person’s target is the SBU’s target. A red SBU sum means a Brand person’s target differs from the sum of their SBUs.' : 'Type over a number and save. For % KPIs type 10 or 10%.'}</p>
         <div class="table-wrap flat"><table class="data-table kpim-tg"><thead><tr><th scope="col">${T.who === 'rev' ? 'Employee' : 'KPI'}</th>${T.who === 'rev' ? '' : '<th scope="col">Unit</th>'}${months.map(m => `<th scope="col" class="num">${esc(mLabel(m))}</th>`).join('')}</tr></thead><tbody>
         ${rows.map(k => `<tr><td>${T.who === 'rev' ? `<div class="cell-title">${esc(act[k.enroll])}</div><div class="cell-sub">${esc(sub(k))}</div>` : `<div class="cell-title">${esc(k.name)}</div><div class="cell-sub">${esc(k.code)}</div>`}</td>${T.who === 'rev' ? '' : `<td>${esc(k.uom)}</td>`}${months.map(m => cell(k, m)).join('')}</tr>`).join('') || `<tr><td colspan="${months.length + 2}">No KPIs here yet.</td></tr>`}</tbody></table></div></div>
       <div class="kpim-bar kpim-tgbar"><span class="kpim-muted">An empty box removes that month’s target.</span><span style="flex:1"></span><button type="button" class="btn" id="kpimTgUndo" data-action="kpim-tg-undo" hidden>Undo changes</button><button type="button" class="btn primary" id="kpimTgSave" data-action="kpim-tg-save" disabled>${icon('check', 15)}<span>Nothing changed</span></button></div>`;

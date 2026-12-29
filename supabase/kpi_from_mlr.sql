@@ -248,6 +248,7 @@ drop trigger if exists mlr_cover_kpi on public.mlr_cover;
 create trigger mlr_cover_kpi after insert or update or delete on public.mlr_cover
   for each statement execute function app.kpi_mlr_refresh();
 
+-- After running this file again, run targets_from_sbus.sql again too: it gives every team except Brand and PR the sum of their SBUs.
 create or replace function app.kpi_target_refresh() returns trigger
 language plpgsql security definer set search_path = public, app as $$
 declare

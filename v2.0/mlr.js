@@ -1166,12 +1166,12 @@
     /* KPI */
     const mineK = M.kpi.find(k => k.enroll === cloud.me.enroll);
     const kpiRows = M.kpi.map(k => `<tr><td><div class="cell-title">${esc(k.name)}</div><div class="cell-sub">${esc(FN_KEYS[k.function_key] || k.function_key)}</div></td>
-      <td class="small">${esc(k.basis)}<div class="cell-sub">${esc((k.sbus || []).map(sbuLabel).join(', ') || 'No SBU mapped')}</div></td>
+      <td class="small">${esc(k.basis)}<div class="cell-sub">${esc((k.sbus || []).map(sbuLabel).join(', ') || 'No SBU')}</div></td>
       <td class="num">${fmtBDT(k.actual)}<div class="cell-sub">${fmtCr(k.actual)}</div>${+k.unapproved ? `<div class="cell-sub">${+k.unapproved === +k.actual ? '' : fmtBDT(k.unapproved) + ' '}Waiting to approve</div>` : ''}</td><td class="num">${+k.waiting ? fmtBDT(k.waiting) : '—'}</td>
       <td class="num">${k.target_crore != null ? (+k.target_crore).toFixed(2) + ' Cr' : '—'}</td>
       <td class="num">${k.achievement != null ? badge(k.achievement + '%', k.achievement >= 80 ? 'success' : k.achievement >= 50 ? 'warning' : 'danger') : '—'}</td></tr>`).join('');
     const kpi = `<div class="card mt-16"><div class="card-head"><div><h3>Marketing-Led Revenue KPI — ${esc(monthLabel(month))}</h3>
-        <p class="card-sub">Brand: the full total of their brands (Brand + PR). PR: only the PR revenue of their SBUs. Digital and every other function: the full total of the SBUs they are responsible for. Approved figures count, and those waiting for the CBDO count at once, marked “Waiting to approve”. The “Waiting” column is sent to another supervisor and not counted yet.</p></div></div>
+        <p class="card-sub">Brand: the full total of their brands (Brand + PR). PR: only the PR revenue of their SBUs. Digital and every other function: the full total of the SBUs they are responsible for. Only Brand and PR have a target of their own; everybody else’s target is the Brand targets of their SBUs added up. A person with no SBU submits their own figure in My KPIs. Approved figures count, and those waiting for the CBDO count at once, marked “Waiting to approve”. The “Waiting” column is sent to another supervisor and not counted yet.</p></div></div>
       ${M.kpi.length ? `<div class="table-wrap flat"><table class="data-table"><thead><tr><th>Person</th><th>Counts</th><th class="num">Achieved (BDT)</th><th class="num">Waiting</th><th class="num">Target</th><th class="num">Achievement</th></tr></thead><tbody>${kpiRows}</tbody></table></div>`
         : emptyState('target', 'No KPI to show', 'You have no Marketing-Led Revenue KPI, or no SBU is mapped to you yet.')}</div>`;
     const ext = window.MMSDUE ? window.MMSDUE.notes('mlr').map(t => `<div class="callout mt-16">${icon('calendar', 18)}<div>${esc(t)}</div></div>`).join('') : '';
