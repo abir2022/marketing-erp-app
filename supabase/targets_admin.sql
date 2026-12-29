@@ -12,6 +12,7 @@
 -- ---------------------------------------------------------------------------
 
 -- The Digital team's revenue target: the sum of their SBUs. A month with a missing SBU target is left as it is.
+-- After running this file again, run targets_from_sbus.sql again too: it gives every team except Brand and PR the sum of their SBUs.
 create or replace function app.mlr_digital_sums() returns void
 language plpgsql security definer set search_path = public, app as $$
 begin

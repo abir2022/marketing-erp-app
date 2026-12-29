@@ -310,11 +310,11 @@
     fix: [['It was sent back', 'Open the bell → **My reviews**, read the note, correct it and send it again.']]
   }));
   add('Month end', 'mlr-o', 'Marketing Led Revenue', c => !c.reports, c => ({
-    v: 'mlr', p: 'You do not send this report. The Brand Custodians and PR send it for each SBU, and your figure adds up by itself.',
-    fig: [tree([[['Brand report', 'p'], ['PR report', 'v']], [['SBU total = Brand + PR', 'g']], [['Your figure: the sum of your SBUs', 'g']]])],
+    v: 'mlr', p: 'You do not send this report. The Brand Custodians and PR send it for each SBU, and your figure and your target add up by themselves.',
+    fig: [tree([[['Brand report', 'p'], ['PR report', 'v']], [['SBU total = Brand + PR', 'g']], [['Your figure and target: the sum of your SBUs', 'g']]])],
     steps: ['Open the page and choose the month.', 'Compare **My Marketing-Led Revenue** with your target.', 'If it looks too low, see under **Who has reported** which report is still missing.'],
-    know: ['A figure marked **Waiting to approve** already counts.'].concat(c.k === 'cbdo' ? ['Your own KPIs fill in from the team: My KPIs → **CBDO & team KPI**. They are final when everyone has reported.', 'Reports of your direct reports come to you in the bell → **Sign-off**. Press **View report** before you decide.'] : []),
-    fix: [['“No SBU mapped”', 'Ask the System Admin which SBUs should be on your name.']]
+    know: ['Only the Brand and PR teams submit this and have a target of their own. Yours is the Brand targets of your SBUs added up.', 'No SBU on your name? Then you submit your own figure: type the achievement of the Marketing-Led Revenue KPI in **My KPIs**.', 'A figure marked **Waiting to approve** already counts.'].concat(c.k === 'cbdo' ? ['Your own KPIs fill in from the team: My KPIs → **CBDO & team KPI**. They are final when everyone has reported.', 'Reports of your direct reports come to you in the bell → **Sign-off**. Press **View report** before you decide.'] : []),
+    fix: [['An SBU is missing', 'Ask the System Admin which SBUs should be on your name.']]
   }));
 
   add('Month end', 'kpi', 'My KPIs', any, c => ({
@@ -323,7 +323,7 @@
       ['Report, look back at your KPI score, and see your MMS score.', 'One card for each KPI.', 'The work behind the result. Dates are optional.', 'You can send it again until the month is locked.']),
       flow([['Submitted', 'by you', 'p'], ['Approved', 'by your supervisor', 'g'], ['Locked', 'month closed', 'n']], 'If your supervisor asks for a revision, correct it and send it again.'),
       stack([['KPI achievement', 60, 'g'], ['Task delivery', 25, 'p'], ['Supervisor assessment', 15, 'v']], 'Your MMS score. Your KPI score is a separate number, shown beside it.')],
-    steps: [].concat(c.reports ? ['First send your **Marketing Led Revenue**.'] : [], ['Open **My KPIs** and check the month at the top.', '**Marketing-Led Revenue** is filled in for you. Do not type it.', 'For each other KPI write the achievement and add a row for each activity with a link.', 'Fill in the plan for the next 3 months where a month has no target.', 'Press **Submit KPI report**.', 'In **Previous KPIs** see your **KPI score** of each month and press **Download my KPIs (Excel)**.']),
+    steps: [].concat(c.reports ? ['First send your **Marketing Led Revenue**.'] : [], ['Open **My KPIs** and check the month at the top.', '**Marketing-Led Revenue** is filled in for you. Type it only if no SBU is on your name.', 'For each other KPI write the achievement and add a row for each activity with a link.', 'Fill in the plan for the next 3 months where a month has no target.', 'Press **Submit KPI report**.', 'In **Previous KPIs** see your **KPI score** of each month and press **Download my KPIs (Excel)**.']),
     know: ['KPI score: achievement ÷ target, never above 100%, × weight, added up over your KPIs. A KPI you do not report counts as 0.'],
     fix: [['“No KPIs set for you yet”', 'Ask the System Admin to add them.'], ['Your score is marked provisional', 'One part cannot be measured yet, for example your supervisor has not rated you.']]
   }));

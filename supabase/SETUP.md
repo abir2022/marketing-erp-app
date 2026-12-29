@@ -288,3 +288,9 @@ Run `supabase/report_deadlines.sql` once in the SQL Editor (safe to run again; r
 re-running `mlr.sql`, `kpi_report_window.sql` or `kpi_first_month.sql`). The System Admin then moves the last
 day of one month's KPIs or Marketing Led Revenue in **Request to submit → Deadlines**. Until that day
 the month stays open and nothing is marked late. Without the file the normal deadlines apply.
+
+## Marketing Led Revenue targets
+
+Only Brand and PR have their own target. Run `supabase/targets_from_sbus.sql` once (safe to run again; run it
+again after `targets_admin.sql` or `kpi_from_mlr.sql`): everybody else's target becomes the Brand targets of the
+SBUs in **Edit coverage** added up, and follows every later change by itself.
