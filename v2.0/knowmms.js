@@ -273,7 +273,7 @@
   add('Your team', 's-lock', 'Month lock and team scores', SP, c => ({
     v: 'kpi', p: 'Your team closes the month: you check the approved KPIs and lock them, so the figures cannot change any more.',
     fig: [flow([['Submitted', 'by the person', 'p'], ['Approved', 'by the supervisor', 'g'], ['Locked', 'by Strategic Planning', 'n']])],
-    steps: ['My KPIs → **Team scores**: see the scores of everyone.', 'My KPIs → **Month lock**: choose the month.', 'When the approvals are in, press **Lock approved KPIs**.'],
+    steps: ['My KPIs → **Team scores**: see the scores of everyone.', 'My KPIs → **Month lock**: choose the month.', 'When the approvals are in, press **Lock approved KPIs**.', 'My KPIs → **CBDO & team KPI**: see the section scores and the CBDO’s KPIs, and press **Download Excel report**.'],
     know: ['Reports of people with no supervisor on file come to your team in **Team approvals**.', 'On System Architecture → **Revenue · Share · Equity** your team keeps the business figures current.'], fix: []
   }));
   add('Your team', 's-org', 'People Management and Office of the CBDO', c => SP(c) || c.all, c => ({
@@ -313,17 +313,18 @@
     v: 'mlr', p: 'You do not send this report. The Brand Custodians and PR send it for each SBU, and your figure adds up by itself.',
     fig: [tree([[['Brand report', 'p'], ['PR report', 'v']], [['SBU total = Brand + PR', 'g']], [['Your figure: the sum of your SBUs', 'g']]])],
     steps: ['Open the page and choose the month.', 'Compare **My Marketing-Led Revenue** with your target.', 'If it looks too low, see under **Who has reported** which report is still missing.'],
-    know: ['A figure marked **Waiting to approve** already counts.'].concat(c.k === 'cbdo' ? ['Reports of your direct reports come to you in the bell → **Sign-off**. Press **View report** before you decide.'] : []),
+    know: ['A figure marked **Waiting to approve** already counts.'].concat(c.k === 'cbdo' ? ['Your own KPIs fill in from the team: My KPIs → **CBDO & team KPI**. They are final when everyone has reported.', 'Reports of your direct reports come to you in the bell → **Sign-off**. Press **View report** before you decide.'] : []),
     fix: [['“No SBU mapped”', 'Ask the System Admin which SBUs should be on your name.']]
   }));
 
   add('Month end', 'kpi', 'My KPIs', any, c => ({
     v: 'kpi', p: 'You report each KPI of the month here, with the activities and evidence behind it. A month opens on the 27th and stays open until the 26th of the next month, or longer if the System Admin extends it: the page then shows the new last day.',
-    fig: [screen('My KPIs', [{ n: 1, tabs: ['Submit KPIs', 'Previous KPIs', 'Monthly score'].concat(c.boss ? ['Team approvals'] : []) }, { n: 2, form: [['KPI', 'Your KPI'], ['Target', '200'], ['Weight', '30%'], ['Achievement', '180']] }, { n: 3, table: ['Activity', 'Evidence link'], rows: [['What you did for this KPI', 'https://…']] }, { n: 4, bar: ['+Submit KPI report'] }],
-      ['Report, look back, and see your score.', 'One card for each KPI.', 'The work behind the result. Dates are optional.', 'You can send it again until the month is locked.']),
+    fig: [screen('My KPIs', [{ n: 1, tabs: ['Submit KPIs', 'Previous KPIs', 'MMS score'].concat(c.boss ? ['Team approvals'] : []) }, { n: 2, form: [['KPI', 'Your KPI'], ['Target', '200'], ['Weight', '30%'], ['Achievement', '180']] }, { n: 3, table: ['Activity', 'Evidence link'], rows: [['What you did for this KPI', 'https://…']] }, { n: 4, bar: ['+Submit KPI report'] }],
+      ['Report, look back at your KPI score, and see your MMS score.', 'One card for each KPI.', 'The work behind the result. Dates are optional.', 'You can send it again until the month is locked.']),
       flow([['Submitted', 'by you', 'p'], ['Approved', 'by your supervisor', 'g'], ['Locked', 'month closed', 'n']], 'If your supervisor asks for a revision, correct it and send it again.'),
-      stack([['KPI achievement', 60, 'g'], ['Task delivery', 25, 'p'], ['Supervisor assessment', 15, 'v']], 'Your monthly score.')],
-    steps: [].concat(c.reports ? ['First send your **Marketing Led Revenue**.'] : [], ['Open **My KPIs** and check the month at the top.', '**Marketing-Led Revenue** is filled in for you. Do not type it.', 'For each other KPI write the achievement and add a row for each activity with a link.', 'Fill in the plan for the next 3 months where a month has no target.', 'Press **Submit KPI report**.']),
+      stack([['KPI achievement', 60, 'g'], ['Task delivery', 25, 'p'], ['Supervisor assessment', 15, 'v']], 'Your MMS score. Your KPI score is a separate number, shown beside it.')],
+    steps: [].concat(c.reports ? ['First send your **Marketing Led Revenue**.'] : [], ['Open **My KPIs** and check the month at the top.', '**Marketing-Led Revenue** is filled in for you. Do not type it.', 'For each other KPI write the achievement and add a row for each activity with a link.', 'Fill in the plan for the next 3 months where a month has no target.', 'Press **Submit KPI report**.', 'In **Previous KPIs** see your **KPI score** of each month and press **Download my KPIs (Excel)**.']),
+    know: ['KPI score: achievement ÷ target, never above 100%, × weight, added up over your KPIs. A KPI you do not report counts as 0.'],
     fix: [['“No KPIs set for you yet”', 'Ask the System Admin to add them.'], ['Your score is marked provisional', 'One part cannot be measured yet, for example your supervisor has not rated you.']]
   }));
   add('Month end', 'score', 'People Scorecard', any, c => ({
