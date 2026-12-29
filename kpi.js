@@ -689,7 +689,7 @@
   }
   /* the revenue KPI, filled in from approved Marketing Led Revenue reports */
   function mlrCard(k, d) {
-    const v = k.rev, u = unitTxt(k.uom), pct = v.ach !== '' && +v.target > 0 ? pctTxt(v.ach / v.target) : '';
+    const v = k.rev, u = unitTxt(k.uom), pct = v.ach !== '' && +v.target > 0 ? pctTxt(Math.min(1, v.ach / v.target)) : '';
     const st = p => (p.approved ? badge('Approved', 'success') + ' ' : '') + (p.waiting ? badge('Waiting to approve', 'warning') : p.back ? badge('Sent back', 'danger') : p.approved ? '' : badge('Not sent yet', 'neutral'));
     return `<div class="card kpim-card" data-code="${esc(k.code)}">
       <div class="kpim-h"><h3>${esc(k.code)} — ${esc(k.name)}</h3>${badge('Fills in by itself', 'info')}</div>
@@ -736,7 +736,7 @@
       ${apprNote(k.code)}
       <div class="kpim-meta">UoM: <b>${esc(k.uom || '—')}</b> · Frequency: ${esc(k.freq || '—')}${k.dir ? ' · Better when: ' + (String(k.dir).toLowerCase() === 'min' ? 'lower' : 'higher') : ''}</div>
       <div class="kpim-pills"><span class="kpim-pill">Target ${esc(d.month.label)}: <b>${k.target !== '' ? esc(k.target) + unitTxt(k.uom) : 'not set'}</b></span>
-        ${k.wt !== '' ? `<span class="kpim-pill wt">Weight: <b>${esc(pctTxt(k.wt))}</b> of your monthly score</span>` : ''}</div>
+        ${k.wt !== '' ? `<span class="kpim-pill wt">Weight: <b>${esc(pctTxt(k.wt))}</b> of your KPI score</span>` : ''}</div>
       ${srcNote(k)}
       <details class="kpim-det"${i === 0 ? ' open' : ''}><summary>Target definition &amp; KPI description</summary>
         ${k.tdef ? `<p><b>Target:</b> ${esc(k.tdef)}</p>` : ''}${k.desc ? `<p><b>Description:</b> ${esc(k.desc)}</p>` : ''}
@@ -791,7 +791,8 @@
   function renderPage() {
     captureDraft();
     const months = K.init && K.init.months ? K.init.months : [];
-    const tab = activeTab('kpi', 'report');
+    const seesTeam = !!window.KPISCORE && window.KPISCORE.allowed();
+    const tab = activeTab('kpi', seesTeam && cloud.me.function_key === 'cbdo' && K.init && !K.init.kpis ? 'cbdo' : 'report');   /* the CBDO's own KPIs fill in from the team */
     if (!K.cfg.loaded) cfgReady();
     const tools = on() && K.init && K.init.kpis && tab === 'report' ? `<select class="input" data-kpim-change="month" aria-label="Reporting month">${((K.init && K.init.report) || months).map(m => `<option value="${esc(m.key)}"${m.key === K.month ? ' selected' : ''}>${esc(m.label)}</option>`).join('')}</select>
       <button type="button" class="btn" data-action="kpim-reload">${icon('activity', 15)}<span>Refresh</span></button>` : '';
@@ -801,9 +802,11 @@
     ensureInit();
     if (K.initErr) return head + errBox(K.initErr, 'kpim-retry');
     if (!K.init) return head + loadingBox('Loading your KPIs…');
-    const tabs = renderTabs('kpi', [{ id: 'report', label: 'Submit KPIs' }, { id: 'history', label: 'Previous KPIs' }, { id: 'score', label: 'Monthly score' }, { id: 'approvals', label: 'Team approvals' }]
+    const tabs = renderTabs('kpi', [{ id: 'report', label: 'Submit KPIs' }, { id: 'history', label: 'Previous KPIs' }, { id: 'score', label: 'MMS score' }, { id: 'approvals', label: 'Team approvals' }]
+      .concat(seesTeam ? [{ id: 'cbdo', label: 'CBDO & team KPI' }] : [])
       .concat(canLockKpi() ? [{ id: 'team', label: 'Team scores' }, { id: 'lock', label: 'Month lock' }] : []), tab);
     if (tab === 'team' && canLockKpi()) return head + tabs + renderTeamScores();
+    if (tab === 'cbdo' && seesTeam) return head + tabs + window.KPISCORE.render();
     if (tab === 'approvals') {
       if (K.team.rows === null && !K.team.busy && !K.team.err) setTimeout(loadTeam, 0);
       if (!K.deleg.rows && !K.deleg.busy && !K.deleg.err) setTimeout(loadDeleg, 0);
@@ -811,6 +814,7 @@
     }
     if (tab === 'lock' && canLockKpi()) { if (!K.lock.rows && !K.lock.busy && !K.lock.err) setTimeout(loadLock, 0); return head + tabs + renderLock(); }
     if (tab === 'score') return head + tabs + renderScore();
+    if (!K.init.kpis && seesTeam && cloud.me.function_key === 'cbdo') return head + tabs + window.KPISCORE.render();
     if (!K.init.kpis) return head + tabs + emptyState('target', 'No KPIs set for you yet', 'Your Enroll ID ' + K.init.me.enroll + ' has no KPIs in the KPI List. Ask Strategic Planning to add them.');
     if (tab === 'history') return head + tabs + renderHistory();
     if (K.err) return head + tabs + errBox(K.err, 'kpim-reload');
@@ -870,6 +874,10 @@
       uom: k.uom, target: k.targets[m] || '', wt: k.wt, rev: k.rev, type: 'Pending', wait: k.rev && waits ? waits[k.enroll + '|' + m] : undefined }));   /* wait: a number (0: nothing sent yet) when the KPI fills in by itself */
     return { rows: mine, pend };
   }
+  /* KPI score (0 to 1): the sum of capped achievement × weight; null when nothing is reported. Kept apart from the MMS score. */
+  const kpiScoreOf = rows => rows.length ? Math.min(1, rows.reduce((a, r) => a + (+r.wsc || 0), 0)) : null;
+  /* the bands of the KPI report format */
+  const scoreBand = v => v >= 0.95 - 1e-9 ? ['Excellent', 'success'] : v >= 0.8 - 1e-9 ? ['Acceptable', 'info'] : v >= 0.6 - 1e-9 ? ['Risk', 'warning'] : ['Critical', 'danger'];
   const waitTxt = r => r.wait ? r.wait + unitTxt(r.uom) + ' waiting to approve' : r.wait === 0 ? 'fills in from Marketing Led Revenue' : '';
   /* a revenue row that already counts while the CBDO's approval is open (the database writes it in the remark) */
   const unapproved = r => r.type === 'Auto' && /waiting to approve/i.test(r.remark || '');
@@ -884,13 +892,15 @@
     if (!d.months.length) return emptyState('target', 'Nothing yet', 'Your KPI reports will appear here month by month.');
     const L = monthLines(d.rows, d.kpis, m, byCode, d.waits), open = d.open.indexOf(m) !== -1;
     const opts = d.months.map(x => { const q = monthLines(d.rows, d.kpis, x, byCode); return `<option value="${esc(x)}"${x === m ? ' selected' : ''}>${esc(mLabel(x))} · ${q.rows.length} submitted${q.pend.length ? ', ' + q.pend.length + ' pending' : ''}</option>`; }).join('');
-    const score = L.rows.reduce((a, r) => a + (+r.wsc || 0), 0);
+    const score = kpiScoreOf(L.rows);
+    const past = d.months.map(x => { const q = monthLines(d.rows, d.kpis, x, byCode), n = q.rows.length + q.pend.length;
+      return !q.rows.length && !q.pend.some(p => String(p.target) !== '') ? null : { m: x, n, done: q.rows.length, v: kpiScoreOf(q.rows) }; }).filter(Boolean);
     const line = r => `<tr>
       <td>${statusBadgeOf(r)}</td>
       <td><b>${esc(r.code)}</b><br><small class="kpim-muted">${esc(r.name)}</small></td>
       <td class="num">${esc(r.target || '—')}${r.target ? unitTxt(r.uom) : ''}</td>
       <td class="num">${r.pending ? (waitTxt(r) ? `<small class="kpim-muted">${esc(waitTxt(r))}</small>` : '—') : esc(r.ach || '—') + (r.ach ? unitTxt(r.uom) : '') + openMark(r)}</td>
-      <td class="num">${r.pending ? '—' : esc(pctTxt(r.pct))}</td><td class="num">${esc(pctTxt(r.wt))}</td><td class="num">${r.pending ? '—' : esc(pctTxt(r.wsc))}</td>
+      <td class="num">${r.pending ? '—' : esc(pctTxt(r.cpct))}</td><td class="num">${esc(pctTxt(r.wt))}</td><td class="num">${r.pending ? '—' : esc(pctTxt(r.wsc))}</td>
       <td>${r.pending ? '' : r.check ? badge(r.check, r.check === 'Verified' ? 'success' : r.check === 'Rejected' ? 'danger' : 'warning') : '<span class="kpim-muted">—</span>'}</td>
       <td><small>${r.pending ? '' : esc(r.at)}</small></td>
       <td class="kpim-actions">${r.pending
@@ -901,17 +911,22 @@
         <select class="input filter-select" data-kpim-change="hist-month" aria-label="Month">${opts}</select>
         <div class="toolbar-spacer"></div>
         <button type="button" class="btn sm" data-action="kpim-hist-reload">${icon('activity', 14)}<span>Refresh</span></button>
+        ${window.KPISCORE ? window.KPISCORE.ownButton(m) : ''}
       </div>
       <div class="stat-grid">
         ${statCard('My KPIs', String(L.rows.length + L.pend.length), mLabel(m))}
         ${statCard('Submitted', String(L.rows.length), 'reports this month', 'success')}
         ${statCard('Pending', String(L.pend.length), open ? 'still open for reporting' : 'month closed', L.pend.length ? 'danger' : '')}
-        ${statCard('Monthly score', L.rows.length ? pctTxt(score) : '—', 'weighted, capped at each KPI\'s weight')}
+        ${statCard('KPI score', score == null ? '—' : pctTxt(score), L.pend.length ? L.pend.length + ' KPI' + (L.pend.length > 1 ? 's' : '') + ' not reported count as 0' : 'sum of achievement × weight', score == null ? '' : scoreBand(score)[1])}
       </div>
       <div class="table-wrap mt-16"><table class="data-table kpim-adm">
         <thead><tr><th>Status</th><th class="kpim-kcol">KPI</th><th class="num">Target</th><th class="num">Achievement</th><th class="num">Ach %</th><th class="num">Weight</th><th class="num">Score</th><th>Manager check</th><th>Submitted</th><th></th></tr></thead>
         <tbody>${L.rows.concat(L.pend).map(line).join('') || `<tr><td colspan="10">${emptyState('target', 'No KPIs this month', 'There were no KPIs set for you in ' + mLabel(m) + '.')}</td></tr>`}</tbody>
       </table></div>
+      ${past.length ? `<div class="card mt-16"><div class="kpim-h"><h3>KPI score by month</h3></div><p class="kpim-note">Each KPI: achievement ÷ target, never above 100%, × its weight. The KPI score is the sum of these. It is separate from your MMS score.</p>
+        <div class="table-wrap flat"><table class="data-table"><thead><tr><th>Month</th><th class="num">KPIs reported</th><th class="num">KPI score</th><th>Status</th></tr></thead><tbody>
+        ${past.map(x => { const b = x.v == null ? ['Not reported', 'neutral'] : scoreBand(x.v); return `<tr><td>${esc(mLabel(x.m))}</td><td class="num">${x.done} of ${x.n}</td><td class="num">${x.v == null ? '—' : '<b>' + pctTxt(x.v) + '</b>'}</td><td>${badge(b[0], b[1])}${x.done && x.done < x.n ? ' ' + badge('Not complete', 'warning') : ''}</td></tr>`; }).join('')}
+        </tbody></table></div></div>` : ''}
       <div class="callout mt-16">${icon('clipboard', 18)}<div>Months open for reporting: ${d.open.map(x => esc(mLabel(x))).join(' and ')}. A <b>Pending</b> KPI in an open month can still be reported with <b>Report now</b>. The Marketing Led Revenue KPI fills in by itself from the report sent in <b>Marketing Led Revenue</b>: at once when the CBDO is the supervisor (marked <b>Waiting to approve</b>), after approval for everyone else.</div></div>`;
   }
 
@@ -950,7 +965,7 @@
     const empOpts = Object.keys(people).map(e => ({ v: e, t: people[e] + ' (' + e + ')' })).sort((x, y) => x.t.localeCompare(y.t));
     const rows = admRows(), done = rows.filter(r => !r.pending), nPend = rows.length - done.length;
     const emps = {}; done.forEach(r => { (emps[r.enroll] = emps[r.enroll] || { wsc: 0 }).wsc += +r.wsc || 0; });
-    const pcts = done.filter(r => r.pct != null).map(r => +r.pct);
+    const pcts = done.filter(r => r.cpct != null).map(r => +r.cpct);
     const avgPct = pcts.length ? pcts.reduce((x, y) => x + y, 0) / pcts.length : null;
     const scores = Object.keys(emps).map(k => emps[k].wsc);
     const avgScore = scores.length ? scores.reduce((x, y) => x + y, 0) / scores.length : null;
@@ -970,7 +985,7 @@
         <td>${esc(r.code)}<br><small class="kpim-muted">${esc(r.name)}</small></td>
         <td class="num">${esc(r.target || '—')}${r.target ? unitTxt(r.uom) : ''}</td>
         <td class="num">${esc(r.ach || '—')}${r.ach ? unitTxt(r.uom) : ''}${openMark(r)}</td>
-        <td class="num">${esc(pctTxt(r.pct))}</td><td class="num">${esc(pctTxt(r.wt))}</td><td class="num">${esc(pctTxt(r.wsc))}</td>
+        <td class="num">${esc(pctTxt(r.cpct))}</td><td class="num">${esc(pctTxt(r.wt))}</td><td class="num">${esc(pctTxt(r.wsc))}</td>
         <td class="num">${r.nact == null ? '—' : esc(r.nact)}</td><td>${chk}</td><td>${badge(r.type, tone)}</td>
         <td><small>${esc(r.at)}</small></td>
         <td class="kpim-actions">${iconBtn('kpim-view', r.key, 'view', 'View')}${r.type === 'Auto' ? '' : iconBtn('kpim-edit', r.key, 'edit', 'Edit')}${iconBtn('kpim-delete', r.key, 'trash', 'Delete', 'danger-hover')}</td></tr>`;
@@ -986,19 +1001,20 @@
         <div class="toolbar-spacer"></div>
         <button type="button" class="btn sm" data-action="kpim-adm-reload">${icon('activity', 14)}<span>Refresh</span></button>
         <button type="button" class="btn sm" data-action="kpim-csv">${icon('download', 14)}<span>Export CSV</span></button>
+        ${window.KPISCORE ? window.KPISCORE.teamButton(a.month) : ''}
       </div>
       <div class="stat-grid">
         ${statCard('KPI reports', String(done.length), mLabel(a.month))}
         ${statCard('Pending KPIs', a.month === 'all' ? '—' : String(nPend), a.month === 'all' ? 'pick a month to see pending' : 'set but not reported yet', nPend ? 'danger' : '')}
         ${statCard('Employees reported', String(Object.keys(emps).length), 'with at least one KPI')}
-        ${statCard('Avg achievement', avgPct == null ? '—' : pctTxt(avgPct), 'of target, per KPI')}
-        ${statCard('Avg monthly score', avgScore == null ? '—' : pctTxt(avgScore), 'weighted, per employee', avgScore == null ? '' : avgScore >= 0.95 ? 'success' : avgScore >= 0.8 ? '' : 'danger')}
+        ${statCard('Avg achievement', avgPct == null ? '—' : pctTxt(avgPct), 'of target, each KPI up to 100%')}
+        ${statCard('Avg KPI score', avgScore == null ? '—' : pctTxt(avgScore), 'achievement × weight, per employee', avgScore == null ? '' : avgScore >= 0.95 ? 'success' : avgScore >= 0.8 ? '' : 'danger')}
       </div>
       <div class="table-wrap mt-16"><table class="data-table kpim-adm">
         <thead><tr><th class="kpim-ecol">Employee</th><th class="kpim-kcol">KPI</th><th class="num">Target</th><th class="num">Achievement</th><th class="num">Ach %</th><th class="num">Weight</th><th class="num">Score</th><th class="num">Activities</th><th>Manager check</th><th>Type</th><th>Submitted</th><th></th></tr></thead>
         <tbody>${trs || `<tr><td colspan="12">${emptyState('target', 'No KPI reports', 'Nothing matches these filters yet.')}</td></tr>`}</tbody>
       </table></div>
-      <div class="callout mt-16">${icon('clipboard', 18)}<div><b>Same data as the KPI sheet.</b> Reports come from the "KPI Achievement" tab of the Monthly Activity Calendar sheet (the MMS and the KPI web form both write there). Score = achievement % capped at 100% × weight. <b>Auto</b> rows are the Marketing-Led Revenue roll-up and change only when the SBU inputter's report changes. Edits here follow the same rules as the sheet's Data Responses tab.</div></div>`;
+      <div class="callout mt-16">${icon('clipboard', 18)}<div>KPI score of a person = the sum of (achievement %, never above 100% × weight) of their KPIs. It is separate from the MMS score. Achievements come from what each person reports; targets come from the target list. <b>Auto</b> rows are the Marketing-Led Revenue roll-up and change only when the SBU inputter's report changes.</div></div>`;
   }
   function applySearch() {
     const q = K.adm.q.toLowerCase().trim();
@@ -1018,7 +1034,7 @@
     const pre = t => `<div class="kpim-pre">${linkify(t || '—')}</div>`;
     modal(r.emp + ' · ' + r.code, r.name + ' · ' + mLabel(r.month), `<div class="table-wrap flat"><table class="data-table kpim-kv"><tbody>
       ${line('Function / Enroll', esc(r.func) + ' · ' + esc(r.enroll))}${line('Target', esc(r.target || '—') + (r.target ? u : ''))}
-      ${line('Achievement', esc(r.ach || '—') + (r.ach ? u : '') + ' · ' + esc(pctTxt(r.pct)) + ' of target' + (unapproved(r) ? ' ' + badge('Waiting to approve', 'warning') : ''))}
+      ${line('Achievement', esc(r.ach || '—') + (r.ach ? u : '') + ' · ' + esc(pctTxt(r.cpct)) + ' of target' + (+r.pct > 1 ? ' (counted up to 100%)' : '') + (unapproved(r) ? ' ' + badge('Waiting to approve', 'warning') : ''))}
       ${line('Weight · Score', esc(pctTxt(r.wt)) + ' · ' + esc(pctTxt(r.wsc)))}
       ${line('Activities', pre(r.act))}${line('Dates', pre(r.adate))}${line('Evidence', pre(r.evid))}
       ${line('Planned', [[r.p1m, r.p1], [r.p2m, r.p2], [r.p3m, r.p3]].filter(x => x[0]).map(x => esc(x[0]) + ': ' + esc(x[1] || '—')).join(' · ') || '—')}
@@ -1056,7 +1072,7 @@
   }
   function csv() {
     const cols = [['month', 'Month'], ['func', 'Function'], ['emp', 'Employee'], ['enroll', 'Enroll'], ['code', 'KPI Code'], ['name', 'KPI Name'], ['uom', 'UoM'], ['target', 'Target'], ['ach', 'Achievement'],
-      ['pct', 'Achievement %'], ['wt', 'Weight'], ['wsc', 'Weighted Score'], ['act', 'Activities'], ['adate', 'Activity Dates'], ['evid', 'Evidence Links'], ['p1m', 'Plan Month 1'], ['p1', 'Planned 1'],
+      ['cpct', 'Achievement % (max 100%)'], ['wt', 'Weight'], ['wsc', 'KPI Score'], ['act', 'Activities'], ['adate', 'Activity Dates'], ['evid', 'Evidence Links'], ['p1m', 'Plan Month 1'], ['p1', 'Planned 1'],
       ['p2m', 'Plan Month 2'], ['p2', 'Planned 2'], ['p3m', 'Plan Month 3'], ['p3', 'Planned 3'], ['check', 'Manager Check'], ['remark', 'Remarks'], ['review', 'Revenue Review'], ['type', 'Type'], ['at', 'Submitted At']];
     const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     const text = '\ufeff' + [cols.map(c => q(c[1])).join(',')].concat(admRows().map(r => cols.map(c => q(r[c[0]])).join(','))).join('\r\n');
@@ -1449,7 +1465,8 @@
       t.rows = people.map(e => {
         const list = per.map(p => ({ m: p.m, c: msCalc({ month: p.m, me: e, hist: { rows: p.rows[e.enroll] || [] }, hasKpis: !!hasK[e.enroll], hasTarget: !!tgt[e.enroll + '|' + p.m],
           appr: p.appr[e.enroll] || [], assess: p.as[e.enroll] || null, setup, cal: calBy[e.enroll] || [] }) }));
-        return { e, list, r: rollUp(list) };
+        const ks = per.map(p => { const l = p.rows[e.enroll] || []; return l.length ? kpiScoreOf(l) : tgt[e.enroll + '|' + p.m] ? 0 : null; }).filter(v => v != null);
+        return { e, list, r: rollUp(list), ks: mean(ks) };
       }).sort((x, y) => (y.r.total == null ? -1 : y.r.total) - (x.r.total == null ? -1 : x.r.total) || x.e.name.localeCompare(y.e.name));
     }).catch(e => { t.err = e.message || 'Could not load the team scores.'; })
       .finally(() => { t.busy = false; refresh('kpi'); });
@@ -1478,7 +1495,7 @@
     const status = x => x.r.total == null ? ['Not scored', 'neutral']
       : x.r.capped ? [t.mode === 'month' ? 'Capped at ' + cap(x) : 'Includes a capped month', 'danger']
       : x.r.provisional ? ['Provisional', 'warning'] : ['All parts counted', 'success'];
-    return { rows, cols, line, status, sc, fnName, period: t.mode !== 'month' };
+    return { rows, cols, line, status, sc, p1, fnName, period: t.mode !== 'month' };
   }
   function renderTeamScores() {
     const t = K.ts;
@@ -1499,25 +1516,26 @@
     return `<div class="toolbar">${tools}</div>
       <div class="stat-grid">
         ${statCard('People', String(rows.length), scored.length + ' scored')}
-        ${statCard('Average score', avg == null ? '—' : avg.toFixed(1) + ' / 100', periodLabel(t.key), avg == null ? '' : avg >= 80 ? 'success' : avg >= 50 ? '' : 'danger')}
+        ${statCard('Average KPI score', pctTxt(mean(rows.filter(x => x.ks != null).map(x => x.ks))), 'separate from the MMS score')}
+        ${statCard('Average MMS score', avg == null ? '—' : avg.toFixed(1) + ' / 100', periodLabel(t.key), avg == null ? '' : avg >= 80 ? 'success' : avg >= 50 ? '' : 'danger')}
         ${statCard('Provisional', String(scored.filter(x => x.r.provisional).length), 'a part or a month is still missing')}
         ${statCard('Missing evidence', String(rows.filter(x => x.r.miss > 0).length), 'people with done work lacking a link')}
       </div>
-      <div class="table-wrap flat mt-12"><table class="data-table"><thead><tr><th>Person</th><th>Function</th>${d.cols.map(c => `<th class="num">${esc(c)}</th>`).join('')}${d.period ? '<th class="num">Months scored</th>' : ''}<th class="num">${t.mode === 'month' ? 'Monthly score' : t.mode === 'quarter' ? 'Quarter score' : 'Year score'}</th><th>Status</th></tr></thead><tbody>
+      <div class="table-wrap flat mt-12"><table class="data-table"><thead><tr><th>Person</th><th>Function</th>${d.cols.map(c => `<th class="num">${esc(c)}</th>`).join('')}${d.period ? '<th class="num">Months scored</th>' : ''}<th class="num">${t.mode === 'month' ? 'MMS score' : t.mode === 'quarter' ? 'MMS quarter score' : 'MMS year score'}</th><th class="num">KPI score</th><th>Status</th></tr></thead><tbody>
         ${rows.map(x => { const st = d.status(x); return `<tr><td><b>${esc(x.e.name)}</b>${x.e.designation ? '<br><small class="kpim-muted">' + esc(x.e.designation) + '</small>' : ''}</td>
           <td>${esc(d.fnName(x.e.function_key))}</td>${d.line(x).map(v => `<td class="num">${num(v)}</td>`).join('')}${d.period ? `<td class="num">${x.r.months} of ${x.r.of}</td>` : ''}
-          <td class="num">${x.r.total == null ? '—' : '<b>' + x.r.total.toFixed(1) + '</b>'}</td><td>${badge(st[0], st[1])}${x.r.miss ? ' <small class="kpim-muted">' + x.r.miss + ' without evidence</small>' : ''}</td></tr>`; }).join('')}
+          <td class="num">${x.r.total == null ? '—' : '<b>' + x.r.total.toFixed(1) + '</b>'}</td><td class="num">${x.ks == null ? '—' : '<b>' + pctTxt(x.ks) + '</b>'}</td><td>${badge(st[0], st[1])}${x.r.miss ? ' <small class="kpim-muted">' + x.r.miss + ' without evidence</small>' : ''}</td></tr>`; }).join('')}
       </tbody></table></div>
-      <p class="kpim-note">${t.mode === 'month' ? 'Same calculation as each person\'s own Monthly score tab. A part that cannot be measured yet is left out and the score is marked provisional.'
-        : 'A quarter is the average of its scored months. A year is the average of its scored quarters, and starts in ' + MONTH_NAMES[K.cfg.yearStart - 1] + '. Months not scored are left out, and the result is marked provisional.'} KPI figures come from the KPI sheet.</p>`;
+      <p class="kpim-note">${t.mode === 'month' ? 'Same calculation as each person\'s own MMS score tab. The KPI score is a separate number: every reported KPI, achievement up to 100% × weight. A part that cannot be measured yet is left out and the score is marked provisional.'
+        : 'A quarter is the average of its scored months. A year is the average of its scored quarters, and starts in ' + MONTH_NAMES[K.cfg.yearStart - 1] + '. Months not scored are left out, and the result is marked provisional. The KPI score is the average of the months.'}</p>`;
   }
   function tsCsv() {
     const t = K.ts;
     if (!t.rows) return;
     const d = tsData();
-    const head = ['Period', 'Enroll', 'Employee', 'Designation', 'Function'].concat(d.cols, d.period ? ['Months scored'] : [], ['Score', 'Status', 'Done items without evidence']);
+    const head = ['Period', 'Enroll', 'Employee', 'Designation', 'Function'].concat(d.cols, d.period ? ['Months scored'] : [], ['MMS score', 'KPI score %', 'Status', 'Done items without evidence']);
     const lines = d.rows.map(x => [periodLabel(t.key), x.e.enroll, x.e.name, x.e.designation || '', d.fnName(x.e.function_key)]
-      .concat(d.line(x), d.period ? [x.r.months + ' of ' + x.r.of] : [], [d.sc(x.r.total), d.status(x)[0], x.r.miss || 0]));
+      .concat(d.line(x), d.period ? [x.r.months + ' of ' + x.r.of] : [], [d.sc(x.r.total), d.p1(x.ks), d.status(x)[0], x.r.miss || 0]));
     const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
     const text = '\ufeff' + [head].concat(lines).map(r => r.map(q).join(',')).join('\r\n');
     const a = document.createElement('a');
@@ -1535,13 +1553,13 @@
       appr: at(s.yAppr, m), assess: at(s.yAssess, m)[0] || null, setup: s.setup, cal: s.cal || state.calendar || [] }) }));
     const r = rollUp(list), qk = qKey(s.month), qList = list.filter(x => qKey(x.m) === qk);
     const qScored = qList.filter(x => x.c.total != null).length, qv = r.quarters[qk];
-    return `<div class="card mt-16"><div class="kpim-h"><h3>Quarter and year</h3></div>
+    return `<div class="card mt-16"><div class="kpim-h"><h3>MMS score: quarter and year</h3></div>
       <div class="stat-grid">
         ${statCard(periodLabel(qk), qv == null ? '—' : qv.toFixed(1) + ' / 100', qScored + ' of ' + qList.length + ' months scored')}
         ${statCard(periodLabel(y), r.total == null ? '—' : r.total.toFixed(1) + ' / 100', 'average of ' + Object.keys(r.quarters).length + ' scored quarter' + (Object.keys(r.quarters).length === 1 ? '' : 's'))}
       </div>
-      <div class="table-wrap flat mt-12"><table class="data-table"><thead><tr><th>Month</th><th class="num">Score</th><th>Status</th></tr></thead><tbody>
-        ${list.slice().reverse().map(x => `<tr><td>${esc(mLabel(x.m))}</td><td class="num">${x.c.total == null ? '—' : '<b>' + x.c.total.toFixed(1) + '</b>'}</td>
+      <div class="table-wrap flat mt-12"><table class="data-table"><thead><tr><th>Month</th><th class="num">MMS score</th><th class="num">KPI score</th><th>Status</th></tr></thead><tbody>
+        ${list.slice().reverse().map(x => `<tr><td>${esc(mLabel(x.m))}</td><td class="num">${x.c.total == null ? '—' : '<b>' + x.c.total.toFixed(1) + '</b>'}</td><td class="num">${pctTxt(kpiScoreOf(((K.hist.data || {}).rows || []).filter(r => r.month === x.m)))}</td>
           <td>${x.c.total == null ? badge('Not scored', 'neutral') : x.c.capped ? badge('Capped at ' + x.c.cap, 'danger') : x.c.provisional ? badge('Provisional', 'warning') : badge('All parts counted', 'success')}</td></tr>`).join('')}
       </tbody></table></div>
       <p class="kpim-note">A quarter is the average of its scored months. The year is the average of its scored quarters, and starts in ${MONTH_NAMES[K.cfg.yearStart - 1]}.</p></div>`;
@@ -1551,7 +1569,7 @@
     if (s.setup || !s.team.length) return '';
     const sel = (key, cur) => `<select class="input" data-r="${key}" aria-label="${esc(key)}"><option value="">–</option>${[1, 2, 3, 4, 5].map(n => `<option value="${n}"${+cur === n ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
     return `<div class="card mt-16"><div class="kpim-h"><h3>Rate your team – ${esc(mLabel(s.month))}</h3></div>
-      <p class="kpim-note">Rate each person who reports to you, from 1 (weak) to 5 (excellent). This is 15% of their monthly score. You can change a rating until the month is locked.</p>
+      <p class="kpim-note">Rate each person who reports to you, from 1 (weak) to 5 (excellent). This is 15% of their MMS score. You can change a rating until the month is locked.</p>
       <div class="table-wrap flat"><table class="data-table kpim-sbt"><thead><tr><th>Person</th>${MS_POINTS.map(p => `<th>${esc(p[1])}</th>`).join('')}<th>Note</th><th></th></tr></thead><tbody>
       ${s.team.map(t => { const r = t.ratings || {}; return `<tr><td><b>${esc(t.name)}</b><br><small class="kpim-muted">${t.rated_at ? 'Rated ' + (+t.score * 5).toFixed(1) + ' of 5' : 'Not rated yet'}</small></td>
         ${MS_POINTS.map(p => `<td>${sel(p[0], r[p[0]])}</td>`).join('')}
@@ -1577,15 +1595,17 @@
     if (K.init.kpis && !K.hist.data && !K.hist.busy && !K.hist.err) setTimeout(loadHist, 0);
     if (s.err) return errBox(s.err, 'kpim-ms-reload');
     /* wait for the KPI reports too, so the score is not shown without its largest part */
-    if (s.busy || !s.loaded || (K.init.kpis && !K.hist.data && !K.hist.err)) return loadingBox('Working out your monthly score…');
+    if (s.busy || !s.loaded || (K.init.kpis && !K.hist.data && !K.hist.err)) return loadingBox('Working out your MMS score…');
     const c = msCalc();
     const pick = `<select class="input filter-select" data-kpim-change="ms-month" aria-label="Month">${msMonths().map(x => `<option value="${x}"${x === s.month ? ' selected' : ''}>${esc(mLabel(x))}</option>`).join('')}</select>`;
     const tone = c.total == null ? '' : c.total >= 80 ? 'success' : c.total >= 50 ? '' : 'danger';
+    const mine = ((K.hist.data || {}).rows || []).filter(r => r.month === s.month), ks = kpiScoreOf(mine), nk = ((K.hist.data || {}).kpis || []).length;
     const gate = !c.miss ? '' : `<div class="callout mt-12">${icon('alert', 18)}<div><b>Evidence gate.</b> ${c.miss} done item${c.miss > 1 ? 's have' : ' has'} no evidence link. ${
       !c.gateOn ? 'From January 2027, that caps the monthly score at ' + c.cap + '.' : c.capped ? 'Your score is capped at ' + c.cap + ' (it would be ' + c.raw.toFixed(1) + ').' : 'Your score cannot go above ' + c.cap + ' until each one has a link, or is marked as needing no evidence.'}</div></div>`;
     return `<div class="toolbar">${pick}<button type="button" class="btn" data-action="kpim-ms-reload">${icon('activity', 15)}<span>Refresh</span></button></div>
       <div class="stat-grid">
-        ${statCard('Monthly score', c.total == null ? '—' : c.total.toFixed(1) + ' / 100', c.total == null ? 'Nothing to score yet' : c.provisional ? 'Provisional: scored on ' + c.avail + ' of 100 points' : 'All three parts counted', tone)}
+        ${statCard('MMS score (monthly total)', c.total == null ? '—' : c.total.toFixed(1) + ' / 100', c.total == null ? 'Nothing to score yet' : c.provisional ? 'Provisional: scored on ' + c.avail + ' of 100 points' : 'All three parts counted', tone)}
+        ${nk || ks != null ? statCard('KPI score', ks == null ? '—' : pctTxt(ks), 'Separate score · ' + mine.length + ' of ' + Math.max(nk, mine.length) + ' KPIs reported', ks == null ? '' : scoreBand(ks)[1]) : window.KPISCORE ? window.KPISCORE.cbdoCard(s.month) : ''}
         ${c.parts.map(p => statCard(p.label, p.v == null ? '—' : pc(p.v), MS_SHARE[p.k] + '% of the score')).join('')}
       </div>
       ${gate}
@@ -1593,7 +1613,7 @@
         ${c.parts.map(p => `<tr><td><b>${esc(p.label)}</b></td><td class="num">${MS_SHARE[p.k]}</td><td class="num">${p.v == null ? '<span class="kpim-muted">left out</span>' : pc(p.v)}</td>
           <td class="num">${p.v == null ? '—' : '<b>' + (p.v * MS_SHARE[p.k]).toFixed(1) + '</b>'}</td><td><small>${esc(p.note)}</small></td></tr>`).join('')}
       </tbody></table></div>
-      <p class="kpim-note">A part that cannot be measured yet is left out, and the score is worked out from the parts that can. It is final once all three parts are counted and the month is locked.</p>
+      <p class="kpim-note">A part that cannot be measured yet is left out, and the score is worked out from the parts that can. It is final once all three parts are counted and the month is locked. The <b>KPI score</b> is a separate number: every KPI you reported, achievement up to 100% × weight.</p>
       ${msRollHtml()}
       ${rateHtml()}`;
   }
@@ -1779,6 +1799,6 @@
   const mo = new MutationObserver(() => { if (K.adm.q && $('.kpim-adm')) applySearch(); });
   if (document.getElementById('view')) mo.observe(document.getElementById('view'), { childList: true });
 
-  Object.assign(K, { renderPage, renderAdmin, renderKpiSetup, call, loadAdmin });
+  Object.assign(K, { renderPage, renderAdmin, renderKpiSetup, call, loadAdmin, M, cfgReady, pctTxt, mLabel, loadingBox, errBox, kpiScoreOf, scoreBand, openMonth });
   if (typeof buildNav === 'function' && document.getElementById('nav') && document.getElementById('nav').children.length) buildNav();
 })();
