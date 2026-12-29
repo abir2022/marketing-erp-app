@@ -341,7 +341,7 @@
   add('Leading people', 'boss', 'Approve and support your team', c => c.boss, c => ({
     p: 'People report to you, so their work waits for your decision. Their scores count only after you decide.',
     fig: [grid(['What', 'Where you decide', 'Your choices'], [['Activities' + (c.reports || c.k === 'cbdo' ? ' and Marketing Led Revenue' : ''), 'Bell → **Sign-off**', 'Approve, Revision, Reject'], ['KPI reports', 'My KPIs → **Team approvals**', 'Approve, or ask for a revision'], ['Rating, five points', 'My KPIs → **Team approvals**', 'Counts 15 of 100 in the monthly score'], ['Leave and movement', 'Bell → **Leave**, **Movement**', 'Approve, Reject']])],
-    steps: ['Every day: open the bell → **Sign-off**. Open the evidence, then decide.', 'For a **Revision**, write what must change.', 'From the 27th: open My KPIs → **Team approvals**. You have 3 working days for each KPI report.', 'Rate each person once a month.', 'See the **Team & department** tab on the Control Tower for the whole picture.'],
+    steps: ['Every day: open the bell → **Sign-off**. Open the evidence, then decide.', 'For a **Revision**, write what must change.', 'From the 27th: open My KPIs → **Team approvals**. **Approve all** approves one person’s whole report. You have 3 working days for each KPI report.', 'Rate each person once a month.', 'See the **Team & department** tab on the Control Tower for the whole picture.'],
     know: ['Going away? On **Team approvals** name a **delegate**, for up to 90 days.', 'Use **Reject** only when the work should not count at all.'], fix: []
   }));
   add('Leading people', 'assign', 'Assign tasks', c => c.assign, c => ({

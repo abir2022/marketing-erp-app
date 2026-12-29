@@ -467,6 +467,27 @@
       })
       .catch(e => { $$('button', tr).forEach(b => { b.disabled = false; }); toast(e.message || 'Could not save.', 'danger'); });
   }
+  /* one person's whole report for a month: every line of it that waits for this approver */
+  const teamKey = r => r.enroll + '|' + String(r.month).slice(0, 7);
+  function teamApproveAll(key) {
+    const list = ((K.team && K.team.rows) || []).filter(r => teamKey(r) === key);
+    if (!list.length) return;
+    const who = list[0].emp_name || nameOfEnroll(list[0].enroll), mon = mLabel(key.split('|')[1]);
+    openFormModal({
+      title: 'Approve the whole KPI report?', submitLabel: `Approve all ${list.length} KPIs`, fields: [],
+      subtitle: `${who}, ${mon}: ${list.map(r => (r.kpi_name || r.kpi_code) + ' ' + r.actual + (r.target ? ' of ' + r.target : '')).join('; ')}.`,
+      onSubmit: () => {
+        cloud.sb.rpc('kpi_approval_decide', { p_ids: list.map(r => r.id), p_decision: 'approved', p_note: null })
+          .then(r => {
+            if (r.error) throw r.error;
+            const n = +r.data || 0;
+            toast(n === list.length ? `Approved all ${n} KPIs of ${who}.` : `Approved ${n} of ${list.length} KPIs of ${who}. The others were already decided or changed.`, n === list.length ? 'success' : 'warning');
+            loadTeam();
+          })
+          .catch(e => toast(e.message || 'Could not save.', 'danger'));
+      }
+    });
+  }
   function apprRow(code) {
     return K.appr && K.appr.month === K.month && K.appr.rows ? K.appr.rows.find(r => r.kpi_code === code) : null;
   }
@@ -643,9 +664,12 @@
     if (T.err) return errBox(T.err, 'kpim-team-reload');
     if (!T.rows) return loadingBox('Loading approvals…');
     if (!T.rows.length) return emptyState('check', 'Nothing waiting for you', 'KPI reports from people who report to you appear here when they are sent for approval.');
-    return `<p class="kpim-note">Approve a KPI report, or ask for a revision with a note explaining what to change.</p>
+    /* one block per person and month, in the order the reports are due */
+    const groups = []; T.rows.forEach(r => { const k = teamKey(r); let g = groups.find(x => x.k === k); if (!g) groups.push(g = { k, rows: [] }); g.rows.push(r); });
+    const head = g => { const r = g.rows[0], n = g.rows.length; return `<tr class="kpim-grp"><td colspan="8"><b>${esc(r.emp_name || r.enroll)}</b> <small class="kpim-muted">${esc(mLabel(String(r.month).slice(0, 7)))} · ${n} KPI${n === 1 ? '' : 's'} waiting</small>${n > 1 ? ` <button type="button" class="btn sm primary" data-action="kpim-team-all" data-key="${esc(g.k)}">Approve all ${n}</button>` : ''}</td></tr>`; };
+    return `<p class="kpim-note">Approve one KPI, or a person’s whole report with <b>Approve all</b>. To ask for a revision, write a note explaining what to change.</p>
       <div class="table-wrap flat"><table class="data-table kpim-sbt"><thead><tr><th>Person</th><th>KPI</th><th class="num">Target</th><th>Achievement</th><th>Sent</th><th>Decide by</th><th>Note (needed for a revision)</th><th></th></tr></thead><tbody>
-      ${T.rows.map(r => `<tr><td>${esc(r.emp_name || r.enroll)}<br><small class="kpim-muted">${esc(r.enroll)} · ${esc(mLabel(String(r.month).slice(0, 7)))}${r.approver_enroll && r.approver_enroll !== K.init.me.enroll ? '<br>Supervisor: ' + esc(nameOfEnroll(r.approver_enroll)) : ''}</small></td>
+      ${groups.map(g => head(g) + g.rows.map(r => `<tr><td>${esc(r.emp_name || r.enroll)}<br><small class="kpim-muted">${esc(r.enroll)} · ${esc(mLabel(String(r.month).slice(0, 7)))}${r.approver_enroll && r.approver_enroll !== K.init.me.enroll ? '<br>Supervisor: ' + esc(nameOfEnroll(r.approver_enroll)) : ''}</small></td>
         <td>${esc(r.kpi_code)}${r.kpi_name ? ' — ' + esc(r.kpi_name) : ''}</td>
         <td class="num">${esc(r.target || '—')}${unitTxt(r.unit)}</td>
         <td class="num">${esc(r.actual)}${unitTxt(r.unit)}</td>
@@ -653,7 +677,7 @@
         <td>${dueCell(r)}</td>
         <td><input class="input kpim-team-note" aria-label="Note for the person"></td>
         <td class="kpim-actions"><button type="button" class="btn sm primary" data-action="kpim-team-decide" data-id="${esc(r.id)}" data-decision="approved">Approve</button>
-          <button type="button" class="btn sm" data-action="kpim-team-decide" data-id="${esc(r.id)}" data-decision="revision">Ask for revision</button></td></tr>`).join('')}
+          <button type="button" class="btn sm" data-action="kpim-team-decide" data-id="${esc(r.id)}" data-decision="revision">Ask for revision</button></td></tr>`).join('')).join('')}
       </tbody></table></div>`;
   }
 
@@ -1287,7 +1311,7 @@
     .kpim-ach .input:not(:last-child){border-top-right-radius:0;border-bottom-right-radius:0}
     .kpim-plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}@media(max-width:760px){.kpim-plans{grid-template-columns:1fr}}
     .kpim-acts{min-width:720px;table-layout:fixed}.kpim-acts td{padding:4px;vertical-align:top}
-    .kpim-acts th,.kpim-sbt th{white-space:normal;text-transform:none;letter-spacing:0;font-size:12.5px;line-height:1.3}.kpim-acts th small{font-weight:400}.kpim-acts .input{width:100%}.kpim-acts textarea{resize:vertical;min-height:38px}
+    .kpim-grp td{background:var(--surface-2,rgba(127,127,127,.08))}.kpim-grp .btn{margin-left:10px}@media(max-width:720px){.kpim-grp .btn{display:block;margin:6px 0 0}}.kpim-acts th,.kpim-sbt th{white-space:normal;text-transform:none;letter-spacing:0;font-size:12.5px;line-height:1.3}.kpim-acts th small{font-weight:400}.kpim-acts .input{width:100%}.kpim-acts textarea{resize:vertical;min-height:38px}
     .kpim-n{width:52px;text-align:center}.kpim-n span{display:block;font-size:12px;color:var(--text-2)}.kpim-del{border:0;background:none;color:var(--danger);font-size:16px;cursor:pointer;line-height:1}
     .kpim-det{font-size:13px;margin:6px 0 4px}.kpim-det summary{cursor:pointer;font-weight:600;color:var(--primary)}.kpim-det p{margin:6px 0}
     .kpim-auto{margin:8px 0}.kpim-bad{outline:2px solid var(--danger)!important;background:var(--danger-soft)!important}
@@ -1743,6 +1767,7 @@
     else if (a === 'kpim-adm-reload') loadAdmin();
     else if (a === 'kpim-hist-reload') loadHist();
     else if (a === 'kpim-team-decide') teamDecide(el);
+    else if (a === 'kpim-team-all') teamApproveAll(el.dataset.key);
     else if (a === 'kpim-team-reload') loadTeam();
     else if (a === 'kpim-open') { closeModal(); goto(el.dataset.view); }
     else if (a === 'kpim-notes-seen') kpiMarkSeen();
