@@ -8,7 +8,7 @@ People can sign in three ways, all with the same rights:
 - **Email and password** with their company email. The first time, they choose **First time? Create your password**.
 - **A one-time code by email**, as a backup.
 
-**Only AKIJ company addresses are allowed:** `@akijresource.com`, `@akijcement.com`, `@akijessential.com`, `@akijair.com`, `@akijagrofeed.com`, `@akijlifecare.com`, `@akijispat.com`, `@akijlogistics.com`, `@akijmediplex.com` and `@akijce.com`. The rule is enforced in three places: the sign-in screen, the database (a Gmail or other outside address cannot be registered, and a session from one sees no data), and a Supabase sign-up hook that stops outside addresses from even creating an account (step 4b).
+**Only AKIJ company addresses are allowed:** `@akijresource.com`, `@akijcement.com`, `@akijessential.com`, `@akijair.com`, `@akijagrofeed.com`, `@akijlifecare.com`, `@akijispat.com`, `@akijlogistics.com`, `@akijmediplex.com`, `@akijce.com` and `@akijlightengineering.com`. The rule is enforced in three places: the sign-in screen, the database (a Gmail or other outside address cannot be registered, and a session from one sees no data), and a Supabase sign-up hook that stops outside addresses from even creating an account (step 4b).
 
 **AKIJ company addresses that are not on the team list get the read-only Leadership view.** They can see every function, calendar and register, and change nothing. To give someone more, add them in Users & Roles; their own record then takes over. A person who is on the list but switched off (*Active* unticked) gets no access at all, not the Leadership view. To allow another company domain later, add it to `app.allowed_domains()` in `schema.sql` and to `allowedDomains` in the app.
 

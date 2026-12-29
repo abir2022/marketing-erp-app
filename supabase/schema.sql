@@ -146,7 +146,7 @@ create or replace function app.allowed_domains() returns text[]
 language sql immutable as $$ select array[
   'akijresource.com', 'akijcement.com', 'akijessential.com', 'akijair.com',
   'akijagrofeed.com', 'akijlifecare.com', 'akijispat.com', 'akijlogistics.com',
-  'akijmediplex.com', 'akijce.com'
+  'akijmediplex.com', 'akijce.com', 'akijlightengineering.com'
 ] $$;
 
 create or replace function app.is_company_email(p text) returns boolean
