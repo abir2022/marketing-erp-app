@@ -10147,11 +10147,40 @@ function gwPeopleField(o, self) {
     }
   };
 }
+/* Marketing Led Revenue keeps its own SBU list (table mlr_sbus). The System Admin adds to it and hides from it here. */
+async function mlrSbuRows() {
+  try { const r = await cloud.sb.from('mlr_sbus').select('sbu,label,sort,active').order('sort'); return r.error ? null : r.data || []; }
+  catch (e) { return null; /* signed out, or Marketing Led Revenue is not set up */ }
+}
 async function mlrSbuOptions(cur) {
-  let rev = [];
-  try { const r = await cloud.sb.from('mlr_sbus').select('sbu,label').order('sort'); rev = r.data || []; } catch (e) { /* signed out, or Marketing Led Revenue is not set up */ }
-  if (cur && !rev.some(x => x.sbu === cur)) rev.push({ sbu: cur, label: cur });
-  return [{ value: '', label: 'Not reported there' }].concat(rev.map(x => ({ value: x.sbu, label: x.label || x.sbu })));
+  const rows = await mlrSbuRows(), rev = (rows || []).map(x => ({ value: x.sbu, label: (x.label || x.sbu) + (x.active === false ? ' (hidden)' : '') }));
+  if (cur && !rev.some(x => x.value === cur)) rev.push({ value: cur, label: cur });
+  const add = rows && cloudSignedIn() && isAdmin() ? [{ value: '__new', label: '+ Add as a new SBU' }] : [];
+  return [{ value: '', label: 'Not reported there' }].concat(rev, add);
+}
+function mlrSbuChanged() { const M = window.MLR; if (M) { M.sbus = []; M.loadedFor = ''; M.err = ''; } }
+/* before saving: make the row for "Add as a new SBU", or switch a hidden one back on. Gives the SBU's key. */
+async function mlrSbuUse(value, name) {
+  if (!value) return '';
+  const rows = await mlrSbuRows();
+  if (!rows) throw new Error('Marketing Led Revenue could not be reached.');
+  const n = normName(name);
+  const row = value === '__new' ? rows.find(x => normName(x.sbu) === n || normName(x.label) === n) : rows.find(x => x.sbu === value);
+  let r = null;
+  if (value === '__new' && !row) r = await cloud.sb.from('mlr_sbus').insert({ sbu: name.trim(), label: name.trim(), sort: rows.reduce((m, x) => Math.max(m, +x.sort || 0), 0) + 1, active: true });
+  else if (row && row.active === false) r = await cloud.sb.from('mlr_sbus').update({ active: true }).eq('sbu', row.sbu);
+  if (r && r.error) throw r.error;
+  if (value === '__new' || r) mlrSbuChanged();
+  return row ? row.sbu : value === '__new' ? name.trim() : value;
+}
+/* after an SBU is unlinked or deleted: offer to hide it there when no other SBU reports under it */
+async function mlrSbuDrop(sbu) {
+  if (!sbu || !cloudSignedIn() || !isAdmin()) return;
+  if ((state.sbus || []).some(x => x.mlrSbu === sbu) || buStored().some(u => u.mlrSbu === sbu)) return;
+  if (!confirm('No SBU reports as "' + sbu + '" in Marketing Led Revenue now.\n\nHide it there too? Its row, also for past months, will no longer show under "Who has reported". Saved reports are kept.')) return;
+  const r = await cloud.sb.from('mlr_sbus').update({ active: false }).eq('sbu', sbu);
+  if (r.error) { toast('Could not hide it: ' + r.error.message, 'danger'); return; }
+  mlrSbuChanged(); renderView(); toast(sbu + ' is hidden in Marketing Led Revenue.');
 }
 function buNameTaken(name, self) { return (state.sbus || []).find(s => s !== self && normName(s.name) === normName(name)); }
 function gwNextNo() { const t = (state.sbus || []).map(x => Number(x.no)); let k = 1; while (t.indexOf(k) !== -1) k++; return k; }
@@ -10164,6 +10193,7 @@ async function buForm(id, person) {
   if (id && !u) return;
   const o = u || { name: '', full: '', sector: SECTOR_OPTIONS[0], mlrSbu: '' };
   const revs = await mlrSbuOptions(o.mlrSbu), pf = u ? null : gwPeopleField(person ? { custodianIds: [person] } : {}, null);
+  let busy = false;
   openFormModal({
     title: u ? 'Edit SBU' : 'Add SBU',
     subtitle: u ? 'The sector and revenue SBU apply to all its brands.' : 'The SBU starts with one brand. Use Add Brand if it holds more.',
@@ -10171,34 +10201,44 @@ async function buForm(id, person) {
       { name: 'name', label: 'SBU short name', type: 'text', required: true, placeholder: 'e.g. ACCL' },
       { name: 'full', label: 'Full company name (optional)', type: 'text' },
       { name: 'sector', label: 'Sector', type: 'select', required: true, options: SECTOR_OPTIONS.map(v => ({ value: v, label: v })) },
-      { name: 'mlrSbu', label: 'SBU in Marketing Led Revenue', type: 'select', options: revs, hint: 'Custodians you tag on its brands get this SBU there; people you remove lose it.' }
+      { name: 'mlrSbu', label: 'SBU in Marketing Led Revenue', type: 'select', options: revs, hint: 'Choose "Add as a new SBU" if it is not in the list; it uses the SBU short name. Custodians you tag on its brands get this SBU there; people you remove lose it.' }
     ].concat(u ? [] : [{ name: 'brand', label: 'First brand (leave empty if it has the same name as the SBU)', type: 'text', full: true }], u ? [] : pf.fields),
     values: Object.assign({}, o, pf ? pf.values : {}, { brand: '' }),
     submitLabel: u ? 'Save changes' : 'Add SBU',
     onSubmit(v) {
+      if (busy) return false;
       const twin = buList().find(x => (!u || x.id !== u.id) && normName(x.name) === normName(v.name));
       if (twin) { toast('There is already an SBU called ' + twin.name + '.', 'warning'); return false; }
-      const data = { name: v.name, full: v.full, sector: v.sector, mlrSbu: v.mlrSbu };
-      if (u) {
+      const only = u ? buBrands(u.id) : [], follows = only.length === 1 && normName(only[0].name) === normName(u.name);
+      const brand = v.brand || v.name, clash = u ? follows && buNameTaken(v.name, only[0]) : buNameTaken(brand);
+      if (clash) { toast('There is already a brand called ' + clash.name + '.', 'warning'); return false; }
+      const old = u ? u.mlrSbu : '';
+      const store = sbu => {
+        const data = { name: v.name, full: v.full, sector: v.sector, mlrSbu: sbu };
         buEnsure();
-        const rec = state.bizUnits.find(x => x.id === u.id), old = rec.name, only = buBrands(rec.id);
-        /* an SBU with one brand of the same name: the brand follows a new name */
-        if (only.length === 1 && normName(only[0].name) === normName(old)) {
-          if (buNameTaken(v.name, only[0])) { toast('There is already a brand called ' + v.name + '.', 'warning'); return false; }
-          only[0].name = v.name;
+        if (u) {
+          const rec = state.bizUnits.find(x => x.id === u.id);
+          /* an SBU with one brand of the same name: the brand follows a new name */
+          if (follows) buBrands(rec.id)[0].name = v.name;
+          Object.assign(rec, data); buSync(rec);
+          toast('SBU updated.');
+        } else {
+          pf.read(v);
+          const rec = Object.assign({ id: uid('bu') }, data);
+          state.bizUnits.push(rec);
+          state.sbus.push(gwNewBrand(rec, { name: brand, custodianIds: v.custodianIds, custodian: v.custodian }));
+          toast(v.name + ' added with the brand ' + brand + '.');
         }
-        Object.assign(rec, data); buSync(rec);
-        toast('SBU updated.');
-      } else {
-        const brand = v.brand || v.name, b = buNameTaken(brand);
-        if (b) { toast('There is already a brand called ' + b.name + '.', 'warning'); return false; }
-        pf.read(v); buEnsure();
-        const rec = Object.assign({ id: uid('bu') }, data);
-        state.bizUnits.push(rec);
-        state.sbus.push(gwNewBrand(rec, { name: brand, custodianIds: v.custodianIds, custodian: v.custodian }));
-        toast(v.name + ' added with the brand ' + brand + '.');
-      }
-      save(); renderView();
+        save(); renderView();
+        if (old && old !== sbu) mlrSbuDrop(old);
+      };
+      /* nothing to write in Marketing Led Revenue: save at once */
+      if (!v.mlrSbu || v.mlrSbu === old) { store(v.mlrSbu); return true; }
+      busy = true;
+      const open = modalState;
+      mlrSbuUse(v.mlrSbu, v.name).then(sbu => { if (modalState !== open) return; store(sbu); closeModal(); })
+        .catch(e => toast('Could not save: ' + (e.message || e), 'danger')).finally(() => { busy = false; });
+      return false;
     }
   });
   if (pf) pf.wire();
@@ -10238,7 +10278,7 @@ function buDelete(id) {
   if (!u) return;
   const n = buBrands(id).length;
   if (n) { toast(u.name + ' still has ' + n + ' brand' + (n === 1 ? '' : 's') + '. Move or delete ' + (n === 1 ? 'it' : 'them') + ' first.', 'warning'); return; }
-  askDelete('SBU', u.name, () => { state.bizUnits = buStored().filter(x => x.id !== id); });
+  askDelete('SBU', u.name, () => { state.bizUnits = buStored().filter(x => x.id !== id); setTimeout(() => mlrSbuDrop(u.mlrSbu), 0); });
 }
 
 /* Brand / Portfolio Management → SBUs & Brands */
