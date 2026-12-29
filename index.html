@@ -30723,6 +30723,8 @@ async function withdrawOrder(id) {
 /* ---- read-only notice at the top of a page ---- */
 function renderAccessBanner(view) {
   if (!cloudSignedIn()) return '';
+  /* a company address nobody registered: without this the person only sees that their KPIs and approvals are missing */
+  if (isGuest()) return `<div class="access-banner" role="status">${icon('shield', 16)}<span>You are signed in as <strong>${esc(cloud.me.email || cloud.me.name)}</strong>. This address is not on the team list, so you can only look: your own KPIs and approvals are not here. Sign out and use your registered work email, or ask the System Admin to register this address for you.</span></div>`;
   if (view === 'calendar' || view === 'tasks' || view === 'myfn' || view === 'dashboard') {
     const who = cloud.viewing;
     if (who && who !== cloud.me.name) {
