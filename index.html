@@ -14,6 +14,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="AR MMS">
   <script src="pwa.js"></script>
+  <script src="brands.js"></script>
   <style>
 /* =========================================================================
    AKIJ Resource — Marketing Management System (Local Build)
@@ -8722,7 +8723,7 @@ function orgProfileModal(enroll) {
       <button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon('close', 18)}</button>
     </div>
     <div class="modal-body">
-      ${isAdmin() ? `<div class="bu-btns pf-manage"><button type="button" class="btn sm primary" data-action="pf-work" data-id="${esc(e.enroll)}">${icon('edit', 14)}<span>Edit function, team, supervisor, brands</span></button><button type="button" class="btn sm" data-action="pf-add-brand" data-id="${esc(e.enroll)}">${icon('plus', 13)}<span>Add Brand</span></button><button type="button" class="btn sm" data-action="pf-add-sbu" data-id="${esc(e.enroll)}">${icon('plus', 13)}<span>Add SBU</span></button><button type="button" class="btn sm" data-action="pf-access" data-id="${esc(e.enroll)}">What they see</button></div>` : ''}
+      ${isAdmin() ? `<div class="bu-btns pf-manage"><button type="button" class="btn sm primary" data-action="pf-work" data-id="${esc(e.enroll)}">${icon('edit', 14)}<span>Edit function, team, supervisor, brands</span></button><button type="button" class="btn sm" data-action="pf-add-brand" data-id="${esc(e.enroll)}">${icon('plus', 13)}<span>Add SKU</span></button><button type="button" class="btn sm" data-action="pf-add-sbu" data-id="${esc(e.enroll)}">${icon('plus', 13)}<span>Add Brand</span></button><button type="button" class="btn sm" data-action="pf-access" data-id="${esc(e.enroll)}">What they see</button></div>` : ''}
       <dl class="org-pf">
         ${row('Enroll ID', esc(e.enroll) + (e.active === false ? ' ' + badge('Not active', 'neutral') : ''))}
         ${row('Designation', esc(e.designation || jd.designation || ''))}
@@ -9940,8 +9941,8 @@ function sbuForm(sb) {
   const pf = gwPeopleField(o, sb);
   openFormModal({
     title: 'Edit gateway record',
-    subtitle: 'SBU: ' + buOf(sb).name + ' · the people tagged here see the brand, add its files and ask for activation.',
-    fields: [{ name: 'name', label: 'Brand', type: 'text', required: true, full: true }].concat(pf.fields, [
+    subtitle: buLabel(sb) + ' · the people tagged here see it, add its files and ask for activation. Rename it on Brands & SKUs.',
+    fields: [].concat(pf.fields, [
       { name: 'gateway', label: 'Gateway status', type: 'select', required: true, options: Object.keys(GW_STATUS).map(k => ({ value: k, label: GW_STATUS[k].label })), hint: 'Only Active is counted on the Control Tower. You can activate without a request.' },
       { name: 'gate', label: 'Current gate', type: 'select', required: true, options: ['G0', 'G1', 'G2', 'G3', 'G4'].map(g => ({ value: g, label: g + ' — ' + ({ G0: 'Register', G1: 'Plan', G2: 'Evidence', G3: 'Review', G4: 'Renew' })[g] })) },
       { name: 'kpiTemplate', label: 'KPI template', type: 'text', placeholder: 'L1 / N1 / ER / SR / pSoV' },
@@ -9954,8 +9955,6 @@ function sbuForm(sb) {
     submitLabel: 'Save changes',
     onSubmit(v) {
       if (!readLinks(v)) return false;
-      const b = buNameTaken(v.name, sb);
-      if (b) { toast('There is already a brand called ' + b.name + '.', 'warning'); return false; }
       pf.read(v); buEnsure();
       Object.assign(sb, v); gwSettle(sb);
       toast('Gateway record updated.');
@@ -10117,7 +10116,7 @@ function buEnsure() {
 /* sector and revenue SBU belong to the SBU; its brands carry a copy for the gateway, the counts and the coverage rule */
 function buSync(u) { (state.sbus || []).filter(s => s.unitId === u.id).forEach(s => { s.sector = u.sector; s.mlrSbu = u.mlrSbu; }); }
 function buAddBtns() {
-  return gwDecider() ? `<button type="button" class="btn" data-action="add-sbu">${icon('plus', 15)}<span>Add SBU</span></button><button type="button" class="btn primary" data-action="add-brand">${icon('plus', 15)}<span>Add Brand</span></button>` : '';
+  return gwDecider() ? `<button type="button" class="btn" data-action="add-sbu">${icon('plus', 15)}<span>Add Brand</span></button><button type="button" class="btn primary" data-action="add-brand">${icon('plus', 15)}<span>Add SKU</span></button>` : '';
 }
 
 /* the Brand custodians field: profiles by enroll, Brand people on no brand first; the tick box shows everyone else */
@@ -10155,7 +10154,7 @@ async function mlrSbuRows() {
 async function mlrSbuOptions(cur) {
   const rows = await mlrSbuRows(), rev = (rows || []).map(x => ({ value: x.sbu, label: (x.label || x.sbu) + (x.active === false ? ' (hidden)' : '') }));
   if (cur && !rev.some(x => x.value === cur)) rev.push({ value: cur, label: cur });
-  const add = rows && cloudSignedIn() && isAdmin() ? [{ value: '__new', label: '+ Add as a new SBU' }] : [];
+  const add = rows && cloudSignedIn() && isAdmin() ? [{ value: '__new', label: '+ Add this brand there' }] : [];
   return [{ value: '', label: 'Not reported there' }].concat(rev, add);
 }
 function mlrSbuChanged() { const M = window.MLR; if (M) { M.sbus = []; M.loadedFor = ''; M.err = ''; } }
@@ -10177,129 +10176,258 @@ async function mlrSbuUse(value, name) {
 async function mlrSbuDrop(sbu) {
   if (!sbu || !cloudSignedIn() || !isAdmin()) return;
   if ((state.sbus || []).some(x => x.mlrSbu === sbu) || buStored().some(u => u.mlrSbu === sbu)) return;
-  if (!confirm('No SBU reports as "' + sbu + '" in Marketing Led Revenue now.\n\nHide it there too? Its row, also for past months, will no longer show under "Who has reported". Saved reports are kept.')) return;
+  if (!confirm('No brand reports as "' + sbu + '" in Marketing Led Revenue now.\n\nHide it there too? Its row, also for past months, will no longer show under "Who has reported". Saved reports are kept.')) return;
   const r = await cloud.sb.from('mlr_sbus').update({ active: false }).eq('sbu', sbu);
   if (r.error) { toast('Could not hide it: ' + r.error.message, 'danger'); return; }
   mlrSbuChanged(); renderView(); toast(sbu + ' is hidden in Marketing Led Revenue.');
 }
-function buNameTaken(name, self) { return (state.sbus || []).find(s => s !== self && normName(s.name) === normName(name)); }
 function gwNextNo() { const t = (state.sbus || []).map(x => Number(x.no)); let k = 1; while (t.indexOf(k) !== -1) k++; return k; }
 function gwNewBrand(u, v) {
   return Object.assign({ id: uid('sbu'), no: gwNextNo(), unitId: u.id, sector: u.sector, mlrSbu: u.mlrSbu, custodian: '', custodianIds: [], gateway: 'Activate', gate: 'G0', guide: false, icp: false, kb: false, audit: false, kpiTemplate: 'L1 / N1 / ER / SR / pSoV', notes: '' }, v);
 }
 
+/* ---------------- Brands & SKUs: every change is shown with its effects before it is made (brands.js) ---------------- */
+function brDoc() { buEnsure(); return { bizUnits: state.bizUnits, sbus: state.sbus, hiddenBrands: state.hiddenBrands || [] }; }
+function brTry(fn) { try { return fn(); } catch (e) { toast(e.message, 'warning'); return null; } }
+function brLines(before, next) {
+  const d = BR.diff(before, next), who = ids => ids.map(nameOfEnroll).join(', ');
+  return [].concat(
+    d.brandsAdded.map(n => 'New brand: ' + n),
+    d.skusAdded.map(n => 'New SKU: ' + n),
+    d.renamed.map(r => 'Renamed ' + r.kind + ': ' + r.from + ' → ' + r.to),
+    d.moved.map(m => m.name + ' moves from ' + m.from + ' to ' + m.to),
+    d.brandsGone.map(n => d.moved.some(m => m.from === n) ? n + ' is no longer a brand of its own' : 'Brand hidden: ' + n),
+    d.skusGone.map(n => 'No longer a SKU in use: ' + n),
+    d.custodians.filter(c => c.added.length).map(c => 'Custodians added on ' + c.name + ': ' + who(c.added)),
+    d.custodians.filter(c => c.removed.length).map(c => 'Custodians removed from ' + c.name + ': ' + who(c.removed)));
+}
+/* cfg: {title, next, brandId, notes, names, unit, mlr: {value, name}, done} */
+function brPreview(cfg) {
+  const before = brDoc(), d = BR.diff(before, cfg.next), lines = brLines(before, cfg.next).concat(cfg.notes || []);
+  const old = d.renamed.length || d.moved.length;
+  $('#modalRoot').innerHTML = `
+    <div class="modal-overlay" data-modal-overlay>
+      <div class="modal" role="dialog" aria-modal="true">
+        <div class="modal-head"><div><h2>${esc(cfg.title)}</h2></div><button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon('close', 18)}</button></div>
+        <div class="modal-body">
+          <h4>What changes</h4>
+          <ul>${(lines.length ? lines : ['Details only. No brand, SKU or custodian changes.']).map(l => `<li>${esc(l)}</li>`).join('')}</ul>
+          <h4 class="mt-16">Where it is used now</h4>
+          <div id="brImpact" class="muted">Counting…</div>
+          ${old ? '<p class="cell-sub mt-8">Records already saved under the old name or brand are not rewritten in this stage.</p>' : ''}
+        </div>
+        <div class="modal-foot"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="button" class="btn primary" id="confirmBtn">Confirm change</button></div>
+      </div>
+    </div>`;
+  document.body.classList.add('modal-open');
+  brImpact(cfg);
+  $('#confirmBtn').addEventListener('click', () => { closeModal(); brApply(cfg); });
+}
+async function brImpact(cfg) {
+  const box = $('#brImpact'), say = html => { if (box && box.isConnected) box.innerHTML = html; };
+  const names = (cfg.names || []).filter(Boolean);
+  if (!names.length) { say('Nothing saved can use a new name yet.'); return; }
+  if (!cloudSignedIn()) { say('Sign in to count the saved records.'); return; }
+  let r;
+  try { r = await cloud.sb.rpc('brand_impact', { p_names: names, p_unit: cfg.unit || '' }); } catch (e) { r = { error: e }; }
+  if (r.error) { say('The records could not be counted. Run supabase/brands_skus.sql in Supabase first.'); return; }
+  const used = (r.data || []).filter(x => Number(x.records) > 0);
+  say(used.length ? `<ul>${used.map(x => `<li>${esc(x.place)}: <strong>${Number(x.records)}</strong></li>`).join('')}</ul>` : `Nothing saved uses ${esc(names.join(', '))} yet.`);
+}
+async function brApply(cfg) {
+  if (!gwDecider()) return;
+  const next = cfg.next, unit = next.bizUnits.find(x => x.id === cfg.brandId);
+  if (cfg.mlr && unit) {   /* a new or hidden row in Marketing Led Revenue is made only now */
+    try { unit.mlrSbu = await mlrSbuUse(cfg.mlr.value, cfg.mlr.name); }
+    catch (e) { toast('Nothing was changed: ' + (e.message || e), 'danger'); return; }
+    next.sbus.filter(x => x.unitId === unit.id).forEach(x => { x.mlrSbu = unit.mlrSbu; });
+  }
+  const left = buStored().map(x => x.mlrSbu).filter(Boolean);
+  state.bizUnits = next.bizUnits; state.sbus = next.sbus; state.hiddenBrands = next.hiddenBrands;
+  toast(cfg.done || 'Saved.'); save(); renderView();
+  for (const sbu of left.filter((x, i) => left.indexOf(x) === i && !state.bizUnits.some(u => u.mlrSbu === x))) await mlrSbuDrop(sbu);
+}
+function brNames(brandId) { return [(state.bizUnits.find(x => x.id === brandId) || {}).name].concat(buBrands(brandId).map(x => x.name)).filter((n, i, a) => n && a.indexOf(n) === i); }
+function brUnit(brandId) { return (state.bizUnits.find(x => x.id === brandId) || {}).mlrSbu || ''; }
+
+/* the Brand Profile: every field is optional */
+const BRAND_PROFILE = [['tagline', 'Tagline'], ['launched', 'Launched (year)'], ['products', 'Products and services', 1], ['audience', 'Target customers', 1], ['positioning', 'Positioning / brand promise', 1], ['competitors', 'Main competitors', 1], ['website', 'Website'], ['social', 'Social media page'], ['about', 'About the brand', 1]];
+function brProfileFields() { return BRAND_PROFILE.map(([k, l, long]) => long ? { name: 'p_' + k, label: l + ' (optional)', type: 'textarea', full: true, rows: 2 } : { name: 'p_' + k, label: l + ' (optional)', type: 'text' }); }
+function brProfileValues(P) { return BRAND_PROFILE.reduce((m, f) => { m['p_' + f[0]] = (P || {})[f[0]] || ''; return m; }, {}); }
+function brProfileRead(v) {
+  const out = {};
+  for (const k of ['website', 'social']) if (v['p_' + k] && !/^https?:\/\//i.test(v['p_' + k])) v['p_' + k] = 'https://' + v['p_' + k];
+  BRAND_PROFILE.forEach(([k]) => { if (v['p_' + k]) out[k] = v['p_' + k]; });
+  return out;
+}
+
+/* add or edit a brand. A brand with no SKU also carries its custodians here. */
 async function buForm(id, person) {
-  const u = id ? buList().find(x => x.id === id) : null;
+  if (!gwDecider()) return;
+  const doc = brDoc(), u = id ? state.bizUnits.find(x => x.id === id) : null;
   if (id && !u) return;
+  const own = u ? BR.own(doc, u.id) : null;
   const o = u || { name: '', full: '', sector: SECTOR_OPTIONS[0], mlrSbu: '' };
-  const revs = await mlrSbuOptions(o.mlrSbu), pf = u ? null : gwPeopleField(person ? { custodianIds: [person] } : {}, null);
-  let busy = false;
+  const revs = await mlrSbuOptions(o.mlrSbu);
+  const pf = !u || own ? gwPeopleField(own || (person ? { custodianIds: [person] } : {}), own) : null;
   openFormModal({
-    title: u ? 'Edit SBU' : 'Add SBU',
-    subtitle: u ? 'The sector and revenue SBU apply to all its brands.' : 'The SBU starts with one brand. Use Add Brand if it holds more.',
+    title: u ? 'Edit Brand — ' + u.name : 'Add Brand', size: 'lg',
+    subtitle: u && !own ? 'This brand has SKUs: each SKU has its own custodians.' : 'A brand without SKUs has its own custodians. Add SKUs later if it needs them.',
     fields: [
-      { name: 'name', label: 'SBU short name', type: 'text', required: true, placeholder: 'e.g. ACCL' },
+      { name: 'name', label: 'Brand name', type: 'text', required: true, placeholder: 'e.g. Automobile' },
       { name: 'full', label: 'Full company name (optional)', type: 'text' },
       { name: 'sector', label: 'Sector', type: 'select', required: true, options: SECTOR_OPTIONS.map(v => ({ value: v, label: v })) },
-      { name: 'mlrSbu', label: 'SBU in Marketing Led Revenue', type: 'select', options: revs, hint: 'Choose "Add as a new SBU" if it is not in the list; it uses the SBU short name. Custodians you tag on its brands get this SBU there; people you remove lose it.' }
-    ].concat(u ? [] : [{ name: 'brand', label: 'First brand (leave empty if it has the same name as the SBU)', type: 'text', full: true }], u ? [] : pf.fields),
-    values: Object.assign({}, o, pf ? pf.values : {}, { brand: '' }),
-    submitLabel: u ? 'Save changes' : 'Add SBU',
+      { name: 'mlrSbu', label: 'Brand in Marketing Led Revenue', type: 'select', options: revs, hint: 'Choose "Add this brand there" if it is not in the list. Its custodians get it there; people you remove lose it.' }
+    ].concat(pf ? pf.fields : [], brProfileFields()),
+    values: Object.assign({}, o, pf ? pf.values : {}, brProfileValues(own ? own.profile : o.profile)),
+    submitLabel: 'Review change',
     onSubmit(v) {
-      if (busy) return false;
-      const twin = buList().find(x => (!u || x.id !== u.id) && normName(x.name) === normName(v.name));
-      if (twin) { toast('There is already an SBU called ' + twin.name + '.', 'warning'); return false; }
-      const only = u ? buBrands(u.id) : [], follows = only.length === 1 && normName(only[0].name) === normName(u.name);
-      const brand = v.brand || v.name, clash = u ? follows && buNameTaken(v.name, only[0]) : buNameTaken(brand);
-      if (clash) { toast('There is already a brand called ' + clash.name + '.', 'warning'); return false; }
-      const old = u ? u.mlrSbu : '';
-      const store = sbu => {
-        const data = { name: v.name, full: v.full, sector: v.sector, mlrSbu: sbu };
-        buEnsure();
-        if (u) {
-          const rec = state.bizUnits.find(x => x.id === u.id);
-          /* an SBU with one brand of the same name: the brand follows a new name */
-          if (follows) buBrands(rec.id)[0].name = v.name;
-          Object.assign(rec, data); buSync(rec);
-          toast('SBU updated.');
-        } else {
-          pf.read(v);
-          const rec = Object.assign({ id: uid('bu') }, data);
-          state.bizUnits.push(rec);
-          state.sbus.push(gwNewBrand(rec, { name: brand, custodianIds: v.custodianIds, custodian: v.custodian }));
-          toast(v.name + ' added with the brand ' + brand + '.');
+      const profile = brProfileRead(v), old = o.mlrSbu || '', pick = v.mlrSbu;
+      const data = { full: v.full, sector: v.sector, mlrSbu: pick === '__new' ? v.name : pick };
+      if (pf) pf.read(v);
+      const brandId = u ? u.id : uid('bu');
+      const next = brTry(() => {
+        if (!u) {
+          const unit = Object.assign({ id: brandId, name: v.name.trim(), profile }, data);
+          return BR.addBrand(doc, unit, gwNewBrand(unit, { name: unit.name, custodianIds: v.custodianIds, custodian: v.custodian, profile }));
         }
-        save(); renderView();
-        if (old && old !== sbu) mlrSbuDrop(old);
-      };
-      /* nothing to write in Marketing Led Revenue: save at once */
-      if (!v.mlrSbu || v.mlrSbu === old) { store(v.mlrSbu); return true; }
-      busy = true;
-      const open = modalState;
-      mlrSbuUse(v.mlrSbu, v.name).then(sbu => { if (modalState !== open) return; store(sbu); closeModal(); })
-        .catch(e => toast('Could not save: ' + (e.message || e), 'danger')).finally(() => { busy = false; });
-      return false;
+        const n = v.name === u.name ? BR.normal(doc) : BR.rename(doc, 'brand', u.id, v.name);
+        const unit = n.bizUnits.find(x => x.id === u.id);
+        Object.assign(unit, data);
+        if (own) Object.assign(n.sbus.find(x => x.id === own.id), { custodianIds: v.custodianIds, custodian: v.custodian, profile });
+        else unit.profile = profile;
+        n.sbus.filter(x => x.unitId === u.id).forEach(x => { x.sector = unit.sector; x.mlrSbu = unit.mlrSbu; });
+        return n;
+      });
+      if (!next) return false;
+      const link = data.mlrSbu !== old;
+      setTimeout(() => brPreview({
+        title: u ? 'Edit ' + u.name : 'Add ' + v.name, next, brandId, unit: old,
+        names: u ? brNames(u.id) : [],
+        notes: link ? ['In Marketing Led Revenue: ' + (data.mlrSbu ? 'reports as ' + data.mlrSbu : 'not reported') + (old ? ' (was ' + old + ')' : '')] : [],
+        mlr: link && pick ? { value: pick, name: v.name } : null,
+        done: u ? 'Brand updated.' : v.name + ' added.'
+      }), 0);
     }
   });
   if (pf) pf.wire();
 }
 
-/* the Brand Profile: every field is optional */
-const BRAND_PROFILE = [['tagline', 'Tagline'], ['launched', 'Launched (year)'], ['products', 'Products and services', 1], ['audience', 'Target customers', 1], ['positioning', 'Positioning / brand promise', 1], ['competitors', 'Main competitors', 1], ['website', 'Website'], ['social', 'Social media page'], ['about', 'About the brand', 1]];
-function brandForm(s, unitId, person) {
-  if (!s && !buList().length) { toast('Add an SBU first.', 'warning'); return; }
-  const o = s || { name: '', profile: {}, custodianIds: person ? [person] : [] }, pf = gwPeopleField(o, s), P = o.profile || {};
+/* add or edit a SKU */
+function brandForm(s, brandId, person) {
+  if (!gwDecider()) return;
+  const doc = brDoc();
+  if (!state.bizUnits.length) { toast('Add a brand first.', 'warning'); return; }
+  if (s && BR.own(doc, s.unitId) && normName(s.name) === normName(buOf(s).name)) { buForm(s.unitId); return; }
+  const o = s || { name: '', profile: {}, custodianIds: person ? [person] : [] }, pf = gwPeopleField(o, s);
   openFormModal({
-    title: s ? 'Brand Profile — ' + s.name : 'Add Brand', size: 'lg',
-    subtitle: s ? 'The gateway status, files and notes are on the Brand Custodian Gateway.' : 'The brand gets its own custodians, profile and gateway record.',
-    fields: [
-      { name: 'unitId', label: 'SBU', type: 'select', required: true, options: (s ? [] : [{ value: '', label: 'Choose the SBU…' }]).concat(buList().map(u => ({ value: u.id, label: u.full && u.full !== u.name ? u.name + ' · ' + u.full : u.name }))) },
-      { name: 'name', label: 'Brand name', type: 'text', required: true }
-    ].concat(pf.fields, BRAND_PROFILE.map(([k, l, long]) => long ? { name: 'p_' + k, label: l + ' (optional)', type: 'textarea', full: true, rows: 2 } : { name: 'p_' + k, label: l + ' (optional)', type: 'text' })),
-    values: Object.assign({ name: o.name, unitId: s ? buOf(s).id : unitId || '' }, pf.values, BRAND_PROFILE.reduce((m, f) => { m['p_' + f[0]] = P[f[0]] || ''; return m; }, {})),
-    submitLabel: s ? 'Save changes' : 'Add Brand',
+    title: s ? 'Edit SKU — ' + s.name : 'Add SKU', size: 'lg',
+    subtitle: 'A SKU has its own custodians and gateway record.',
+    fields: (s ? [] : [{ name: 'unitId', label: 'Brand', type: 'select', required: true, options: [{ value: '', label: 'Choose the brand…' }].concat(state.bizUnits.map(u => ({ value: u.id, label: u.name }))) }])
+      .concat([{ name: 'name', label: 'SKU name', type: 'text', required: true }], pf.fields, brProfileFields()),
+    values: Object.assign({ name: o.name, unitId: brandId || '' }, pf.values, brProfileValues(o.profile)),
+    submitLabel: 'Review change',
     onSubmit(v) {
-      const b = buNameTaken(v.name, s);
-      if (b) { toast('There is already a brand called ' + b.name + '.', 'warning'); return false; }
-      for (const k of ['website', 'social']) if (v['p_' + k] && !/^https?:\/\//i.test(v['p_' + k])) v['p_' + k] = 'https://' + v['p_' + k];
-      const profile = {};
-      BRAND_PROFILE.forEach(([k]) => { if (v['p_' + k]) profile[k] = v['p_' + k]; });
-      pf.read(v); buEnsure();
-      const u = state.bizUnits.find(x => x.id === v.unitId), data = { name: v.name, unitId: u.id, custodianIds: v.custodianIds, custodian: v.custodian, profile };
-      if (s) { Object.assign(s, data, { sector: u.sector, mlrSbu: u.mlrSbu }); toast('Brand Profile saved.'); }
-      else { state.sbus.push(gwNewBrand(u, data)); toast(v.name + ' added to ' + u.name + '.'); }
-      save(); renderView();
+      const profile = brProfileRead(v), unitId = s ? s.unitId : v.unitId;
+      const unit = state.bizUnits.find(x => x.id === unitId);
+      pf.read(v);
+      const first = !s && BR.own(doc, unitId);
+      const next = brTry(() => {
+        if (!s) return BR.addSku(doc, unitId, gwNewBrand(unit, { name: v.name.trim(), custodianIds: v.custodianIds, custodian: v.custodian, profile }));
+        const n = v.name === s.name ? BR.normal(doc) : BR.rename(doc, 'sku', s.id, v.name);
+        Object.assign(n.sbus.find(x => x.id === s.id), { custodianIds: v.custodianIds, custodian: v.custodian, profile });
+        return n;
+      });
+      if (!next) return false;
+      setTimeout(() => brPreview({
+        title: s ? 'Edit ' + s.name : 'Add SKU ' + v.name + ' to ' + unit.name, next, brandId: unitId, unit: unit.mlrSbu,
+        names: s ? [s.name] : first ? [unit.name] : [],
+        notes: first ? [v.name + ' is the first SKU of ' + unit.name + ': the custodians, gateway status and files of ' + unit.name + ' move to it. Add custodians for the other SKUs after this.'] : [],
+        done: s ? 'SKU updated.' : v.name + ' added to ' + unit.name + '.'
+      }), 0);
     }
   });
   pf.wire();
 }
-function buDelete(id) {
-  const u = buList().find(x => x.id === id);
+
+function brMoveForm(id) {
+  if (!gwDecider()) return;
+  const doc = brDoc(), u = state.bizUnits.find(x => x.id === id);
   if (!u) return;
-  const n = buBrands(id).length;
-  if (n) { toast(u.name + ' still has ' + n + ' brand' + (n === 1 ? '' : 's') + '. Move or delete ' + (n === 1 ? 'it' : 'them') + ' first.', 'warning'); return; }
-  askDelete('SBU', u.name, () => { state.bizUnits = buStored().filter(x => x.id !== id); setTimeout(() => mlrSbuDrop(u.mlrSbu), 0); });
+  openFormModal({
+    title: 'Move ' + u.name + ' under a brand', subtitle: u.name + ' becomes a SKU of the brand you choose. Its ID, custodians and files stay.', submitLabel: 'Review change',
+    fields: [{ name: 'target', label: 'Brand', type: 'select', required: true, options: [{ value: '', label: 'Choose the brand…' }].concat(state.bizUnits.filter(x => x.id !== id).map(x => ({ value: x.id, label: x.name }))) }],
+    values: { target: '' },
+    onSubmit(v) {
+      const t = state.bizUnits.find(x => x.id === v.target), next = brTry(() => BR.moveUnder(doc, id, v.target));
+      if (!next) return false;
+      const after = next.bizUnits.find(x => x.id === t.id).mlrSbu || '', notes = [];
+      if (BR.own(doc, t.id)) notes.push('Anything ' + t.name + ' holds itself (custodians, files) goes to ' + u.name + ', its first SKU.');
+      if ((u.mlrSbu || after) && u.mlrSbu !== after) notes.push('In Marketing Led Revenue: ' + u.name + ' was ' + (u.mlrSbu || 'not reported') + '; as a SKU of ' + t.name + ' it is ' + (after || 'not reported') + '.');
+      setTimeout(() => brPreview({ title: 'Move ' + u.name + ' under ' + t.name, next, brandId: t.id, unit: u.mlrSbu, names: [u.name], notes, done: u.name + ' is now a SKU of ' + t.name + '.' }), 0);
+    }
+  });
+}
+function brMoveOut(id) {
+  if (!gwDecider()) return;
+  const doc = brDoc(), s = state.sbus.find(x => x.id === id);
+  if (!s) return;
+  const from = buOf(s), next = brTry(() => BR.moveOut(doc, id, uid('bu'), uid('sbu')));
+  if (next) brPreview({ title: 'Make ' + s.name + ' a brand of its own', next, unit: from.mlrSbu, names: [s.name], notes: from.mlrSbu ? ['It starts as not reported in Marketing Led Revenue. Edit the brand to link it.'] : [], done: s.name + ' is now a brand.' });
+}
+function brHideSku(id) {
+  if (!gwDecider()) return;
+  const doc = brDoc(), s = state.sbus.find(x => x.id === id);
+  if (!s) return;
+  if (normName(s.name) === normName(buOf(s).name) && BR.own(doc, s.unitId)) { buDelete(s.unitId); return; }
+  const next = brTry(() => BR.hide(doc, 'sku', id, uid('sbu')));
+  if (next) brPreview({ title: 'Hide ' + s.name, next, unit: brUnit(s.unitId), names: [s.name], notes: ['Its history is kept. You can show it again.'], done: s.name + ' is hidden.' });
+}
+function buDelete(id) {
+  if (!gwDecider()) return;
+  const doc = brDoc(), u = state.bizUnits.find(x => x.id === id);
+  if (!u) return;
+  const next = brTry(() => BR.hide(doc, 'brand', id));
+  if (next) brPreview({ title: 'Hide ' + u.name, next, unit: u.mlrSbu, names: brNames(id), notes: ['Its history is kept. You can show it again.'], done: u.name + ' is hidden.' });
+}
+function brShow(id) {
+  if (!gwDecider()) return;
+  const doc = brDoc(), h = doc.hiddenBrands.find(x => x.id === id);
+  if (!h) return;
+  const name = h.kind === 'brand' ? h.brand.name : h.records[0].name, next = brTry(() => BR.show(doc, id));
+  if (next) brPreview({ title: 'Show ' + name + ' again', next, names: [], done: name + ' is shown again.' });
 }
 
-/* Brand / Portfolio Management → SBUs & Brands */
+/* Brand / Portfolio Management → Brands & SKUs */
 function renderBrands() {
   const own = gwLimited(), admin = gwDecider(), list = gwVisible(state.sbus), q = F('brands.q').toLowerCase();
-  const units = own ? buList(list) : buList(), all = units.map(u => ({ u, b: buBrands(u.id, list) }));
+  const units = own ? buList(list) : buList();
+  const all = units.map(u => { const b = buBrands(u.id, list), r = buBrands(u.id); return { u, b, solo: r.length === 1 && normName(r[0].name) === normName(u.name) }; });
   const shown = all.filter(x => !q || [x.u.name, x.u.full, x.u.sector].concat(...x.b.map(s => [s.name, s.custodian].concat(Object.values(s.profile || {})))).join(' ').toLowerCase().includes(q));
-  const brand = s => {
-    const P = s.profile || {}, st = GW_STATUS[s.gateway] || GW_STATUS.Activate, has = BRAND_PROFILE.filter(f => P[f[0]]);
+  const profile = (P, empty) => {
+    const has = BRAND_PROFILE.filter(f => P[f[0]] && f[0] !== 'tagline');
+    return has.length ? `<dl class="bu-pf">${has.map(f => `<div><dt>${esc(f[1])}</dt><dd>${linkify(P[f[0]])}</dd></div>`).join('')}</dl>` : empty ? `<p class="muted small mt-8">${empty}</p>` : '';
+  };
+  const act = (action, id, label) => `<button type="button" class="btn sm" data-action="${action}" data-id="${esc(id)}">${label}</button>`;
+  const record = (s, solo) => {
+    const P = s.profile || {}, st = GW_STATUS[s.gateway] || GW_STATUS.Activate;
     return `<div class="bu-brand">
-      <div class="bu-brand-h"><div><h4>${esc(s.name)}</h4>${P.tagline ? `<p class="cell-sub">${esc(P.tagline)}</p>` : ''}</div><div class="bu-acts">${badge('Gateway: ' + st.label, st.tone)}${admin ? iconBtn('edit-brand', s.id, 'edit', 'Edit Brand Profile of ' + s.name) + iconBtn('delete-sbu', s.id, 'trash', 'Delete brand ' + s.name, 'danger-hover') : ''}</div></div>
+      <div class="bu-brand-h"><div>${solo ? '' : `<h4>${esc(s.name)}</h4>`}${P.tagline ? `<p class="cell-sub">${esc(P.tagline)}</p>` : ''}</div><div class="bu-acts">${badge('Gateway: ' + st.label, st.tone)}${admin && !solo ? iconBtn('edit-brand', s.id, 'edit', 'Edit SKU ' + s.name) + act('bu-move-out', s.id, 'Make it a brand') + act('sku-hide', s.id, 'Hide') : ''}</div></div>
       <div class="cell-sub">Brand custodian${gwIds(s).length === 1 ? '' : 's'}</div>${gwIds(s).length ? gwPeopleHtml(s) : '<span class="muted">None tagged yet</span>'}
-      ${has.length ? `<dl class="bu-pf">${has.filter(f => f[0] !== 'tagline').map(f => `<div><dt>${esc(f[1])}</dt><dd>${linkify(P[f[0]])}</dd></div>`).join('')}</dl>` : `<p class="muted small mt-8">${admin ? 'Brand Profile is empty. Use the pencil to fill it.' : 'The System Admin has not filled the Brand Profile yet.'}</p>`}
+      ${profile(P, admin ? 'The profile is empty. Use the pencil to fill it.' : 'No profile yet.')}
     </div>`;
   };
+  const card = ({ u, b, solo }) => `<section class="card mt-16"><div class="card-head"><div><h3>${esc(u.name)}</h3><p class="card-sub">${esc([u.full !== u.name && u.full, u.sector, solo ? 'No SKU' : b.length + ' SKU' + (b.length === 1 ? '' : 's')].filter(Boolean).join(' · '))}</p></div>
+      ${admin ? `<div class="bu-acts"><button type="button" class="btn sm" data-action="add-brand" data-id="${esc(u.id)}">${icon('plus', 13)}<span>Add SKU</span></button>${iconBtn('edit-unit', u.id, 'edit', 'Edit brand ' + u.name)}${solo ? act('bu-move', u.id, 'Move under a brand') : ''}${act('delete-unit', u.id, 'Hide')}</div>` : ''}</div>
+      ${solo ? '' : profile(u.profile || {})}
+      ${b.length ? `<div class="bu-brands">${b.map(s => record(s, solo)).join('')}</div>` : '<p class="muted">No record yet. Add a SKU, or hide the brand.</p>'}</section>`;
+  const hidden = admin ? (state.hiddenBrands || []) : [];
+  const total = all.reduce((n, x) => n + (x.solo ? 0 : x.b.length), 0);
   return `
-    ${pageHead('Brand / Portfolio Management', 'SBUs & Brands', own ? 'The brands you or your direct reports are custodian of.' : units.length + ' SBUs · ' + list.length + ' brands. An SBU usually holds one brand; some hold several, each with its own custodians.', admin ? `<div class="bu-btns">${buAddBtns()}</div>` : '')}
-    ${own ? '' : `<div class="toolbar">${searchInput('brands.q', 'Search SBUs, brands, custodians…')}</div>`}
-    ${shown.map(({ u, b }) => `<section class="card mt-16"><div class="card-head"><div><h3>${esc(u.name)}</h3><p class="card-sub">${esc([u.full !== u.name && u.full, u.sector, b.length + ' brand' + (b.length === 1 ? '' : 's')].filter(Boolean).join(' · '))}</p></div>
-      ${admin ? `<div class="bu-acts"><button type="button" class="btn sm" data-action="add-brand" data-id="${esc(u.id)}">${icon('plus', 13)}<span>Add Brand</span></button>${iconBtn('edit-unit', u.id, 'edit', 'Edit SBU ' + u.name)}${iconBtn('delete-unit', u.id, 'trash', 'Delete SBU ' + u.name, 'danger-hover')}</div>` : ''}</div>
-      ${b.length ? `<div class="bu-brands">${b.map(brand).join('')}</div>` : '<p class="muted">No brand yet.</p>'}</section>`).join('') || `<div class="card mt-16">${own ? emptyState('building', 'No brand is linked to you yet', 'Ask the System Admin to tag you on your brand.') : emptyState('building', 'Nothing found', 'Change the search, or add an SBU.')}</div>`}`;
+    ${pageHead('Brand / Portfolio Management', 'Brands & SKUs', own ? 'The brands you or your direct reports are custodian of.' : units.length + ' brands · ' + total + (total === 1 ? ' SKU' : ' SKUs') + '. A brand without SKUs has its own custodians; a brand with SKUs has custodians on each SKU.', admin ? buAddBtns() : '')}
+    ${own ? '' : `<div class="toolbar">${searchInput('brands.q', 'Search brands, SKUs, custodians…')}</div>`}
+    ${shown.map(card).join('') || `<div class="card mt-16">${own ? emptyState('building', 'No brand is linked to you yet', 'Ask the System Admin to tag you as its custodian.') : emptyState('building', 'Nothing matches', 'Try another word.')}</div>`}
+    ${hidden.length ? `<section class="card mt-16"><div class="card-head"><div><h3>Hidden</h3><p class="card-sub">Kept with their history. Not shown anywhere else.</p></div></div>${hidden.map(h => `<div class="bu-brand-h"><div>${esc(h.kind === 'brand' ? 'Brand: ' + h.brand.name : 'SKU: ' + h.records[0].name)}</div>${act('bu-show', h.id, 'Show again')}</div>`).join('')}</section>` : ''}`;
 }
 
 /* ---------------- Admin Panel → SBU & Brand Access: who sees which SBU and brand ----------------
@@ -10483,7 +10611,7 @@ function renderGateway() {
       <td class="nowrap">${GW_FILES.map(f => evChip(f[2], s[f[0]], s[f[1]])).join(' ')}</td>
       <td class="right nowrap">
         ${own || gwDecider() ? iconBtn('edit-sbu', s.id, 'edit', own ? 'Add file links' : 'Edit gateway record') : ''}
-        ${!gwDecider() ? '' : iconBtn('delete-sbu', s.id, 'trash', 'Delete gateway record', 'danger-hover')}
+        ${!gwDecider() ? '' : iconBtn('delete-sbu', s.id, 'trash', 'Hide ' + s.name, 'danger-hover')}
       </td>
     </tr>`;
   }).join('');
@@ -13035,7 +13163,7 @@ function reportsTo(e, boss) { const k = boss ? perfNameKey(boss.name) : ''; retu
 /* Sections each function owns elsewhere in the app (shown under the function in the sidebar). */
 const FN_SECTIONS = {
   sp: [['fn-sp/workregister', 'Work Register', 'folder']],   /* Objectives & Risks and System Overview are hidden; Process Architecture is a tab on the Strategic Planning page */
-  brand: [['brands', 'SBUs & Brands', 'building'], ['gateway', 'Brand Custodian Gateway', 'shield'], ['demarc', 'Demarcation Register', 'target'], ['campaigns', 'Campaign Register', 'send'], ['offers', 'Commission / Trade Offer / Offer', 'flag']],
+  brand: [['brands', 'Brands & SKUs', 'building'], ['gateway', 'Brand Custodian Gateway', 'shield'], ['demarc', 'Demarcation Register', 'target'], ['campaigns', 'Campaign Register', 'send'], ['offers', 'Commission / Trade Offer / Offer', 'flag']],
   pr: [['pipeline', 'PR Pipeline', 'send'], ['coverage', 'Coverage & Sentiment', 'activity'], ['crisis', 'Crisis Center', 'alert'], ['stakeholders', 'Stakeholders & Media', 'users'], ['registry', 'Award Registry', 'trophy'], ['tracker', 'Award Tracker', 'flag']]
 };
 
@@ -15144,7 +15272,7 @@ const VIEWS = {
   framework: { title: 'System Overview', render: renderFramework },
   processes: { title: 'Process Architecture', render: () => { ui.tabs.admin = 'process'; return renderAdminPanel(); } },
   gateway: { title: 'Brand Custodian Gateway', render: renderGateway },
-  brands: { title: 'SBUs & Brands', render: renderBrands },
+  brands: { title: 'Brands & SKUs', render: renderBrands },
   campaigns: { title: 'Campaign & Scheme Register', render: renderCampaigns },
   pipeline: { title: 'PR Pipeline', render: renderPipeline },
   coverage: { title: 'Coverage & Sentiment Log', render: renderCoverage },
@@ -16233,6 +16361,10 @@ function handleAction(action, id, el) {
     case 'delete-unit': if (gwDecider()) buDelete(id); return;
     case 'add-brand': if (gwMayEdit(null) && gwDecider()) brandForm(null, id); return;
     case 'edit-brand': { const sb = find(state.sbus); if (sb && gwDecider()) brandForm(sb); return; }
+    case 'bu-move': brMoveForm(id); return;
+    case 'bu-move-out': brMoveOut(id); return;
+    case 'sku-hide': brHideSku(id); return;
+    case 'bu-show': brShow(id); return;
     case 'acc-team': ui.filters['access.team'] = id; renderView(); return;
     case 'acc-clear': ui.filters['access.person'] = ''; ui.filters['access.sbu'] = ''; renderView(); return;
     case 'edit-sbu': { const sb = find(state.sbus); if (sb && gwMayEdit(sb) && (gwLimited() || gwDecider())) sbuForm(sb); return; }
@@ -16244,7 +16376,7 @@ function handleAction(action, id, el) {
     case 'pf-photo-pick': { const f = $('#pfPhoto'); if (f) f.click(); return; }
     case 'pf-photo-del': photoSave(id, null); return;
     case 'pf-calendar': closeModal(); location.hash = '#/calendar'; selectProfile(el.dataset.name); return;
-    case 'delete-sbu': { const sb = find(state.sbus); if (sb && gwMayEdit(gwLimited() ? null : sb)) askDelete('brand', sb.name, () => { buEnsure(); state.sbus = state.sbus.filter(x => x.id !== id); }); return; }
+    case 'delete-sbu': { const sb = find(state.sbus); if (sb && gwDecider()) brHideSku(sb.id); return; }
     case 'add-campaign': campaignForm(null); return;
     case 'edit-campaign': { const cm = find(state.campaigns); if (cm) campaignForm(cm); return; }
     case 'delete-campaign': { const cm = find(state.campaigns); if (cm) askDelete('campaign / scheme', cm.name, () => { state.campaigns = state.campaigns.filter(x => x.id !== id); }); return; }
@@ -28930,7 +29062,7 @@ const CLOUD_DOCS = {
   reference:  { fn: null,    label: 'Reference (holidays, glossary)', keys: ['glossary', 'holidays'] },
   martech:    { fn: null,    label: 'MarTech Stack', keys: ['martech'] },
   pr:         { fn: 'pr',    label: 'PR & Media registers', keys: ['levels', 'providers', 'awardTasks', 'awards', 'submissions', 'winloss', 'releases', 'coverage', 'incidents', 'spokespeople', 'statements', 'drills', 'stakeholders', 'media'] },
-  brand:      { fn: 'brand', label: 'Brand registers (gateway, campaigns)', keys: ['sbus', 'bizUnits', 'campaigns', 'checklist'] },
+  brand:      { fn: 'brand', label: 'Brand registers (gateway, campaigns)', keys: ['sbus', 'bizUnits', 'hiddenBrands', 'campaigns', 'checklist'] },
   orgchart:   { fn: 'sp',    label: 'Organogram', keys: ['orgChart'] },   /* People Management; the System Admin changes it */
   workregister: { fn: 'sp',  label: 'Work Register', keys: ['workRegister'] }   /* Strategic Planning & Analysis work cards and their links */
 };
