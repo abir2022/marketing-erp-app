@@ -1774,6 +1774,8 @@ body.org-dnd, body.org-dnd * { cursor: grabbing !important; user-select: none; }
 .bu-brand-h h4 { margin: 0; font-size: 15px; }
 .bu-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .pf-manage { margin-bottom: 16px; }
+.pf-dl { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-bottom: 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+.pf-dl label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; } .pf-dl p { flex-basis: 100%; margin: 0; }
 .bu-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .bu-pf { margin: 12px 0 0; display: grid; gap: 8px; }
 .bu-pf dt { font-size: 12px; color: var(--text-3); }
@@ -8731,6 +8733,7 @@ function orgProfileModal(enroll) {
     </div>
     <div class="modal-body">
       ${isAdmin() ? `<div class="bu-btns pf-manage"><button type="button" class="btn sm primary" data-action="pf-work" data-id="${esc(e.enroll)}">${icon('edit', 14)}<span>Edit function, team, supervisor, brands</span></button><button type="button" class="btn sm" data-action="pf-add-brand" data-id="${esc(e.enroll)}">${icon('plus', 13)}<span>Add SKU</span></button><button type="button" class="btn sm" data-action="pf-add-sbu" data-id="${esc(e.enroll)}">${icon('plus', 13)}<span>Add Brand</span></button><button type="button" class="btn sm" data-action="pf-access" data-id="${esc(e.enroll)}">What they see</button></div>` : ''}
+      ${(near || mine) && !isGuest() && rosterBy('enroll', e.enroll) && window.PROFILECV ? PROFILECV.row(e.enroll) : ''}
       <dl class="org-pf">
         ${row('Enroll ID', esc(e.enroll) + (e.active === false ? ' ' + badge('Not active', 'neutral') : ''))}
         ${row('Designation', esc(e.designation || jd.designation || ''))}
@@ -31369,6 +31372,7 @@ if (document.readyState === 'loading') {
   <script src="evidence.js"></script>
   <script src="kpi.js"></script>
   <script src="kpiscore.js"></script>
+  <script src="profilecv.js"></script>
   <script src="requests.js"></script>
   <script src="maya/files.js"></script>
   <script src="maya/feed.js"></script>
