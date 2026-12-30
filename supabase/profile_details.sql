@@ -3,7 +3,8 @@
 --
 -- Read: the person, their supervisor, their team, Strategic Planning,
 --       oversight / leadership and the System Admin (the same people the app shows it to).
--- Write: the System Admin only.
+-- Write: the person's own, and the System Admin everyone's. Only the System Admin can delete a record.
+--        The audit log keeps who changed it and when.
 create table if not exists public.employee_details (
   enroll          text primary key references public.employees(enroll) on update cascade on delete cascade,
   role_profile    text check (char_length(role_profile) <= 20000),
@@ -30,11 +31,18 @@ create policy ed_read on public.employee_details for select to authenticated usi
   (select app.my_enroll()) not like 'guest:%' and (
     enroll = (select app.my_enroll()) or (select app.sees_all()) or (select app.my_fn()) = 'sp'
     or app.on_my_team(enroll) or app.is_supervisor_of(enroll)));
-create policy ed_insert on public.employee_details for insert to authenticated with check ((select app.my_role()) = 'admin');
+create policy ed_insert on public.employee_details for insert to authenticated with check (
+  (select app.my_role()) = 'admin' or (enroll = (select app.my_enroll()) and (select app.my_enroll()) not like 'guest:%'));
 create policy ed_update on public.employee_details for update to authenticated
-  using ((select app.my_role()) = 'admin') with check ((select app.my_role()) = 'admin');
+  using ((select app.my_role()) = 'admin' or (enroll = (select app.my_enroll()) and (select app.my_enroll()) not like 'guest:%'))
+  with check ((select app.my_role()) = 'admin' or (enroll = (select app.my_enroll()) and (select app.my_enroll()) not like 'guest:%'));
 create policy ed_delete on public.employee_details for delete to authenticated using ((select app.my_role()) = 'admin');
+drop trigger if exists employee_details_audit on public.employee_details;
+create trigger employee_details_audit after insert or update or delete on public.employee_details
+  for each row execute function app.audit();
 revoke all on public.employee_details from anon;
 grant select, insert, update, delete on public.employee_details to authenticated;
 
-select 'Role Profile / Job Description ready' as item, count(*)::text || ' filled so far' as result from public.employee_details;
+select 'Everyone can add their own Role Profile and JD' as item,
+       case when count(*) = 2 then 'ready' else 'NOT READY' end as result, (select count(*) from public.employee_details) as filled_so_far
+  from pg_policies where tablename = 'employee_details' and policyname in ('ed_insert', 'ed_update') and with_check like '%my_enroll%';

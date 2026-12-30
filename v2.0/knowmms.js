@@ -395,8 +395,9 @@
   }));
   add('Good to know', 'profile', 'Your profile', any, c => ({
     p: 'Your profile shows your job, supervisor, team and ID. Your employee ID (enroll) links all your records.',
-    fig: [flow([['Your name', 'top right', 'n'], ['My profile', '', 'p'], ['Add your picture', '', 'g']])],
-    steps: ['Click your name at the top right → **My profile**.', 'Add your picture.', 'Check your designation and supervisor. If something is wrong, tell the System Admin.'], fix: []
+    fig: [flow([['Your name', 'top right', 'n'], ['My profile', '', 'p'], ['Add your picture', '', 'g'], ['Add Role Profile and JD', 'text or link', 'g']])],
+    steps: ['Click your name at the top right → **My profile**.', 'Add your picture.', 'Scroll down and press **Add Role Profile / Job Description**. Paste a link to each file, or the text, and press **Save**.', 'Check your designation and supervisor. If something is wrong, tell the System Admin.'],
+    know: ['If you paste a link, make sure your supervisor can open the file.'], fix: []
   }));
   add('Good to know', 'help', 'When something goes wrong', any, c => ({
     p: 'Try these first. If it is still wrong, tell the System Admin through MAYA.',
