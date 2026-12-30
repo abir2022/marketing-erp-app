@@ -214,7 +214,13 @@
     };
   }
 
-  /* Monthly Leadership Report: Brand reports the SBUs it covers, PR reports every SBU; a month opens on the 27th, due the 28th */
+  /* "SKU (Brand)" for the SKUs of a brand */
+  async function unitNames() {
+    const r = await cloud.sb.from('mlr_sbus').select('*'), all = (r && !r.error && r.data) || [], by = {};
+    all.forEach(x => { by[x.sbu] = x; });
+    return x => { const u = by[x.sbu]; return u && u.parent ? (u.label || u.sbu) + ' (' + ((by[u.parent] || {}).label || u.parent) + ')' : x.label || x.sbu; };
+  }
+  /* Monthly Leadership Report: Brand reports the brands and SKUs it covers, PR reports every brand; a month opens on the 27th, due the 28th */
   const GATE_OF_FN = { brand: 'offline', pr: 'pr' };
   /* the open month first, then earlier months the System Admin still keeps open (deadlines.js) */
   async function eachOpen(kind, open, make) {
@@ -233,15 +239,11 @@
     const due = window.MMSDUE ? window.MMSDUE.due('mlr', month) : month + '-28';
     const step = ds > due ? 3 : ds === due ? 2 : ds === addDaysIso(due, -1) ? 1 : 0;   /* the day before · the day · after: late — once each */
     if (!step) return null;   /* extended: no reminder until the day before */
-    let sbus;
-    if (gate === 'pr') { const r = await cloud.sb.from('mlr_sbus').select('*'); if (r.error) return null; sbus = (r.data || []).filter(x => x.active !== false).map(x => x.sbu); }
-    else { const r = await cloud.sb.from('mlr_cover').select('*').eq('enroll', m.enroll); if (r.error) return null; sbus = (r.data || []).map(x => x.sbu); }
-    if (!sbus.length) return null;
     const st = await cloud.sb.rpc('mlr_status', { p_month: mdate });
     if (st.error) return null;
-    const left = (st.data || []).filter(x => x.gate === gate && sbus.indexOf(x.sbu) !== -1 && x.status === 'missing');
+    const left = (st.data || []).filter(x => x.gate === gate && x.covered_by_me && x.status === 'missing');
     if (!left.length) return null;
-    const names = left.map(x => escA(x.label || x.sbu)).join(', ');
+    const nameOf = await unitNames(), names = left.map(x => escA(nameOf(x))).join(', ');
     const moved = due > month + '-28' ? ':' + due : '';   /* an extended deadline gets its own reminders */
     return {
       key: 'mlr:' + mdate + ':' + step + moved, kind: 'deadline',
@@ -347,7 +349,7 @@
       cloud.sb.rpc('mlr_status', { p_month: month + '-01' })]);
     if (cN.error || cP.error || sN.error) return null;
     const before = {}; (cP.data || []).forEach(x => { before[x.sbu] = x; });
-    const moves = [];
+    const moves = [], nameOf = await unitNames();
     (cN.data || []).forEach(x => {
       const p = before[x.sbu]; if (!p) return;
       const bits = [];
@@ -356,10 +358,10 @@
         if (Math.abs(pc) > 25) bits.push(`revenue ${pc > 0 ? '+' : ''}${pc}% (${lakh(p.revenue)} → ${lakh(x.revenue)})`);
       }
       if (p.romi != null && x.romi != null && Math.abs(+x.romi - +p.romi) >= 25) bits.push(`ROMI ${Math.round(+p.romi)}% → ${Math.round(+x.romi)}%`);
-      if (bits.length) moves.push(`<b>${escA(x.label || x.sbu)}</b>: ${bits.join(', ')}`);
+      if (bits.length) moves.push(`<b>${escA(nameOf(x))}</b>: ${bits.join(', ')}`);
     });
     const missing = [];
-    (sN.data || []).filter(x => x.status === 'missing').forEach(x => { const t = escA(x.label || x.sbu) + ' (' + (GATE_LBL[x.gate] || x.gate) + ')'; if (missing.indexOf(t) === -1) missing.push(t); });
+    (sN.data || []).filter(x => x.status === 'missing').forEach(x => { const t = escA(nameOf(x)) + ' (' + (GATE_LBL[x.gate] || x.gate) + ')'; if (missing.indexOf(t) === -1) missing.push(t); });
     if (!moves.length && !missing.length) return null;
     const en = [], bn = [];
     if (moves.length) { en.push('Moved more than 25% from ' + monEn(prev) + ':<br>' + moves.join('<br>')); bn.push(monBn(prev) + ' থেকে ২৫%-এর বেশি পরিবর্তন:<br>' + moves.join('<br>')); }

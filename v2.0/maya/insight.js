@@ -1,10 +1,10 @@
 /* =====================================================================
    MAYA — insight instead of figures (window.MAYAINSIGHT)
    Pure arithmetic over rows MAYA has already loaded:
-   - mlr_status (revenue, spend per SBU, gate and month)
+   - mlr_status (revenue, spend per brand, gate and month)
    - mlr_offline_calc (Brand ROMI)
    - mlr_kpi (each person's approved revenue against their target)
-   Only counted, visible figures count (approved, or waiting for the CBDO: r.counts); an SBU's month counts only when
+   Only counted, visible figures count (approved, or waiting for the CBDO: r.counts); a brand's month counts only when
    every report it owes that month is approved. No DOM, no fetching, no
    wording: maya.js turns these objects into sentences.
    ===================================================================== */
@@ -43,7 +43,7 @@
       if (rv !== null) { o.rev = (o.rev || 0) + rv; o.visible = true; }
       if (sp !== null) { o.sp = (o.sp || 0) + sp; o.visible = true; }
     });
-    /* a complete month uses the SBU's own total; never pass off a part of it as the whole */
+    /* a complete month uses the brand's own total; never pass off a part of it as the whole */
     Object.keys(out).forEach(l => Object.keys(out[l]).forEach(m => {
       const o = out[l][m];
       if (o.complete && o.total !== undefined) { o.rev = o.total; o.visible = true; } else if (o.partial) o.rev = null;
@@ -53,7 +53,7 @@
 
   const labelsOf = (sm, one) => one ? (sm[one] ? [one] : []) : Object.keys(sm);
 
-  /* the last month against the one before, over SBUs complete in both */
+  /* the last month against the one before, over brands complete in both */
   function moved(sm, months, opts) {
     const o = opts || {}, f = o.field === 'sp' ? 'sp' : 'rev';
     if (!months || months.length < 2) return null;
@@ -94,7 +94,7 @@
       month: last, prevMonth: prev, n: both.length };
   }
 
-  /* rank in the last month among SBUs complete and visible, and distance from the SBU's own average */
+  /* rank in the last month among brands complete and visible, and distance from the brand's own average */
   function compare(sm, months, opts) {
     const o = opts || {}, f = o.field === 'sp' ? 'sp' : 'rev';
     if (!months || !months.length) return null;

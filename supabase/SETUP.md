@@ -209,7 +209,9 @@ Run `supabase/people_profiles.sql` after `schema.sql` and `mlr.sql` (safe to re-
 - Tagging or removing a Brand person also adds or removes that brand in Marketing Led Revenue coverage.
 - When a name changes in `employees`, saved calendars, function logs, documents and the organogram follow.
 - `profile_details.sql` adds `employee_details`: an optional Role Profile and Job Description per person. Only the System Admin can change them.
-- `brands_by_sbu.sql`: SBUs (`bizUnits` in the brand document) hold one or more brands (`sbus`, one gateway record each). Only the System Admin changes the SBU list.
+- `brands_by_sbu.sql`: brands (`bizUnits` in the brand document) and their gateway records (`sbus`: one for a brand without SKUs, otherwise one per SKU). Only the System Admin changes the list.
+- `brands_skus.sql` (after `brands_by_sbu.sql`): the counts in the review of every brand or SKU change, and the list of names that match no brand.
+- `brand_sku_revenue.sql` (after `brands_skus.sql`, `mlr.sql`, `kpi_from_mlr.sql`, `targets_from_sbus.sql`, `mlr_read_speed.sql` and `report_deadlines.sql`; run it again after any of them): Marketing Led Revenue by SKU, registers shared by the SKUs of a brand, and renames carried into saved work. Nothing changes for a brand without SKUs.
 - `architecture_figures.sql`: every active employee can read the System Architecture figures (`docs` key `architecture`). Changing them is unchanged.
 - `employee_photos` holds one small profile picture per person. Only that person and the System Admin can change it.
 

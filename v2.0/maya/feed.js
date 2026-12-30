@@ -2,7 +2,7 @@
    MAYA — files feed the MMS (window.MAYAFEED)
    Pure helpers over a file MAYA has read (maya/files.js):
    - planCols / planRows: a plan's rows → calendar activities
-   - sbuOf, unitOf, monthOf, figures: a sheet's figures per SBU for a month
+   - sbuOf, unitOf, monthOf, figures: a sheet's figures per brand for a month
    - compare: those figures against the Monthly Leadership Reports
    - mergeDraft: those figures into a Brand report draft
    No saving here: maya.js shows, confirms and saves.
@@ -68,7 +68,7 @@
     return { mult: 1, name: 'taka' };
   }
 
-  /* ---------- SBU names ---------- */
+  /* ---------- brand names ---------- */
   const STOP = /\b(akij|ltd|limited|plc|pvt|private|company|co|group)\b/g;
   const nrm = s => low(enDigits(s)).replace(/[^a-z0-9\u0980-\u09ff]+/g, ' ').replace(STOP, ' ').replace(/\s+/g, ' ').trim();
   const TOTAL = /^(grand\s*)?(sub\s*)?totals?$|^সর্বমোট$|^মোট$/i;
@@ -76,13 +76,16 @@
     const label = String(o.label || o.sbu || ''), br = /\(([^)]*)\)/.exec(label);
     return [o.sbu, label, label.replace(/\(.*?\)/g, ''), br ? br[1] : ''].map(nrm).filter(Boolean);
   }
-  /* the SBU a cell names, or '' when none or more than one */
+  /* the brand a cell names, or '' when none or more than one */
   function sbuOf(cell, sbus) {
     const c = nrm(cell);
     if (!c) return '';
     const hit = new Set();
     (sbus || []).forEach(o => { if (sbuKeys(o).indexOf(c) !== -1) hit.add(o.sbu); });
-    return hit.size === 1 ? [...hit][0] : '';
+    if (hit.size < 2) return [...hit][0] || '';
+    /* a brand and a SKU of the same name: the brand */
+    const top = [...hit].filter(s => !(sbus.find(o => o.sbu === s) || {}).parent);
+    return top.length === 1 ? top[0] : '';
   }
 
   /* ---------- plans ---------- */
@@ -140,7 +143,7 @@
   }
   function nrmAct(s) { return low(s).replace(/\s+/g, ' ').trim(); }
 
-  /* ---------- a sheet's figures per SBU for a month ---------- */
+  /* ---------- a sheet's figures per brand for a month ---------- */
   const MEAS = {
     mlr: /marketing[\s-]*led|\bmlr\b|attributed|marketing revenue|মার্কেটিং/i,
     sales: /sales|revenue|amount|turnover|value|বিক্রি|আয়|বিক্রয়/i,
@@ -157,7 +160,7 @@
     const sh = sheetOf(model, sheetIdx), fail = reason => ({ ok: false, reason, month, per: {}, extra: { gp: {}, nc: {} }, unknown: [] });
     if (!sh) return fail('no_sheet');
     const cols = sh.cols, n = sh.nRows || (cols[0] ? cols[0].values.length : 0);
-    /* the SBU column: the text column naming the most SBUs */
+    /* the brand column: the text column naming the most brands */
     let sbuCol = -1, best = 0;
     cols.forEach((c, i) => {
       if (c.type !== 'text' && c.type !== 'category') return;
@@ -201,7 +204,7 @@
     for (let i = 0; i < n; i++) {
       const cell = cols[sbuCol].values[i], blankCell = cell == null || !String(cell).trim();
       if (!blankCell && TOTAL.test(String(cell).trim())) { last = ''; continue; }
-      /* zone layouts leave the SBU cell blank under its first row: carry the SBU above down */
+      /* zone layouts leave the brand cell blank under its first row: carry the brand above down */
       if (blankCell && !(last && typeof cols[measure].values[i] === 'number')) continue;
       if (!rowOk(i)) { if (!blankCell) last = sbuOf(cell, sbus); continue; }
       const s = blankCell ? last : sbuOf(cell, sbus);
@@ -223,7 +226,7 @@
     return { ok: true, reason: '', sheet: sh.name, sbuCol: cols[sbuCol].name, measure: { name: cols[measure].name, kind }, unit, month, monthFrom, per, extra: { gp, nc }, unknown, matched: Object.keys(per).length };
   }
 
-  /* the text column naming the most SBUs: { idx, n } (n distinct SBUs) */
+  /* the text column naming the most brands: { idx, n } (n distinct brands) */
   function sbuColumn(sheet, sbus) {
     let idx = -1, n = 0;
     ((sheet && sheet.cols) || []).forEach((c, i) => {
@@ -266,7 +269,7 @@
 
   /* ---------- a sheet's figures into a Brand report draft ----------
      draft: { picked:[], items:[{ sbu, total_sales, gp_pct, new_customers, method, lines }] } (mlr.js's unsent draft).
-     Only the person's open SBUs; a field already typed is kept; direct-entry and recruitment SBUs are skipped. */
+     Only the person's open brands; a field already typed is kept; direct-entry and recruitment brands are skipped. */
   const FIELDS = [['total_sales', f => f.per], ['gp_pct', f => f.extra.gp], ['new_customers', f => f.extra.nc]];
   const empty = v => v == null || String(v).trim() === '';
   function mergeDraft(draft, fig, openSbus) {
@@ -277,6 +280,8 @@
     Object.keys(fig.per || {}).forEach(sbu => {
       if ((openSbus || []).indexOf(sbu) === -1) { skipped.push({ sbu, why: 'not open' }); return; }
       let it = d.items.find(x => x.sbu === sbu);
+      const route = typeof window !== 'undefined' && window.MLR && window.MLR.routeOf ? window.MLR.routeOf(sbu) : '';
+      if (route) { skipped.push({ sbu, why: 'method', method: route }); return; }
       if (it && (it.method === 'direct' || it.method === 'recruit')) { skipped.push({ sbu, why: 'method', method: it.method }); return; }
       if (!it) { it = { sbu, lines: [] }; d.items.push(it); }
       const got = [];

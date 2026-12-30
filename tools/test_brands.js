@@ -34,11 +34,15 @@ test('first SKU keeps the gateway status and attached files', () => {
   const s = BR.skus(BR.addSku(d0, 'u-accl', rec('s-new', 'OPC', { guide: false, gate: 'G0' })), 'u-accl')[0];
   assert.deepStrictEqual([s.gateway, s.guide, s.gate], ['Active', true, 'G2']);
 });
-test('a brand with no Marketing Led Revenue link takes the one of the brand moved under it', () => {
+test('a brand moved under another keeps its own row in Marketing Led Revenue', () => {
   const d0 = withAuto(); Object.assign(BR.normal(d0), {});
   d0.sbus.find(s => s.id === 's-tyre').mlrSbu = 'Tyre';
   const d = BR.moveUnder(d0, 'bu-s-tyre', 'u-auto');
-  assert.strictEqual(brand(d, 'Automobile').mlrSbu, 'Tyre');
+  assert.strictEqual(brand(d, 'Automobile').mlrSbu, '');
+  assert.strictEqual(d.sbus.find(s => s.id === 's-tyre').mlrUnit, 'Tyre');
+  const out = BR.moveOut(d, 's-tyre', 'u-t2', 's-a2', 'Tyre');
+  assert.strictEqual(brand(out, 'Tyre').mlrSbu, 'Tyre');
+  assert.strictEqual(out.sbus.find(s => s.id === 's-tyre').mlrUnit, undefined);
 });
 test('second SKU is a new record with the brand link', () => {
   const d = BR.addSku(BR.addSku(base(), 'u-accl', rec('a', 'OPC')), 'u-accl', rec('b', 'PCC'));

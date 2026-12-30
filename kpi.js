@@ -2,7 +2,7 @@
    My KPIs + Admin → KPI Responses — loaded after the main app script.
    Each marketing employee reports their monthly KPI achievement, activities,
    evidence and next-3-month plans. The KPI list, targets, scoring and the
-   Marketing-Led Revenue SBU roll-up live in the "AR Marketing – Monthly
+   Marketing-Led Revenue brand roll-up live in the "AR Marketing – Monthly
    Activity Calendar" Google Sheet; its Apps Script web app is the backend.
    Every call carries the person's Supabase sign-in token; the script checks
    it with Supabase and uses the Enroll ID on the MMS team list.
@@ -155,8 +155,10 @@
     /* Employee KPIs screen: every person's KPIs can be changed here, so all of them are "local" */
     async setup() {
       const soft = (t, o) => M.all(t, q => q.order(o)).catch(() => []);
-      const [defs, tg, map, sb, roles, cover] = await Promise.all([M.defs(''), M.targets(''), soft('kpi_revenue_map', 'enroll'), soft('kpi_revenue_sbus', 'sort_order'), soft('kpi_revenue_roles', 'sbu'), soft('mlr_cover', 'enroll')]);
-      const cov = {}; cover.forEach(x => { (cov[x.enroll] = cov[x.enroll] || []).push(KPI_SBU[x.sbu] || x.sbu); });   /* Edit coverage: whose SBUs add up */
+      const [defs, tg, map, sb, roles, cover, units] = await Promise.all([M.defs(''), M.targets(''), soft('kpi_revenue_map', 'enroll'), soft('kpi_revenue_sbus', 'sort_order'), soft('kpi_revenue_roles', 'sbu'), soft('mlr_cover', 'enroll'), soft('mlr_sbus', 'sbu')]);
+      /* a brand or SKU of Marketing Led Revenue: its brand's name in this list */
+      const line = s => { const x = units.find(u => u.sbu === s) || { sbu: s }, b = units.find(u => u.sbu === x.parent) || x, k = b.brand_id && sb.find(o => o.brand_id === b.brand_id); return k ? k.sbu : KPI_SBU[b.sbu] || b.sbu; };
+      const cov = {}; cover.forEach(x => { const l = cov[x.enroll] = cov[x.enroll] || [], s = line(x.sbu); if (l.indexOf(s) === -1) l.push(s); });   /* Edit coverage: whose brands add up */
       const cur = todayDhaka().slice(0, 7), ms = {}; [0, 1, 2, 3].forEach(n => { ms[M.add(cur, n)] = 1; });
       Object.keys(tg).forEach(k => Object.keys(tg[k]).forEach(m => { if (m >= M.add(cur, -1)) ms[m] = 1; }));
       const months = Object.keys(ms).sort(), sbuText = {}; map.forEach(x => { sbuText[x.enroll] = x.source_text || (x.sbus || []).join(', '); });
@@ -166,7 +168,7 @@
         (local[d.enroll] = local[d.enroll] || []).push({ code: d.code, name: d.name, freq: d.frequency || 'Monthly', wt: d.weight == null ? '' : Math.round(+d.weight * 1e6) / 1e4, uom: d.uom || '#', dir: d.direction,
           targets: t, tdef: d.target_def || '', desc: d.description || '', measure: d.how_measured || '', evreq: d.evidence_required || '', status: '', wing: d.wing, sbu: sbuText[d.enroll] || '' }); });
       Object.keys(FN_WING).forEach(k => { wings[FN_WING[k]] = 1; });
-      return { list: M.kpiList(defs, tg), local, wings: Object.keys(wings).sort(), months, map, cov, roles, raw: tg, sbus: sb.filter(x => x.active !== false).map(x => x.sbu) };
+      return { list: M.kpiList(defs, tg), local, wings: Object.keys(wings).sort(), months, map, cov, roles, raw: tg, sbus: sb.filter(x => x.active !== false).map(x => x.sbu), sbuName: sb.reduce((m, x) => { m[x.sbu] = x.label || x.sbu; return m; }, {}) };
     },
     async call(action, p) {
       if (!cloud.me || !cloud.me.enroll || String(cloud.me.enroll).indexOf('guest:') === 0) throw new Error('Your account is not on the MMS team list, so it has no KPIs.');
@@ -224,7 +226,7 @@
         const txt = String(p.sbu || '').trim(), names = S.sbus || [], find = t => names.filter(s => t.toLowerCase().indexOf(s.toLowerCase()) >= 0);
         const all = /^all(?:\s+except\s+(.+))?$/i.exec(txt), sbus = all ? names.filter(s => find(all[1] || '').indexOf(s) < 0) : find(txt);
         const r = await cloud.sb.rpc('kpi_defs_admin_save', { p_enroll: p.enroll, p_name: p.name, p_wing: p.wing, p_kpis: kpis, p_months: S.months,
-          /* the SBU list is sent only when the text was changed here: older texts came from the sheet, which read them by its own name rules */
+          /* the brand list is sent only when the text was changed here: older texts came from the sheet, which read them by its own name rules */
           p_sbus: txt === String((((S.local || {})[p.enroll] || [])[0] || {}).sbu || '') ? null : sbus, p_sbu_text: txt });
         if (r.error) throw new Error(r.error.message);
         return { saved: r.data, setup: await M.setup() };
@@ -301,7 +303,7 @@
       </div>
       <p class="kpim-note">Quarters and the year score follow the start month. When the lock is on, people cannot send or change a KPI report for a month that has ended; only the System Admin can. To give everyone more time for one month, use <b>Deadlines</b> in Request to submit.${c.hasDay ? ' Reporting rule: a month is reported from day ' + c.openDay + ' of that month to the day before day ' + c.openDay + ' of the next month' + (c.openDay === 1 ? ' (the calendar month)' : '') + '; after that the month has ended.' : ''}${c.hasSource ? ' Switching where reports are kept does not copy reports across: each place shows only the reports saved in it.' : ''}</p></div>`;
   }
-  /* ---------- admin: who types, pairs, reviews and copies each SBU's Marketing-Led Revenue (MMS tables) ---------- */
+  /* ---------- admin: who types, pairs, reviews and copies each brand's Marketing-Led Revenue (MMS tables) ---------- */
   K.rv = { rows: null, busy: false, err: '', saving: false, names: {}, open: false };
   const RV_ROLES = [['enter', 'Types the figure'], ['pair', 'Pair: first to send types it'], ['review', 'Reviews'], ['copy', 'Gets the same figure']];
   function rvLoad() {
@@ -330,15 +332,15 @@
     if (!R.rows && !R.err) { rvLoad(); return ''; }
     if (!R.rows) return '';   /* the revenue tables are not there yet */
     const who = list => list.map(e => R.names[e] ? esc(R.names[e]) : `<span class="kpim-req">${esc(e)}: no revenue KPI</span>`).join(', ');
-    return `<details class="card mt-16" id="kpimRvBox"${R.open ? ' open' : ''}><summary><b>Marketing-Led Revenue roles</b> <small class="kpim-muted">· ${R.rows.filter(x => x.active).length} SBUs · used when KPI reports are kept in the MMS</small></summary>
-      <p class="kpim-note"><b>The achievement now comes from the Marketing Led Revenue reports.</b> This table only decides whose target is the SBU’s target: the people under “Types the figure”, or the first of a pair. The other columns are no longer used.</p>
-      <p class="kpim-note">Type Enroll IDs, separated by commas. <b>Types the figure</b>: enters the SBU's revenue (several people: the SBU is their sum). <b>Pair</b>: two people; whoever sends first types it, the other gets the same figure and reviews it. <b>Reviews</b>: may correct or lock the figure. <b>Gets the same figure</b>: their revenue KPI copies this SBU. Everybody else's revenue KPI adds up the SBUs set for them in Employee KPIs.</p>
-      <div class="table-wrap flat"><table class="data-table" id="kpimRv"><thead><tr><th>SBU</th><th>On</th>${RV_ROLES.map(x => `<th>${esc(x[1])}</th>`).join('')}</tr></thead><tbody>
-      ${R.rows.map(o => `<tr data-rv-row><td><input class="input" data-rv="sbu" value="${esc(o.sbu)}" aria-label="SBU"></td>
+    return `<details class="card mt-16" id="kpimRvBox"${R.open ? ' open' : ''}><summary><b>Marketing-Led Revenue roles</b> <small class="kpim-muted">· ${R.rows.filter(x => x.active).length} brands · used when KPI reports are kept in the MMS</small></summary>
+      <p class="kpim-note"><b>The achievement now comes from the Marketing Led Revenue reports.</b> This table only decides whose target is the brand’s target: the people under “Types the figure”, or the first of a pair. The other columns are no longer used.</p>
+      <p class="kpim-note">Type Enroll IDs, separated by commas. <b>Types the figure</b>: enters the brand's revenue (several people: the brand is their sum). <b>Pair</b>: two people; whoever sends first types it, the other gets the same figure and reviews it. <b>Reviews</b>: may correct or lock the figure. <b>Gets the same figure</b>: their revenue KPI copies this brand. Everybody else's revenue KPI adds up the brands set for them in Employee KPIs.</p>
+      <div class="table-wrap flat"><table class="data-table" id="kpimRv"><thead><tr><th>Brand</th><th>On</th>${RV_ROLES.map(x => `<th>${esc(x[1])}</th>`).join('')}</tr></thead><tbody>
+      ${R.rows.map(o => `<tr data-rv-row><td><input class="input" data-rv="sbu" value="${esc(o.sbu)}" aria-label="Brand"></td>
         <td><input type="checkbox" data-rv="active"${o.active ? ' checked' : ''} aria-label="In use"></td>
         ${RV_ROLES.map(([k, label]) => `<td><input class="input" data-rv="${k}" value="${esc(o[k].join(', '))}" aria-label="${esc(label)}">${o[k].length ? `<br><small class="kpim-muted">${who(o[k])}</small>` : ''}</td>`).join('')}</tr>`).join('')}
       </tbody></table></div>
-      <div class="toolbar mt-8"><button type="button" class="btn sm" data-action="kpim-rv-add">${icon('plus', 14)}<span>Add SBU</span></button><div class="toolbar-spacer"></div>
+      <div class="toolbar mt-8"><button type="button" class="btn sm" data-action="kpim-rv-add">${icon('plus', 14)}<span>Add brand</span></button><div class="toolbar-spacer"></div>
         <button type="button" class="btn primary sm" data-action="kpim-rv-save"${R.saving ? ' disabled' : ''}>${R.saving ? 'Saving…' : 'Save revenue roles'}</button></div></details>`;
   }
   function rvAdd() {
@@ -701,9 +703,9 @@
     const v = k.rev;
     if (!v || !v.review || !v.review.length) return '';
     const draft = {}; ((dr && dr.review) || []).forEach(r => { draft[r.key] = r; });
-    return `<div class="kpim-sec">Review – SBU revenue you check</div>
+    return `<div class="kpim-sec">Review – brand revenue you check</div>
       <p class="kpim-note">Correct an achievement if needed and tick <b>Lock</b> to approve it (once locked nobody can change it), then press Submit.</p>
-      <div class="table-wrap flat"><table class="data-table kpim-sbt"><thead><tr><th>SBU</th><th>Entered by</th><th class="num">Target</th><th>Achievement (${esc(k.uom || '')})</th><th>Lock</th></tr></thead><tbody>
+      <div class="table-wrap flat"><table class="data-table kpim-sbt"><thead><tr><th>Brand</th><th>Entered by</th><th class="num">Target</th><th>Achievement (${esc(k.uom || '')})</th><th>Lock</th></tr></thead><tbody>
       ${v.review.map(r => {
         const c = `<td>${esc(r.sbu)}</td><td>${esc(r.who)}${r.note ? `<br><small class="kpim-muted">${esc(r.note)}</small>` : ''}</td><td class="num">${esc(r.target)}</td>`;
         if (!r.submitted) return `<tr>${c}<td colspan="2"><i class="kpim-muted">Not submitted yet</i></td></tr>`;
@@ -726,7 +728,7 @@
         ${v.waiting !== '' ? `<span class="kpim-pill">Not counted yet, waiting to approve: <b>${esc(v.waiting) + u}</b></span>` : ''}</div>
       <div class="callout kpim-auto">${icon('sparkle', 16)}<div>This KPI is ${esc(v.desc)}. You do not type it here.${v.unapproved !== '' ? ' It already counts; the CBDO’s approval is still open.' : ''}${v.waiting !== '' ? ' The waiting amount counts as soon as ' + (v.approvers ? '<b>' + esc(v.approvers) + '</b> approves it' : 'it is approved') + '.' : ''}
         <div class="mt-8"><button type="button" class="btn sm" data-action="kpim-open" data-view="mlr">Open Marketing Led Revenue</button></div></div></div>
-      <div class="table-wrap flat"><table class="data-table"><thead><tr><th>SBU</th><th>Sent by</th><th>Status</th><th class="num">Counted (${esc(k.uom || '')})</th></tr></thead><tbody>
+      <div class="table-wrap flat"><table class="data-table"><thead><tr><th>Brand</th><th>Sent by</th><th>Status</th><th class="num">Counted (${esc(k.uom || '')})</th></tr></thead><tbody>
         ${v.parts.map(p => `<tr><td>${esc(p.sbu)}</td><td>${esc(p.who || '—')}</td><td>${st(p)}</td><td class="num">${p.submitted ? esc(p.ach) : '—'}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
   function autoCard(k, d, dr) {
@@ -738,18 +740,18 @@
       <div class="kpim-pills"><span class="kpim-pill">Target ${esc(d.month.label)}: <b>${k.target !== '' ? esc(k.target) + u : 'not set'}</b></span>
         <span class="kpim-pill dim">Achievement: <b>${auto ? (v.ach !== '' ? esc(v.ach) + u : 'nothing entered yet') : (s.ach ? esc(s.ach) + u : '—')}</b></span></div>`;
     if (auto) {
-      h += `<div class="callout kpim-auto">${icon('sparkle', 16)}<div>Filled automatically – ${esc(v.desc)}. You do not need to enter this KPI: it updates as soon as the SBU figures change.</div></div>
-        <div class="table-wrap flat"><table class="data-table kpim-sbt"><thead><tr><th>SBU</th><th>Entered by</th><th class="num">Target</th><th class="num">Achievement</th></tr></thead><tbody>
+      h += `<div class="callout kpim-auto">${icon('sparkle', 16)}<div>Filled automatically – ${esc(v.desc)}. You do not need to enter this KPI: it updates as soon as the brand figures change.</div></div>
+        <div class="table-wrap flat"><table class="data-table kpim-sbt"><thead><tr><th>Brand</th><th>Entered by</th><th class="num">Target</th><th class="num">Achievement</th></tr></thead><tbody>
         ${v.parts.map(p => `<tr><td>${esc(p.sbu)}${p.locked ? ' 🔒' : ''}</td><td>${esc(p.who)}</td><td class="num">${esc(p.target)}</td><td class="num">${p.submitted ? esc(p.ach) : '<i class="kpim-muted">not yet</i>'}</td></tr>`).join('')}
         </tbody></table></div>`;
-      if (v.acts && v.acts.length) h += `<details class="kpim-det"><summary>Activities &amp; evidence from the SBUs (${v.acts.length})</summary>${v.acts.map((a, i) => `<p>${i + 1}. ${esc(a.act)} · ${esc(a.date)} · ${linkify(a.evid)}</p>`).join('')}</details>`;
+      if (v.acts && v.acts.length) h += `<details class="kpim-det"><summary>Activities &amp; evidence from the brands (${v.acts.length})</summary>${v.acts.map((a, i) => `<p>${i + 1}. ${esc(a.act)} · ${esc(a.date)} · ${linkify(a.evid)}</p>`).join('')}</details>`;
     } else h += `<div class="callout kpim-auto">${icon('shield', 16)}<div>${esc(v.sbu)} figure ${esc(v.note)}. It can no longer be changed.</div></div>`;
     return h + reviewHtml(k, dr) + '</div>';
   }
   function srcNote(k) {
     const v = k.rev;
     if (!v || v.type !== 'src') return '';
-    return `<div class="callout kpim-auto">${icon('target', 16)}<div>You enter <b>${esc(v.sbu)}</b>’s Marketing-Led Revenue for the whole SBU.${v.open && v.partner ? ' Whoever submits first between you and ' + esc(v.partner) + ' enters it; the other one reviews it.' : ''}${v.reviewers ? ' Reviewed by ' + esc(v.reviewers) + '.' : ''}${v.note ? ' <b>' + esc(v.note) + '</b>' : ''}</div></div>`;
+    return `<div class="callout kpim-auto">${icon('target', 16)}<div>You enter <b>${esc(v.sbu)}</b>’s Marketing-Led Revenue for the whole brand.${v.open && v.partner ? ' Whoever submits first between you and ' + esc(v.partner) + ' enters it; the other one reviews it.' : ''}${v.reviewers ? ' Reviewed by ' + esc(v.reviewers) + '.' : ''}${v.note ? ' <b>' + esc(v.note) + '</b>' : ''}</div></div>`;
   }
   function kpiCard(k, d, i) {
     const dr = K.draft && K.draft[k.code];
@@ -1040,7 +1042,7 @@
         <thead><tr><th class="kpim-ecol">Employee</th><th class="kpim-kcol">KPI</th><th class="num">Target</th><th class="num">Achievement</th><th class="num">Ach %</th><th class="num">Weight</th><th class="num">Score</th><th class="num">Activities</th><th>Manager check</th><th>Type</th><th>Submitted</th><th></th></tr></thead>
         <tbody>${trs || `<tr><td colspan="12">${emptyState('target', 'No KPI reports', 'Nothing matches these filters yet.')}</td></tr>`}</tbody>
       </table></div>
-      <div class="callout mt-16">${icon('clipboard', 18)}<div>KPI score of a person = the sum of (achievement %, never above 100% × weight) of their KPIs. It is separate from the MMS score. Achievements come from what each person reports; targets come from the target list. <b>Auto</b> rows are the Marketing-Led Revenue roll-up and change only when the SBU inputter's report changes.</div></div>`;
+      <div class="callout mt-16">${icon('clipboard', 18)}<div>KPI score of a person = the sum of (achievement %, never above 100% × weight) of their KPIs. It is separate from the MMS score. Achievements come from what each person reports; targets come from the target list. <b>Auto</b> rows are the Marketing-Led Revenue roll-up and change only when the brand inputter's report changes.</div></div>`;
   }
   function applySearch() {
     const q = K.adm.q.toLowerCase().trim();
@@ -1092,7 +1094,7 @@
   }
   function delRow(key) {
     const r = rowOf(key); if (!r) return;
-    const auto = r.type === 'Auto' ? '\n\nThis is an automatic revenue row: it comes back while the SBU inputter\'s report exists.' : '';
+    const auto = r.type === 'Auto' ? '\n\nThis is an automatic revenue row: it comes back while the brand inputter\'s report exists.' : '';
     if (!window.confirm('Delete ' + r.emp + '’s ' + r.code + ' report for ' + mLabel(r.month) + '? ' + (K.cfg.source === 'mms' ? '' : 'Its activities are removed from the calendar too. ') + 'This cannot be undone.' + auto)) return;
     call('delete', { key, ver: r.ver }).then(() => { toast('KPI report deleted.', 'success'); loadAdmin(); }).catch(e => toast(e.message, 'danger'));
   }
@@ -1162,8 +1164,8 @@
   /* ---------- admin: Targets (every monthly target in one table) ---------- */
   K.tg = { who: 'rev', edits: {}, saving: false, msg: null };
   const tgKey = (e, c, m) => e + '|' + c + '|' + m, tgSame = (a, b) => String(a == null ? '' : a).trim() === String(b == null ? '' : b).trim();
-  /* an SBU's revenue target is the target of whoever enters its revenue. Only Brand and PR have their own target;
-     everybody else's is the sum of their SBUs (supabase/targets_from_sbus.sql keeps it) */
+  /* a brand's revenue target is the target of whoever enters its revenue. Only Brand and PR have their own target;
+     everybody else's is the sum of their brands (supabase/targets_from_sbus.sql keeps it) */
   const tgAuto = (fn, enroll) => fn !== 'brand' && fn !== 'pr' && !!(K.set.data.cov[enroll] || []).length;
   function tgSbu(sbu, m) {
     const L = K.set.data, r = L.roles.filter(x => x.sbu === sbu).sort((a, b) => a.position - b.position || String(a.enroll).localeCompare(String(b.enroll)));
@@ -1193,7 +1195,7 @@
     const s = tgSum(sbus, m); if (s == null) return '';
     const inp = id ? document.querySelector(`[data-tg="${CSS.escape(id)}"]`) : null, own = inp ? inp.value : '';
     const off = red && own !== '' && Math.abs(+String(own).replace(/,/g, '') - s) > 0.0101;
-    return `<small class="${off ? 'kpim-req' : 'kpim-muted'}">SBU sum ${esc(Math.round(s * 100) / 100)}</small>`;
+    return `<small class="${off ? 'kpim-req' : 'kpim-muted'}">Brand sum ${esc(Math.round(s * 100) / 100)}</small>`;
   }
   function renderTargets() {
     const S = K.set, T = K.tg;
@@ -1205,17 +1207,17 @@
     if (T.who === 'rev') { rows.forEach(k => { info[k.enroll] = tgPart(k); }); rows.sort((a, b) => info[b.enroll].enter - info[a.enroll].enter || String(info[a.enroll].enter ? info[a.enroll].sbus[0] : fnOf[a.enroll]).localeCompare(String(info[b.enroll].enter ? info[b.enroll].sbus[0] : fnOf[b.enroll])) || act[a.enroll].localeCompare(act[b.enroll])); }
     const cell = (k, m) => {
       const id = tgKey(k.enroll, k.code, m), part = k.rev ? (info[k.enroll] || tgPart(k)) : null, v = id in T.edits ? T.edits[id] : k.targets[m];
-      if (k.rev && tgAuto(fnOf[k.enroll], k.enroll)) { const s = tgSum(part.sbus, m); return `<td class="num">${s == null ? '—' : esc(Math.round(s * 100) / 100)}<div><small class="kpim-muted">sum of their SBUs</small></div></td>`; }
+      if (k.rev && tgAuto(fnOf[k.enroll], k.enroll)) { const s = tgSum(part.sbus, m); return `<td class="num">${s == null ? '—' : esc(Math.round(s * 100) / 100)}<div><small class="kpim-muted">sum of their brands</small></div></td>`; }
       const hint = part && !part.enter && part.sbus.length ? `<div data-tg-sum="${esc(part.sbus.join(','))}" data-m="${esc(m)}" data-own="${esc(id)}" data-red="${fnOf[k.enroll] === 'brand' ? 1 : ''}"></div>` : '';
       return `<td class="num"><input class="input kpim-tgin${tgSame(v, k.targets[m]) ? '' : ' changed'}" data-tg="${esc(id)}" inputmode="decimal" value="${esc(v == null ? '' : v)}" aria-label="${esc((T.who === 'rev' ? act[k.enroll] : k.name) + ', ' + mLabel(m))}">${hint}</td>`;
     };
-    const sub = k => { const p = info[k.enroll]; return !p.sbus.length ? 'No SBU chosen' : (p.enter ? 'Enters ' : 'Follows ') + (p.sbus.length > 4 ? p.sbus.length + ' SBUs' : p.sbus.join(', ')); };
+    const sub = k => { const p = info[k.enroll]; return !p.sbus.length ? 'No brand chosen' : (p.enter ? 'Enters ' : 'Follows ') + (p.sbus.length > 4 ? p.sbus.length + ' brands' : p.sbus.map(s => (S.data.sbuName || {})[s] || s).join(', ')); };
     setTimeout(tgBar, 0);
     return `<div class="toolbar mt-16"><select class="input filter-select" data-kpim-change="tg-who" aria-label="Which targets"><option value="rev"${T.who === 'rev' ? ' selected' : ''}>Marketing Led Revenue (everyone)</option>${people.map(p => `<option value="${esc(p.enroll)}"${p.enroll === T.who ? ' selected' : ''}>${esc(p.name)} (${esc(p.enroll)}) · all KPIs</option>`).join('')}</select><div class="toolbar-spacer"></div>
         <button type="button" class="btn sm" data-action="kpim-set-reload">${icon('activity', 14)}<span>Refresh</span></button></div>
       ${T.msg ? `<div class="callout kpim-${T.msg.tone}">${icon(T.msg.tone === 'ok' ? 'check' : 'alert', 18)}<div>${T.msg.html}</div></div>` : ''}
       <div class="card"><div class="kpim-h"><h3>${T.who === 'rev' ? 'Marketing Led Revenue targets, BDT Crore' : 'Targets of ' + esc(act[T.who])}</h3></div>
-        <p class="kpim-note">${T.who === 'rev' ? 'Only the Brand and PR teams have their own target: type over a number and save. Everybody else’s target is the sum of their SBUs and fills in by itself. The change reaches My KPIs, Marketing Led Revenue and the Control Tower together. “Enters” means this person’s target is the SBU’s target. A red SBU sum means a Brand person’s target differs from the sum of their SBUs.' : 'Type over a number and save. For % KPIs type 10 or 10%.'}</p>
+        <p class="kpim-note">${T.who === 'rev' ? 'Only the Brand and PR teams have their own target: type over a number and save. Everybody else’s target is the sum of their brands and fills in by itself. The change reaches My KPIs, Marketing Led Revenue and the Control Tower together. “Enters” means this person’s target is the brand’s target. A red brand sum means a Brand person’s target differs from the sum of their brands.' : 'Type over a number and save. For % KPIs type 10 or 10%.'}</p>
         <div class="table-wrap flat"><table class="data-table kpim-tg"><thead><tr><th scope="col">${T.who === 'rev' ? 'Employee' : 'KPI'}</th>${T.who === 'rev' ? '' : '<th scope="col">Unit</th>'}${months.map(m => `<th scope="col" class="num">${esc(mLabel(m))}</th>`).join('')}</tr></thead><tbody>
         ${rows.map(k => `<tr><td>${T.who === 'rev' ? `<div class="cell-title">${esc(act[k.enroll])}</div><div class="cell-sub">${esc(sub(k))}</div>` : `<div class="cell-title">${esc(k.name)}</div><div class="cell-sub">${esc(k.code)}</div>`}</td>${T.who === 'rev' ? '' : `<td>${esc(k.uom)}</td>`}${months.map(m => cell(k, m)).join('')}</tr>`).join('') || `<tr><td colspan="${months.length + 2}">No KPIs here yet.</td></tr>`}</tbody></table></div></div>
       <div class="kpim-bar kpim-tgbar"><span class="kpim-muted">An empty box removes that month’s target.</span><span style="flex:1"></span><button type="button" class="btn" id="kpimTgUndo" data-action="kpim-tg-undo" hidden>Undo changes</button><button type="button" class="btn primary" id="kpimTgSave" data-action="kpim-tg-save" disabled>${icon('check', 15)}<span>Nothing changed</span></button></div>`;
@@ -1269,7 +1271,7 @@
       <div class="card mt-16"><div class="kpim-h"><h3>${esc(me.name)}</h3><span class="kpim-muted">Enroll ${esc(me.enroll)} · ${esc(FN_KEYS[me.fn] || me.fn || '')}</span></div>
         <div class="form-grid mt-8">
           <div class="field"><label for="kpimSetWing">Wing / function in the KPI List <span class="kpim-req">*</span></label><select id="kpimSetWing" class="input">${S.data.wings.concat(S.data.wings.indexOf(wing) === -1 && wing ? [wing] : []).map(w => `<option${w === wing ? ' selected' : ''}>${esc(w)}</option>`).join('')}</select></div>
-          <div class="field"><label for="kpimSetSbu">SBU for Marketing-Led Revenue <small class="kpim-muted">(optional; for the achievement set the same SBUs in Marketing Led Revenue → Edit coverage. ${K.cfg.source === 'mms' && S.data.sbus && S.data.sbus.length ? 'All, All except …, or names from this list: ' + esc(S.data.sbus.join(', ')) : 'e.g. ACCL, AIL or All'})</small></label><input id="kpimSetSbu" class="input" value="${esc(sbu)}"></div>
+          <div class="field"><label for="kpimSetSbu">Brand for Marketing-Led Revenue <small class="kpim-muted">(optional; for the achievement set the same brands in Marketing Led Revenue → Edit coverage. ${K.cfg.source === 'mms' && S.data.sbus && S.data.sbus.length ? 'All, All except …, or names from this list: ' + esc(S.data.sbus.join(', ')) : 'e.g. ACCL, AIL or All'})</small></label><input id="kpimSetSbu" class="input" value="${esc(sbu)}"></div>
         </div></div>
       ${sheet.length ? `<div class="card"><div class="kpim-sec" style="margin-top:0">From the KPI sheet (${sheet.length}) – change these in the KPI sheet</div>
         <div class="table-wrap flat"><table class="data-table kpim-adm"><thead><tr><th>Code</th><th class="kpim-kcol">KPI</th><th>UoM</th><th class="num">Weight</th>${S.data.months.map(m => `<th class="num">${esc(mLabel(m).replace(/ (\d{2})(\d{2})$/, ' $2'))}</th>`).join('')}</tr></thead><tbody>

@@ -406,7 +406,7 @@
     { v: 'myfn', kw: ['my function', 'my team', 'function page', 'registers', 'my department'], d: 'Your own function\'s page — its team, objectives and working registers.' },
     { v: 'overall', kw: ['functions overview', 'all functions', 'compare functions', 'workload'], d: 'All functions side by side: workload, progress and health.' },
     { v: 'architecture', kw: ['system architecture', 'architecture', 'how the system works', 'system flow'], d: 'An animated picture of how the MMS fits together.' },
-    { v: 'mlr', kw: ['marketing led revenue', 'mlr', 'romi', 'revenue report', 'revenue'], d: 'Marketing Led Revenue (ROMI) — reported per SBU each month (opens on the 27th, due by the 28th) and signed off by the supervisor.' },
+    { v: 'mlr', kw: ['marketing led revenue', 'mlr', 'romi', 'revenue report', 'revenue'], d: 'Marketing Led Revenue (ROMI) — reported per brand each month (opens on the 27th, due by the 28th) and signed off by the supervisor.' },
     { v: 'martech', kw: ['martech', 'marketing technology', 'tools', 'tech stack', 'software'], d: 'The MarTech stack: every marketing tool, its owner and adoption status.' },
     { v: 'techbyfunction', kw: ['technology by function', 'tools by function', 'tools for my function'], d: 'Which tools each function is expected to use.' },
     { v: 'governance', kw: ['governance', 'raci', 'policy', 'marketing policy', 'roles and kpis', 'role charter', 'responsible', 'accountable'], d: 'Who is responsible for what: policy, roles & KPIs, role charter and the RACI matrix.' },
@@ -415,7 +415,7 @@
     { v: 'admin', kw: ['admin panel', 'admin', 'process architecture', 'administration'], d: 'The System Admin\'s panel; Users & Roles and Settings open from here.' },
     { v: 'users', kw: ['users', 'user roles', 'roles', 'permissions', 'add user', 'access rights'], d: 'Users & Roles — who has which role.' },
     { v: 'settings', kw: ['settings', 'preferences', 'holiday list', 'configuration'], d: 'App settings, including the holiday list.' },
-    { v: 'gateway', kw: ['brand custodian gateway', 'gateway', 'brand approval', 'custodian'], d: 'The Brand Custodian Gateway per SBU.' },
+    { v: 'gateway', kw: ['brand custodian gateway', 'gateway', 'brand approval', 'custodian'], d: 'The Brand Custodian Gateway per brand.' },
     { v: 'campaigns', kw: ['campaign', 'campaigns', 'scheme', 'campaign id', 'scheme id', 'campaign register'], d: 'The Campaign & Scheme Register — no Campaign ID, no activation.' },
     { v: 'pipeline', kw: ['pr pipeline', 'press release', 'pr plan'], d: 'The PR pipeline of stories and press releases.' },
     { v: 'coverage', kw: ['coverage', 'sentiment', 'media coverage', 'news clipping'], d: 'Coverage & Sentiment log.' },
@@ -820,10 +820,10 @@
       <li><b>মিটিং</b> — “কাল বিকেল ৩টায় brand ar rahim er sathe meeting dako”</li>
       ${teamOK() ? '<li><b>টিমের পারফরম্যান্স</b> — “সবার performance কেমন”, “আজ সবার কাজের অগ্রগতি”, “evidence ছাড়া কাজ”</li>' : '<li><b>আমার স্কোর</b> — “my performance”, “evidence ছাড়া আমার কাজ”</li>'}
       <li><b>সাধারণ প্রশ্ন</b> — “inflation কী?” — উত্তর না জানলে উইকিপিডিয়া থেকে খুঁজে দেবো</li>
-      <li><b>রিপোর্ট</b> — “নভেম্বরে সবচেয়ে বেশি ROMI কোন SBU”, “কারা রিপোর্ট জমা দেয়নি”</li>
-      <li><b>ফাইল পড়া</b> — 📎 চেপে বা টেনে এনে Excel, CSV, Word, PDF বা ছবি দিন, অথবা Google Sheet-এর লিংক পেস্ট করুন (“Anyone with the link”) — তারপর “মোট revenue”, “SBU অনুযায়ী গড়”, “budget সম্পর্কে কী বলে”। ফাইল এই কম্পিউটারেই থাকে</li>
+      <li><b>রিপোর্ট</b> — “নভেম্বরে সবচেয়ে বেশি ROMI কোন ব্র্যান্ড”, “কারা রিপোর্ট জমা দেয়নি”</li>
+      <li><b>ফাইল পড়া</b> — 📎 চেপে বা টেনে এনে Excel, CSV, Word, PDF বা ছবি দিন, অথবা Google Sheet-এর লিংক পেস্ট করুন (“Anyone with the link”) — তারপর “মোট revenue”, “ব্র্যান্ড অনুযায়ী গড়”, “budget সম্পর্কে কী বলে”। ফাইল এই কম্পিউটারেই থাকে</li>
       <li><b>অ্যালার্ট</b> — সকালের ব্রিফ, রিপোর্ট ও KPI-র শেষ তারিখ, টিমের সাপ্তাহিক নোট আর হিসাবের বড় পরিবর্তন 🔔 বেলের “MAYA” ট্যাবে দিই; বলুন “আমার অ্যালার্ট” বা “সকালের ব্রিফ বন্ধ করো”</li>
-      <li><b>ফাইল থেকে MMS-এ</b> — কাজ আর তারিখসহ প্ল্যান দিয়ে বলুন “এটা ক্যালেন্ডারে যোগ করো”; আগে তালিকা দেখাব। SBU-ভিত্তিক বিক্রির শিট দিয়ে বলুন “রিপোর্টের সাথে মিলাও”। Brand: “রিপোর্টে বসাও” বললে মোট বিক্রি, GP % আর নতুন গ্রাহক খসড়ায় বসাব</li>
+      <li><b>ফাইল থেকে MMS-এ</b> — কাজ আর তারিখসহ প্ল্যান দিয়ে বলুন “এটা ক্যালেন্ডারে যোগ করো”; আগে তালিকা দেখাব। ব্র্যান্ড-ভিত্তিক বিক্রির শিট দিয়ে বলুন “রিপোর্টের সাথে মিলাও”। Brand: “রিপোর্টে বসাও” বললে মোট বিক্রি, GP % আর নতুন গ্রাহক খসড়ায় বসাব</li>
       <li><b>আমার হয়ে করে দাও</b> — একসাথে অনেক: “mark all today's tasks done”, “move all overdue to tomorrow”; KPI অনুমোদন: “KPI অনুমোদন”; রেটিং: “rate Rahim 4 4 5 3 4”; সাইন-অফ: “আমার সাইন-অফ”, “my sign-offs”; ছুটি ও মুভমেন্ট: “৫ ও ৬ জানুয়ারি ছুটি চাই”, “আগামীকাল আউট স্টেশন গাজীপুর”, “cancel my leave”; আগে দেখাব, আপনি পাঠান চাপলে পাঠাব</li>
       <li><b>ভয়েস</b> — 🎙 চেপে বলুন, 🔈 চাপলে আমি পড়ে শোনাবো</li>
       <li><b>সমস্যা</b> — “সমস্যা জানাবো”, “আমার রিপোর্টের কী হলো”</li></ul>
@@ -839,13 +839,13 @@
       <li><b>Brands & status</b> — “custodian for AAFL”, “open risks”, “our objectives”, “who owns Power BI”</li>
       <li><b>Rules & dates</b> — “can I use currency?”, “level 2 crisis”, “is 16 Dec a holiday?”, “working days left”</li>
       ${teamOK() ? '<li><b>Team performance</b> (Strategic Planning & CBDO) — “team performance”, “who needs attention”, “brand team progress today”, “how is &lt;name&gt; doing”, “activities without evidence this week” → ↩ Ask for evidence, “evidence requests”</li>' : '<li><b>Your score</b> — “my performance”, “my work without evidence”, “evidence requests for me”</li>'}
-      <li><b>Monthly reports</b> — “highest ROMI SBU in November”, “which SBUs have not submitted”, “total marketing led revenue this quarter”, “ROMI of &lt;SBU&gt;”, “are we on track”, “why did ROMI drop”, “compare &lt;SBU&gt; with &lt;SBU&gt;”</li>
-      <li><b>Read a file</b> — tap 📎 or drop an Excel, CSV, Word, PDF or image (scans too), or paste a Google Sheet link shared as “Anyone with the link”; then ask “total revenue”, “average ROMI by SBU”, “top 5”, “what does it say about budget”. The file never leaves this computer</li>
+      <li><b>Monthly reports</b> — “highest ROMI brand in November”, “which brands have not submitted”, “total marketing led revenue this quarter”, “ROMI of &lt;brand&gt;”, “are we on track”, “why did ROMI drop”, “compare &lt;brand&gt; with &lt;brand&gt;”</li>
+      <li><b>Read a file</b> — tap 📎 or drop an Excel, CSV, Word, PDF or image (scans too), or paste a Google Sheet link shared as “Anyone with the link”; then ask “total revenue”, “average ROMI by brand”, “top 5”, “what does it say about budget”. The file never leaves this computer</li>
       <li><b>Alerts</b> — I put your morning brief, report and KPI deadlines, your team's weekly note and big changes in the figures in the 🔔 bell under “MAYA”; say “my alerts”, or “stop the morning brief”</li>
-      <li><b>Files into the MMS</b> — give me a plan with activities and dates and say “add this to my calendar”; you see the list first. Give me a sales sheet by SBU and say “check this against the reports”. Brand: say “fill my report from this” to put total sales, GP % and new customers into your draft</li>
+      <li><b>Files into the MMS</b> — give me a plan with activities and dates and say “add this to my calendar”; you see the list first. Give me a sales sheet by brand and say “check this against the reports”. Brand: say “fill my report from this” to put total sales, GP % and new customers into your draft</li>
       <li><b>Do it for me</b> — many at once: “mark all today's tasks done”, “start all today's tasks”, “move all overdue to tomorrow”; KPI approvals: “KPI approvals”; rate a team member: “rate Rahim 4 4 5 3 4”; sign-offs: “my sign-offs”, “approve all sign-offs”; leave and movement: “leave on 5 and 6 Jan for a family event”, “official tour to Chattogram on Monday 9am to 6pm”, “cancel my leave”; I show it first and send it when you tap Send</li>
       <li><b>Evidence breakdown</b> — “evidence breakdown this month”, “my evidence breakdown”</li>
-      <li><b>General questions</b> — “what is inflation?” — if nothing in the MMS answers, I look it up on Wikipedia (people, SBUs and your work are never sent out)</li>
+      <li><b>General questions</b> — “what is inflation?” — if nothing in the MMS answers, I look it up on Wikipedia (people, brands and your work are never sent out)</li>
       <li><b>বাংলা</b> — tap <b>বাং</b> at the top and I'll answer in Bangla</li>
       <li><b>Show me how</b> — “show me how to add an activity”, “walk me through calling a meeting”: I light up each button on screen</li>
       <li><b>Search your work</b> — “find activities about Eid in March”, “what did I do last week?”, “search vendor”</li>
@@ -870,7 +870,7 @@
 
   /* =====================================================================
      6e. Knowledge answers — logic over the MMS's own data
-         1 people · 2 roles & RACI · 3 processes & how-to · 4 brands / SBUs
+         1 people · 2 roles & RACI · 3 processes & how-to · 4 brands
          5 status & numbers · 6 my work insights · 7 policy & rules
          8 dates · 9 follow-ups and questions MAYA could not answer
      ===================================================================== */
@@ -919,7 +919,7 @@
     const open = canSeePerson(x), sup = pSuper(x);
     const team = people().filter(y => short(pSuper(y)) === x.name);
     return ans(`<p>👤 <b>${escH(x.name)}</b>${pDesig(x) ? ' — ' + escH(pDesig(x)) : ''}</p>
-      <ul>${pSection(x) ? `<li>Function: ${escH(pSection(x))}</li>` : ''}${x.p.sbu ? `<li>SBU: ${escH(x.p.sbu)}</li>` : ''}
+      <ul>${pSection(x) ? `<li>Function: ${escH(pSection(x))}</li>` : ''}${x.p.sbu ? `<li>Brand: ${escH(x.p.sbu)}</li>` : ''}
       ${open && sup ? `<li>Reports to: ${escH(short(sup))}</li>` : ''}${open && team.length ? `<li>Team: ${team.length} direct report${team.length > 1 ? 's' : ''}</li>` : ''}
       ${open && x.p.location ? `<li>Location: ${escH(x.p.location)}</li>` : ''}</ul>
       ${open && x.p.purpose ? `<p class="m-muted">${escH(String(x.p.purpose).slice(0, 220))}${String(x.p.purpose).length > 220 ? '…' : ''}</p>` : ''}
@@ -1055,7 +1055,7 @@
     { k: ['request access', 'need access', 'get access'], a: 'Access follows your role. Tell me what you need and I\'ll send an access request to the System Admin.', act: () => startReport('I need access', { category: 'Access / permission' }) },
     { k: ['delete activity', 'remove task', 'delete task', 'edit task', 'edit activity', 'change task'], a: 'Open the activity in the <b>Calendar</b> (or <b>My Tasks</b>) and use the ✏️ edit or 🗑 delete button on its row.', v: 'calendar' },
     { k: ['recurring', 'repeat task', 'weekly task', 'monthly task', 'frequency'], a: 'When you add an activity, choose its <b>frequency</b>: one-time, daily, weekly (pick the weekdays) or monthly. Tasks never land on Friday, Saturday or a public holiday — they shift to the next working day.', v: 'calendar' },
-    { k: ['mlr due', 'marketing led revenue due', 'submit mlr', 'romi report', 'revenue report due', 'when is mlr'], a: 'Marketing Led Revenue is reported <b>per SBU each month: a month’s report opens on the 27th and is due by the 28th</b>, then signed off by your supervisor. The Brand Custodians report offline and digital together, and PR reports its own. Digital and the other functions get the sum of the SBUs they are responsible for.', v: 'mlr' },
+    { k: ['mlr due', 'marketing led revenue due', 'submit mlr', 'romi report', 'revenue report due', 'when is mlr'], a: 'Marketing Led Revenue is reported <b>per brand each month: a month’s report opens on the 27th and is due by the 28th</b>, then signed off by your supervisor. The Brand Custodians report offline and digital together, and PR reports its own. Digital and the other functions get the sum of the brands they are responsible for.', v: 'mlr' },
     { k: ['offline', 'internet', 'works offline', 'save data', 'where is data saved'], a: signedIn() ? 'Your work saves to the company database as you go — the indicator at the top shows the save state.' : 'In local mode your work is saved in this browser. Signed in, it saves to the company database.' },
     { k: ['notification', 'desktop notification', 'alerts'], a: 'Sign-off requests, approvals and assigned tasks appear under the 🔔 bell. Allow desktop notifications to get them even when the tab is in the background.' }
   ];
@@ -1075,7 +1075,7 @@
     return null;
   }
 
-  /* ---------- 4. Brands / SBUs ---------- */
+  /* ---------- 4. Brands and SKUs ---------- */
   const isActiveGw = s => String(s.gateway || '').toLowerCase() === 'active';
   function sbuCard(s) {
     const yes = v => v ? '✅' : '⬜';
@@ -1086,9 +1086,9 @@
   function kbSbu(q) {
     const t = q.t, sb = window.gwVisible ? window.gwVisible(arr('sbus')) : arr('sbus');   /* a Brand Custodian: their own brands */
     if (!sb.length) return null;
-    /* an SBU that holds several brands: list them */
+    /* a brand that has SKUs: list them */
     const inSbu = window.buOf ? sb.filter(s => { const n = norm(window.buOf(s).name).trim(); return n.length >= 3 && t.indexOf(' ' + n + ' ') !== -1; }) : [];
-    if (inSbu.length > 1) return () => ans(`<p>🏢 ${escH(window.buOf(inSbu[0]).name)} has ${inSbu.length} brands:</p>` + listHtml(inSbu.map(s => `<b>${escH(s.name)}</b> — ${escH(s.custodian || 'no custodian')} · ${isActiveGw(s) ? '🟢' : '🟡'}`)), { pose: 'point' });
+    if (inSbu.length > 1) return () => ans(`<p>🏢 ${escH(window.buOf(inSbu[0]).name)} has ${inSbu.length} SKUs:</p>` + listHtml(inSbu.map(s => `<b>${escH(s.name)}</b> — ${escH(s.custodian || 'no custodian')} · ${isActiveGw(s) ? '🟢' : '🟡'}`)), { pose: 'point' });
     const hit = inSbu[0] || sb.find(s => { const n = norm(s.name).trim(); return n.length >= 3 && (t.indexOf(' ' + n + ' ') !== -1); });
     if (hit) return () => sbuCard(hit);
     if (/\b(sbu|sbus|gateway|gateways|brands|business units)\b/.test(t)) {
@@ -3370,7 +3370,7 @@
   /* =====================================================================
      6o. Web lookup — general questions nothing in the MMS answers
          ("what is inflation") are looked up on Wikipedia (free, no key).
-         Questions about people, brands, SBUs or your own work never
+         Questions about people, brands, SKUs or your own work never
          leave the page.
      ===================================================================== */
   const WEB_Q = /^(?:what|who|when|where) (?:is|are|was|were) (?:a |an |the )?(.+)$|^(?:define|explain|tell me about|meaning of) (?:a |an |the )?(.+)$/;
@@ -3456,7 +3456,7 @@
 
   /* =====================================================================
      6p. Monthly Leadership Reports — analytical questions ("highest ROMI
-         SBU in November", "who hasn't submitted", "total marketing led
+         brand in November", "who hasn't submitted", "total marketing led
          revenue this quarter"). Figures come from the same database
          functions the Monthly Reports page uses, so each person sees only
          what that page would show them.
@@ -3490,10 +3490,18 @@
   async function loadReports(months) {
     const res = { status: [], calc: [], err: '' };
     for (const mo of months) {
-      const [a, b] = await Promise.all([cloud.sb.rpc('mlr_status', { p_month: mo }), cloud.sb.rpc('mlr_offline_calc', { p_month: mo })]);
+      const [a, b, l] = await Promise.all([cloud.sb.rpc('mlr_status', { p_month: mo }), cloud.sb.rpc('mlr_offline_calc', { p_month: mo }), cloud.sb.rpc('mlr_sku_links', { p_month: mo })]);
       if (a.error || b.error) { res.err = (a.error || b.error).message || 'error'; break; }
-      (a.data || []).forEach(x => res.status.push(Object.assign({ month: mo }, x)));
-      (b.data || []).forEach(x => res.calc.push(Object.assign({ month: mo }, x)));
+      const links = (l && !l.error && l.data) || [];
+      if (links.length && window.MLR && !(MLR.sbus || []).length) { try { await MLR.loadBase(); } catch (e) { /* the codes are shown */ } }
+      const label = s => { const u = ((window.MLR && MLR.sbus) || []).find(x => x.sbu === s); return u ? u.label : s; };
+      /* a SKU's rows count in its brand: the brand's total is the sum of its SKUs, and empty when a part is hidden */
+      const brandIn = s => (links.find(x => x.sku === s) || {}).brand || '', total = {};
+      (a.data || []).forEach(x => { const t = brandIn(x.sbu) || x.sbu; (total[t] = total[t] || {})[x.sbu] = x.sbu_total; });
+      const sum = t => { const v = Object.values(total[t]); return v.some(n => n == null) ? null : v.reduce((p, n) => p + +n, 0); };
+      const unit = x => { const t = brandIn(x.sbu); return t ? { label: label(t), sku: label(x.sbu) + ' (' + label(t) + ')' } : {}; };
+      (a.data || []).forEach(x => { const t = brandIn(x.sbu) || x.sbu; res.status.push(Object.assign({ month: mo }, x, unit(x), links.some(k => k.brand === t) ? { sbu_total: sum(t) } : {})); });
+      (b.data || []).filter(x => !links.some(k => k.brand === x.sbu) || x.report_id || +x.cost_month).forEach(x => { const u = unit(x); res.calc.push(Object.assign({ month: mo }, x, u.sku ? { label: u.sku, sku: u.sku, brand: u.label } : {})); });
     }
     return res;
   }
@@ -3518,9 +3526,9 @@
     if (/\b(activit(y|ies)|tasks?|evidence|leave|meetings?|calendar|problem|kpis?)\b/.test(t)) return null;
     const strong = /\b(romi|mlr|leadership reports?|monthly reports?|marketing led revenue)\b/.test(t);
     const stat = /\b(not submitted|haven ?t submitted|hasn ?t submitted|not yet submitted|submitted|pending|approved|late|missing|in revision|rejected)\b/.test(t);
-    const rank = /\b(highest|lowest|top|best|worst|most|least|total|sum|average|avg|how much|how many|compare|trend|rank|ranking|by sbu)\b/.test(t);
+    const rank = /\b(highest|lowest|top|best|worst|most|least|total|sum|average|avg|how much|how many|compare|trend|rank|ranking|by (?:sbu|brand|sku))\b/.test(t);
     const when = /\b(quarter|q[1-4]|month|year)\b/.test(t) || !!periodOf(t);
-    const sbu = /\bsbus?\b/.test(t), rep = /\breports?\b/.test(t), fig = /\b(revenue|spend)\b/.test(t);
+    const sbu = /\bsbus?\b/.test(t) || (/\b(brands?|skus?)\b/.test(t) && !/\bgateways?\b/.test(t) && /\b(report\w*|submit\w*|revenue|spend|romi|mlr)\b/.test(t)), rep = /\breports?\b/.test(t), fig = /\b(revenue|spend)\b/.test(t);
     /* "on track" / "forecast" about revenue only: a revenue word, a target, or "we/our" with no other subject */
     const revCtx = /\b(targets?|revenue|sales|mlr|romi|marketing led)\b/.test(t)
       || (/\b(we|our|us)\b/.test(t) && !/\b(today|todays|work|plan|team|week|day|days|project|campaign|weather)\b/.test(t));
@@ -3531,7 +3539,7 @@
     const ok = (((strong || fig) && WHY_RE.test(t) || cmpQ) && !support)
       || (strong && (stat || rank || when || sbu || /\b(of|for)\b/.test(t)))
       || ((sbu || rep) && stat && !/\b(my|i)\b/.test(t))
-      || (fig && (sbu || rank) && /\b(marketing|sbus?|total)\b/.test(t));
+      || (fig && (sbu || rank) && /\b(marketing|sbus?|brands?|skus?|total)\b/.test(t));
     return ok ? () => reportAnswer(t) : null;
   }
   async function reportAnswer(t) {
@@ -3547,9 +3555,10 @@
     let R;
     try { R = await loadReports(months); } catch (e) { R = { status: [], calc: [], err: e.message || String(e) }; }
     if (R.err) return say(T('I couldn\'t read the reports: ', 'রিপোর্ট পড়তে পারিনি: ') + escH(R.err), { pose: 'concern' });
-    /* one SBU named and no period asked → its last six months, as a trend */
-    const named = R.status.concat(R.calc).map(x => x.label || x.sbu).filter((v, i, a) => v && a.indexOf(v) === i)
-      .filter(l => { const n = norm(l).trim(); return n && (t.indexOf(' ' + n + ' ') !== -1 || n.split(' ').some(w => w.length >= 4 && t.indexOf(' ' + w + ' ') !== -1)); });
+    const skuNames = new Set(R.status.concat(R.calc).map(x => x.sku).filter(Boolean));
+    /* one brand or SKU named and no period asked → its last six months, as a trend */
+    const named = R.status.concat(R.calc).reduce((l, x) => l.concat(x.label || x.sbu, x.sku || []), []).filter((v, i, a) => v && a.indexOf(v) === i)
+      .filter(l => { const n = norm(skuNames.has(l) ? l.replace(/ \([^()]*\)$/, '') : l).trim(); return n && (t.indexOf(' ' + n + ' ') !== -1 || n.split(' ').some(w => w.length >= 4 && t.indexOf(' ' + w + ' ') !== -1)); });
     if (named.length === 1 && !periodOf(t) && !/\bquarter\b|\bq[1-4]\b/.test(t)) {
       const last = months[months.length - 1], six = [];
       for (let i = 5; i >= 0; i--) { const d = parseD(last); const mo = iso(new Date(d.getFullYear(), d.getMonth() - i, 1)); if (owedMonths([mo]).length) six.push(mo); }
@@ -3558,7 +3567,7 @@
     const chips = [{ label: T('📊 Open Monthly Reports', '📊 মাসিক রিপোর্ট খুলুন'), run: () => go('mlr') }];
     if (!R.status.length && !R.calc.length) return ans(T(`I can't see any Monthly Leadership Reports for ${escH(span)}. Either none were sent, or your role doesn't show their figures.`, `${escH(span)}-এর কোনো মাসিক রিপোর্ট আমি দেখতে পাচ্ছি না — হয় জমা হয়নি, নয়তো আপনার রোলে এগুলো দেখা যায় না।`), { pose: 'concern', chips });
     const one = named.length === 1 ? named[0] : '';
-    const isOne = x => !one || (x.label || x.sbu) === one;
+    const isOne = x => !one || (x.label || x.sbu) === one || x.sku === one || x.brand === one;
     /* figures the RPC hides from this person come back empty: never show them as 0 */
     const hiddenFigs = () => ans(T(`I can see which Monthly Leadership Reports were sent for ${escH(span)}, but your role doesn't show their figures.`, `${escH(span)}-এর কোন রিপোর্ট জমা হয়েছে তা দেখতে পাচ্ছি, কিন্তু আপনার রোলে এগুলোর অঙ্ক দেখা যায় না।`), { pose: 'concern', chips });
     const anyFig = R.status.some(x => x.revenue != null || x.spend != null) || R.calc.some(x => x.romi != null);
@@ -3571,7 +3580,7 @@
     if (stKey) {
       const rows = R.status.filter(isOne).filter(x => stKey === 'late' ? x.late : stKey === 'submitted' ? x.status !== 'missing' : x.status === stKey);
       const title = { missing: T('not submitted', 'জমা হয়নি'), pending: T('waiting for approval', 'অনুমোদনের অপেক্ষায়'), revision: T('sent back for revision', 'সংশোধনে ফেরত'), rejected: T('rejected', 'বাতিল'), late: T('sent late', 'দেরিতে জমা'), approved: T('approved', 'অনুমোদিত'), submitted: T('submitted', 'জমা হয়েছে') }[stKey];
-      const items = rows.map(x => `<b>${escH(x.label || x.sbu)}</b> — ${escH(GATE(x.gate))}${months.length > 1 ? ' · ' + escH(MLABEL(ym(x.month))) : ''}${x.submitter ? ' · ' + escH(short(x.submitter)) : ''}${x.late && stKey !== 'late' ? ' · ⏰' : ''}${stKey === 'submitted' || stKey === 'late' ? ' · ' + escH(STL(x.status)) : ''}`);
+      const items = rows.map(x => `<b>${escH(x.sku || x.label || x.sbu)}</b> — ${escH(GATE(x.gate))}${months.length > 1 ? ' · ' + escH(MLABEL(ym(x.month))) : ''}${x.submitter ? ' · ' + escH(short(x.submitter)) : ''}${x.late && stKey !== 'late' ? ' · ⏰' : ''}${stKey === 'submitted' || stKey === 'late' ? ' · ' + escH(STL(x.status)) : ''}`);
       const counts = ['approved', 'pending', 'revision', 'rejected', 'missing'].map(k => [k, R.status.filter(isOne).filter(x => x.status === k).length]).filter(c => c[1]).map(c => `${escH(STL(c[0]))} ${c[1]}`).join(' · ');
       return ans(head + `<p>${rows.length ? `<b>${rows.length}</b> ${title}:` : T(`None ${title}. 🎉`, `${title} — কোনোটি নেই। 🎉`)}</p>` + (rows.length ? listHtml(items, 12) : '') + `<p class="m-muted">${T('All reports', 'সব রিপোর্ট')}: ${counts}</p>`,
         { pose: stKey === 'missing' || stKey === 'late' ? 'concern' : 'point', chips: moreChip(items, title).concat(chips) });
@@ -3604,8 +3613,8 @@
     return ans(head + (whyQ ? ins : '') + `<p>${open.length ? T('Marketing Led Revenue', 'মার্কেটিং লেড রাজস্ব') : T('Marketing Led Revenue (approved)', 'মার্কেটিং লেড রাজস্ব (অনুমোদিত)')}: <b>${money(sum(ok, 'revenue'))}</b> · ${T('spend', 'খরচ')} <b>${money(sum(ok, 'spend'))}</b></p>`
       + (open.length ? `<p>⏳ ${T('Counted, waiting to approve', 'হিসাবে আছে, অনুমোদনের অপেক্ষায়')}: ${money(sum(open, 'revenue'))} (${open.length})</p>` : '')
       + (wait.length ? `<p>⏳ ${T('Still waiting for approval', 'অনুমোদনের অপেক্ষায়')}: ${money(sum(wait, 'revenue'))} (${wait.length})</p>` : '') + perMonth
-      + (items.length > 1 || !one ? `<p>${T('By SBU', 'SBU অনুযায়ী')}${low ? T(' (lowest first)', ' (কম থেকে বেশি)') : ''}:</p>` + listHtml(items, 10) : '') + (whyQ ? '' : ins),
-    { pose: 'point', chips: moreChip(items, T('By SBU', 'SBU অনুযায়ী')).concat(chips) });
+      + (items.length > 1 || !one ? `<p>${T('By brand', 'ব্র্যান্ড অনুযায়ী')}${low ? T(' (lowest first)', ' (কম থেকে বেশি)') : ''}:</p>` + listHtml(items, 10) : '') + (whyQ ? '' : ins),
+    { pose: 'point', chips: moreChip(items, T('By brand', 'ব্র্যান্ড অনুযায়ী')).concat(chips) });
   }
 
   /* ---------- What this means: at most three lines under a figure answer (maya/insight.js does the arithmetic) ---------- */
@@ -3650,7 +3659,7 @@
   const insPartial = scope => scope !== T('Revenue', 'রাজস্ব') && scope !== T('Spend', 'খরচ');
   function insCompare(cp, f, ly, scope) {
     const w = scope && insPartial(scope) ? scope : f === 'sp' ? T('spend', 'খরচ') : T('revenue', 'রাজস্ব'), l = escH(cp.label);
-    const of = cp.partial ? T(`${cp.of} SBUs you can see`, `আপনার দেখা ${cp.of}টি SBU`) : T(`${cp.of} SBUs`, `${cp.of}টি SBU`);
+    const of = cp.partial ? T(`${cp.of} brands you can see`, `আপনার দেখা ${cp.of}টি ব্র্যান্ড`) : T(`${cp.of} brands`, `${cp.of}টি ব্র্যান্ড`);
     let s = cp.rank === 1 ? T(`${l} has the highest ${w} of ${of}`, `${of}-র মধ্যে ${l}-এর ${w} সবচেয়ে বেশি`)
       : cp.rank === cp.of ? T(`${l} has the lowest ${w} of ${of}`, `${of}-র মধ্যে ${l}-এর ${w} সবচেয়ে কম`)
       : T(`${l} is ${insOrd(cp.rank)} of ${of} by ${w}`, `${w}-এ ${of}-র মধ্যে ${l} ${cp.rank} নম্বরে`);
@@ -3666,7 +3675,7 @@
     return T(`At this pace, ${what}${fc.label} lands near ${money(fc.projected)}`, `এই গতিতে ${what}${fc.label} শেষ হবে প্রায় ${money(fc.projected)}-এ`)
       + (fc.gapPct != null ? T(`, ${insN(fc.gapPct)}% ${fc.gapPct < 0 ? 'under' : 'over'} target`, `, টার্গেটের চেয়ে ${insN(fc.gapPct)}% ${fc.gapPct < 0 ? 'কম' : 'বেশি'}`) : '') + '.';
   }
-  /* "compare Alpha with Gamma": each named SBU's last month and its change, side by side */
+  /* "compare Alpha with Gamma": each named brand's last month and its change, side by side */
   function insPair(M, sm, ms, names, f) {
     const last = ms[ms.length - 1], prev = ms.length > 1 ? ms[ms.length - 2] : '';
     const parts = names.slice(0, 4).map(l => {
@@ -3687,7 +3696,7 @@
     let rs = R, ms = months.slice();
     const want = monthsBack(last, 6);
     if (want.length > ms.length) { try { const R2 = await loadReports(want); if (!R2.err) { rs = R2; ms = want; } } catch (e) { /* keep what was asked */ } }
-    const isOne = x => !o.one || (x.label || x.sbu) === o.one;
+    const isOne = x => !o.one || (x.label || x.sbu) === o.one || x.sku === o.one || x.brand === o.one;
     const lines = [];
     try {
       if (o.field === 'romi') {
@@ -3903,8 +3912,8 @@
   /* ---- a Brand person's summary sheet → their unsent report draft (never submitted) ---- */
   const brandGate = () => !!(window.MLR && MLR.myGate && MLR.myGate() === 'offline');
   async function mySbusFor() {
-    try { await MLR.loadBase(); } catch (e) { return []; }
-    return (MLR.cover || []).filter(c => c.enroll === (cloudObj().me || {}).enroll).map(c => c.sbu);
+    try { await MLR.loadBase(); await MLR.loadMonth(MLR.reportMonth()); } catch (e) { return []; }
+    return (MLR.status || []).filter(x => x.gate === 'offline' && x.covered_by_me).map(x => x.sbu);
   }
   async function prefillReport(force) {
     const F = FEED();
@@ -3914,12 +3923,12 @@
     if (!brandGate()) return say(T('Only Brand fills total sales, gross profit and new customers in the Monthly Leadership Report, so there is nothing for me to fill for you. You can still ask me to check this sheet against the reports.', 'Monthly Leadership Report-এ মোট বিক্রি, গ্রস প্রফিট আর নতুন গ্রাহক শুধু Brand পূরণ করে, তাই আপনার জন্য পূরণ করার কিছু নেই। চাইলে শিটটা রিপোর্টের সাথে মিলিয়ে দেখতে বলুন।'), { pose: 'concern' });
     const sbus = await loadSbus();
     const ss = sbus.length ? sbuSheet(sbus, 1) : null;
-    if (!ss) return say(T('I couldn\'t find a column of SBU names in this file.', 'এই ফাইলে SBU-র নামের কলাম পাইনি।'), { pose: 'concern' });
+    if (!ss) return say(T('I couldn\'t find a column of brand names in this file.', 'এই ফাইলে ব্র্যান্ডের নামের কলাম পাইনি।'), { pose: 'concern' });
     let month, open;
     try { await MLR.loadBase(); month = MLR.reportMonth(); await MLR.loadMonth(month); open = MLR.openSbus(); }
     catch (e) { return say(T('I couldn\'t load your report: ', 'রিপোর্ট লোড করতে পারিনি: ') + escH((e && e.message) || e), { pose: 'concern' }); }
     const rm = month.slice(0, 7), ml = monLabel(rm);
-    if (!open.length) return say(T(`Every SBU you cover is already sent for ${ml}, so there is no draft to fill.`, `${ml}-এর জন্য আপনার সব SBU আগেই পাঠানো হয়েছে, তাই পূরণ করার মতো খসড়া নেই।`), { pose: 'happy' });
+    if (!open.length) return say(T(`Every brand you cover is already sent for ${ml}, so there is no draft to fill.`, `${ml}-এর জন্য আপনার সব ব্র্যান্ড আগেই পাঠানো হয়েছে, তাই পূরণ করার মতো খসড়া নেই।`), { pose: 'happy' });
     const fm = F.monthOf((S.file.model && S.file.model.name) || '') || F.monthOf((ss.sheet && ss.sheet.name) || '');
     if (fm && fm !== rm && !force) {
       return say(T(`This looks like <b>${monLabel(fm)}</b>'s sheet — your open report is <b>${ml}</b>. Fill ${ml} with it anyway?`, `এটা <b>${monLabel(fm)}</b>-এর শিট মনে হচ্ছে — আপনার খোলা রিপোর্ট <b>${ml}</b>-এর। তবুও এটা দিয়ে ${ml} পূরণ করব?`),
@@ -3931,14 +3940,14 @@
     try { draft = JSON.parse(localStorage.getItem(MLR.draftKey(month)) || '{}'); } catch (e) { draft = {}; }
     const m = F.mergeDraft(draft, fig, open);
     if (!m.filled.length) {
-      const why = m.skipped.some(x => x.why === 'method') ? T('Those SBUs use direct entry or recruitment, which don\'t take these figures.', 'ওই SBU-গুলো ডাইরেক্ট এন্ট্রি বা রিক্রুটমেন্ট ব্যবহার করে, সেখানে এই অঙ্ক লাগে না।')
+      const why = m.skipped.some(x => x.why === 'method') ? T('Those brands use direct entry or recruitment, which don\'t take these figures.', 'ওই ব্র্যান্ডগুলো ডাইরেক্ট এন্ট্রি বা রিক্রুটমেন্ট ব্যবহার করে, সেখানে এই অঙ্ক লাগে না।')
         : m.kept.length ? T('You had already typed every figure, so I kept yours.', 'সব অঙ্ক আপনি আগেই লিখেছেন, তাই আপনারটাই রাখলাম।')
-        : T(`None of your open SBUs for ${ml} is in this sheet.`, `${ml}-এর আপনার খোলা কোনো SBU এই শিটে নেই।`);
+        : T(`None of your open brands for ${ml} is in this sheet.`, `${ml}-এর আপনার খোলা কোনো ব্র্যান্ড এই শিটে নেই।`);
       return say(why, { pose: 'concern' });
     }
     try { localStorage.setItem(MLR.draftKey(month), JSON.stringify(m.draft)); }
     catch (e) { return say(T('I couldn\'t save the draft in this browser.', 'এই ব্রাউজারে খসড়া রাখতে পারিনি।'), { pose: 'concern' }); }
-    const lab = s => { const o = sbus.find(x => x.sbu === s); return escH(o ? o.label : s); };
+    const lab = s => escH(MLR.labelOf ? MLR.labelOf(s) : s);
     const FN = { total_sales: T('total sales', 'মোট বিক্রি'), gp_pct: T('gross profit %', 'গ্রস প্রফিট %'), new_customers: T('new customers', 'নতুন গ্রাহক') };
     const it = s => m.draft.items.find(x => x.sbu === s) || {};
     const shown = (k, v) => k === 'total_sales' ? money(+v) : k === 'gp_pct' ? v + '%' : String(v);
@@ -3955,7 +3964,7 @@
     if (window.MLR && Array.isArray(MLR.sbus) && MLR.sbus.length) return MLR.sbus;
     try { const r = await cloudObj().sb.from('mlr_sbus').select('*'); return (r.data || []).filter(x => x.active !== false).sort((a, b) => (a.sort || 0) - (b.sort || 0)); } catch (e) { return []; }
   }
-  /* the open file's sheet (or Word table) that names at least `min` SBUs: { idx, sheet } */
+  /* the open file's sheet (or Word table) that names at least `min` brands: { idx, sheet } */
   function sbuSheet(sbus, min) {
     const F = FEED(), m = S.file && S.file.model;
     if (!F || !m) return null;
@@ -3987,7 +3996,7 @@
     if (needsSignIn()) return say(T('Please sign in first — I need the reports in the MMS to compare with. 🔐', 'আগে সাইন ইন করুন — মেলাতে MMS-এর রিপোর্ট লাগবে। 🔐'), { pose: 'concern' });
     const sbus = await loadSbus();
     const ss = sbus.length ? sbuSheet(sbus, 1) : null;
-    if (!ss) return say(T('I couldn\'t find a column of SBU names in this file, so I can\'t match it to the reports.', 'এই ফাইলে SBU-র নামের কলাম পাইনি, তাই রিপোর্টের সাথে মেলাতে পারছি না।'), { pose: 'concern' });
+    if (!ss) return say(T('I couldn\'t find a column of brand names in this file, so I can\'t match it to the reports.', 'এই ফাইলে ব্র্যান্ডের নামের কলাম পাইনি, তাই রিপোর্টের সাথে মেলাতে পারছি না।'), { pose: 'concern' });
     const mo = feedMonth(orig, ss.sheet), month = mo.m, ml = monLabel(month);
     const fig = F.figures(S.file.model, ss.idx, sbus, month);
     if (!fig.ok) {
@@ -4001,12 +4010,20 @@
     try { const r = await sb.from('mlr_reports').select('*').eq('month', month + '-01'); if (r.error) throw r.error; reports = r.data || []; }
     catch (e) { return say(T('I couldn\'t load the reports: ', 'রিপোর্ট লোড করতে পারিনি: ') + escH((e && e.message) || e), { pose: 'concern' }); }
     try { const r = await sb.rpc('mlr_status', { p_month: month + '-01' }); status = (r && r.data) || []; } catch (e) { status = []; }
+    /* the sheet gives a figure for a brand that reports by SKU: its SKUs count with it */
+    try {
+      const r = await sb.rpc('mlr_sku_links', { p_month: month + '-01' });
+      ((r && !r.error && r.data) || []).filter(l => fig.per && l.brand in fig.per).forEach(l => {
+        const up = list => list.concat(list.filter(x => x.sbu === l.sku).map(x => Object.assign({}, x, { sbu: l.brand })));
+        reports = up(reports); status = up(status);
+      });
+    } catch (e) { /* no SKUs */ }
     const c = F.compare(fig, reports, status, sbus);
     const isMlr = fig.measure.kind === 'mlr';
-    const what = isMlr ? T('Marketing Led Revenue', 'মার্কেটিং-লেড রেভিনিউ') : T('SBU total sales', 'SBU-র মোট বিক্রি');
+    const what = isMlr ? T('Marketing Led Revenue', 'মার্কেটিং-লেড রেভিনিউ') : T('Brand total sales', 'ব্র্যান্ডের মোট বিক্রি');
     const bad = c.rows.filter(x => x.flag === 'diff').map(x => escH(x.label));
-    const head = T(`🔎 <b>${ml}</b> · ${what} (sheet column “${escH(fig.measure.name)}”): <b>${c.nDiff} of ${c.n} SBUs differ</b> by more than 1%${bad.length ? ': ' + bad.join(', ') : ''}.`,
-      `🔎 <b>${ml}</b> · ${what} (শিটের “${escH(fig.measure.name)}” কলাম): <b>${c.n}টির মধ্যে ${c.nDiff}টি SBU-তে ১%-এর বেশি পার্থক্য</b>${bad.length ? ': ' + bad.join(', ') : ''}।`);
+    const head = T(`🔎 <b>${ml}</b> · ${what} (sheet column “${escH(fig.measure.name)}”): <b>${c.nDiff} of ${c.n} brands differ</b> by more than 1%${bad.length ? ': ' + bad.join(', ') : ''}.`,
+      `🔎 <b>${ml}</b> · ${what} (শিটের “${escH(fig.measure.name)}” কলাম): <b>${c.n}টির মধ্যে ${c.nDiff}টি ব্র্যান্ডে ১%-এর বেশি পার্থক্য</b>${bad.length ? ': ' + bad.join(', ') : ''}।`);
     const notes = [];
     if (fig.unit.mult !== 1) notes.push(T(`Figures read as ${fig.unit.name} taka.`, `অঙ্কগুলো ${({ lakh: 'লাখ', crore: 'কোটি', thousand: 'হাজার', million: 'মিলিয়ন' })[fig.unit.name] || fig.unit.name} টাকা ধরে পড়েছি।`));
     if (fig.monthFrom === 'assumed') notes.push(T(`The sheet doesn't say which month it is, so I took it as ${ml}.`, `শিটে মাসের উল্লেখ নেই, তাই ${ml} ধরে নিয়েছি।`));
@@ -4020,7 +4037,7 @@
       const inc = x.flag === 'incomplete' ? ' ' + T('— <b>incomplete</b>', '— <b>অসম্পূর্ণ</b>') : '';
       return `<li>${mark}<b>${escH(x.label)}</b>: ${T('sheet', 'শিট')} ${escH(money(x.sheet))} · MMS ${escH(money(x.mms))}${sent}${miss} · ${escH(d)}${inc}</li>`;
     };
-    const unk = fig.unknown.length ? `<p class="m-muted">${T('Not an SBU I know: ', 'চিনি না এমন নাম (SBU নয়): ')}${fig.unknown.slice(0, 8).map(escH).join(', ')}${fig.unknown.length > 8 ? '…' : ''}</p>` : '';
+    const unk = fig.unknown.length ? `<p class="m-muted">${T('Not a brand I know: ', 'চিনি না এমন নাম (ব্র্যান্ড নয়): ')}${fig.unknown.slice(0, 8).map(escH).join(', ')}${fig.unknown.length > 8 ? '…' : ''}</p>` : '';
     return ans(`<p>${head}</p>${notes.length ? `<p class="m-muted">${notes.join(' ')}</p>` : ''}<ul>${c.rows.map(cell).join('')}</ul>${unk}<p class="m-muted">${T('Only reports you are allowed to see are compared.', 'শুধু আপনার দেখার অনুমতি আছে এমন রিপোর্টের সাথে মেলানো হয়েছে।')}</p>`,
       { pose: c.nDiff ? 'concern' : 'happy', chips: window.MLR ? [{ label: T('📊 Open the reports', '📊 রিপোর্ট খুলুন'), run: () => go('mlr') }] : [] });
   }
@@ -4092,7 +4109,7 @@
     const src = /\b(from|with|using) (this|that|the|my) (sheet|file|excel|data|summary)\b|\bfrom (this|that|it)\b/;
     const fillQ = /\b(fill|prefill|pre fill)\b.*\b(report|mlr|draft)\b/.test(t) && (/^ (please |pls |maya,? |can you |could you |kindly )?(fill|prefill|pre fill)\b/.test(t) || src.test(t)) && !/^ (how|what|why|when|where|who|can i|should i|do i)\b/.test(t);
     if (fillQ || /রিপোর্টে\s*(বসাও|বসান|বসিয়ে দাও|বসিয়ে দিন|ভরো|ভরাও)|রিপোর্ট\S*\s*(পূরণ|ভর্তি)\s*(করো|করুন|করে দাও|করে দিন)/.test(o)) return () => prefillReport();
-    /* "check this against the reports / against November", not "check which SBUs have not submitted reports" */
+    /* "check this against the reports / against November", not "check which brands have not submitted reports" */
     const chk = /\b(check|compare|match|reconcile|verify|cross ?check|tally)\b/.test(t)
       && (/\b(against|with|to) (the )?(mms|mlr|reports?|monthly( leadership)? reports?|submitted reports?)\b/.test(t) || /\b(this|it|these|the sheet|the file|my sheet|this sheet|this file)\b.*\b(against|with)\b/.test(t));
     if (chk || /(রিপোর্ট|এমএমএস|mms).*(মিলাও|মেলাও|মিলিয়ে|যাচাই|তুলনা|মেলান|মিলান)/i.test(o)) return () => checkReports(orig);

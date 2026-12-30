@@ -96,20 +96,22 @@
       if (!untouched(mine)) merge(rec, mine);
       d.sbus = d.sbus.filter(s => s !== mine);
     }
-    if (!t.mlrSbu && !records(d, t.id).length) t.mlrSbu = u.mlrSbu || rec.mlrSbu || '';
+    /* it keeps its own row in Marketing Led Revenue, with its reports and custodians (brand_sku_revenue.sql) */
+    if (u.mlrSbu || rec.mlrSbu) rec.mlrUnit = u.mlrSbu || rec.mlrSbu;
     rec.unitId = t.id;
     d.bizUnits = d.bizUnits.filter(x => x.id !== u.id);
     sync(d, t);
     return d;
   }
-  function moveOut(doc, skuId, newBrandId, newRecordId) {
+  /* code: the SKU's row in Marketing Led Revenue, which the new brand goes on using */
+  function moveOut(doc, skuId, newBrandId, newRecordId, code) {
     const d = normal(doc), s = d.sbus.find(x => x.id === skuId) || no('That SKU is not there any more.'), from = brandOf(d, s.unitId);
     if (isOwn(d, from)) no(s.name + ' is already a brand.');
     brandFree(d, s.name, from.id);
     if (norm(from.name) === norm(s.name)) no('There is already a brand called ' + s.name + '.');
-    const u = { id: newBrandId, name: s.name, full: '', sector: from.sector || '', mlrSbu: '' };
+    const u = { id: newBrandId, name: s.name, full: '', sector: from.sector || '', mlrSbu: code || '' };
     d.bizUnits.push(u);
-    s.unitId = u.id;
+    s.unitId = u.id; delete s.mlrUnit;
     sync(d, u);
     if (!records(d, from.id).length) d.sbus.push(blank(d, from, newRecordId));
     return d;
