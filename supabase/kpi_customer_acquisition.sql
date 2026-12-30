@@ -3,9 +3,11 @@
 --
 --   * Achievement = the sum of the "Customer Acquisition" achievements the Brand team submitted for the month.
 --     Everyone in CRM who has this KPI gets the same sum. A figure counts as soon as it is submitted.
---   * The target and the weight stay the CRM person's own (Admin Panel -> Employee KPIs).
+--   * Target = the sum of the Brand team's targets for the month (confirmed on 30 December 2026). It is saved as the CRM
+--     person's own target for every month, so all pages show it; a number typed over it is replaced by the sum again.
+--     The audit log keeps the old targets. The weight stays the CRM person's own (Admin Panel -> Employee KPIs).
 --   * CRM does not type this KPI any more: the row is written by the database (kpi_reports.auto).
---   * It follows every change: a new or corrected brand report, a deleted one, a changed target, KPI or team.
+--   * It follows every change: a new or corrected brand report, a deleted one, a changed brand target, KPI or team.
 --
 -- Run after kpi_revenue.sql and kpi_from_mlr.sql. Safe to run more than once.
 -- ---------------------------------------------------------------------------
@@ -18,7 +20,7 @@ create or replace function app.kpi_acq_parts(p_month date)
 returns table (enroll text, who text, code text, target numeric, ach numeric)
 language sql stable security definer set search_path = public, app as $$
   select e.enroll, e.name, coalesce(r.code, d.code),
-         coalesce(r.target, (select t.target from public.kpi_targets t where t.enroll = e.enroll and t.code = d.code and t.month = p_month)),
+         coalesce((select t.target from public.kpi_targets t where t.enroll = e.enroll and t.code = coalesce(r.code, d.code) and t.month = p_month), r.target),
          r.achievement
     from public.employees e
     left join lateral (select k.code from public.kpi_defs k where k.enroll = e.enroll and k.active and app.kpi_is_acq(k.name) order by k.code limit 1) d on e.active
@@ -27,12 +29,27 @@ language sql stable security definer set search_path = public, app as $$
    where e.function_key = 'brand' and (d.code is not null or r.achievement is not null)
 $$;
 
+-- CRM's target of a month: the brand targets added up. A month without any brand target is left as it is.
+create or replace function app.kpi_acq_target_sync(p_month date) returns void
+language plpgsql security definer set search_path = public, app as $$
+declare v_t numeric;
+begin
+  select sum(p.target) into v_t from app.kpi_acq_parts(p_month) p;
+  if v_t is null then return; end if;
+  insert into public.kpi_targets as k (enroll, code, month, target)
+  select d.enroll, d.code, p_month, v_t from public.kpi_defs d join public.employees e on e.enroll = d.enroll
+   where e.active and e.function_key = 'crm' and d.active and app.kpi_is_acq(d.name)
+  on conflict (enroll, code, month) do update set target = excluded.target, target_note = null, updated_at = now()
+   where k.target is distinct from excluded.target;
+end $$;
+
 create or replace function app.kpi_acq_recompute(p_month date) returns integer
 language plpgsql security definer set search_path = public, app as $$
 declare
   v_sum numeric; v_n integer; v_all integer; v_acts jsonb; n integer := 0;
 begin
   if p_month is null then return 0; end if;
+  perform app.kpi_acq_target_sync(p_month);
   select sum(p.ach), count(p.ach), count(*),
          coalesce(jsonb_agg(jsonb_build_object('adate', '', 'edate', '', 'evid', '',
            'act', p.who || ': ' || trim_scale(p.ach) || coalesce(' of target ' || trim_scale(p.target), '')) order by p.who) filter (where p.ach is not null), '[]'::jsonb)
@@ -65,7 +82,8 @@ end $$;
 create or replace function app.kpi_acq_recompute_all() returns void
 language plpgsql security definer set search_path = public, app as $$
 declare m date; begin
-  for m in select distinct r.month from public.kpi_reports r where app.kpi_is_acq(r.kpi_name) loop perform app.kpi_acq_recompute(m); end loop;
+  for m in select r.month from public.kpi_reports r where app.kpi_is_acq(r.kpi_name)
+           union select t.month from public.kpi_targets t join public.kpi_defs d on d.enroll = t.enroll and d.code = t.code where app.kpi_is_acq(d.name) loop perform app.kpi_acq_recompute(m); end loop;
 end $$;
 
 -- a brand report changed
@@ -103,7 +121,9 @@ language plpgsql security definer set search_path = public, app as $$
 declare v_e text; v_c text; v_m date;
 begin
   if tg_op = 'DELETE' then v_e := old.enroll; v_c := old.code; v_m := old.month; else v_e := new.enroll; v_c := new.code; v_m := new.month; end if;
-  if exists (select 1 from public.kpi_reports r where r.enroll = v_e and r.code = v_c and r.month = v_m and r.auto and app.kpi_is_acq(r.kpi_name)) then
+  if tg_op = 'UPDATE' and new.target is not distinct from old.target then return null; end if;
+  if exists (select 1 from public.kpi_defs d join public.employees e on e.enroll = d.enroll
+              where d.enroll = v_e and d.code = v_c and app.kpi_is_acq(d.name) and e.function_key in ('brand', 'crm')) then
     perform app.kpi_acq_recompute(v_m);
   end if;
   return null;
@@ -144,15 +164,15 @@ language sql stable security definer set search_path = public, app as $$
    order by d.code limit 1
 $$;
 
-revoke all on function app.kpi_is_acq(text), app.kpi_acq_parts(date), app.kpi_acq_recompute(date), app.kpi_acq_recompute_all(), app.kpi_acq_on_report(),
+revoke all on function app.kpi_is_acq(text), app.kpi_acq_parts(date), app.kpi_acq_target_sync(date), app.kpi_acq_recompute(date), app.kpi_acq_recompute_all(), app.kpi_acq_on_report(),
   app.kpi_acq_guard(), app.kpi_acq_on_target(), app.kpi_acq_on_def(), app.kpi_acq_on_person() from public, anon, authenticated;
 revoke all on function public.kpi_acq_view(date) from public, anon;
 grant execute on function public.kpi_acq_view(date) to authenticated;
 
--- Fill in the months that already have brand figures
+-- Fill in every month that has brand targets or figures
 select app.kpi_acq_recompute_all();
 notify pgrst, 'reload schema';
 
 -- Check: one line for each CRM person and month
-select to_char(r.month, 'Mon YYYY') as month, r.emp_name, r.achievement as sum_of_brands, r.target, r.remarks
+select to_char(r.month, 'Mon YYYY') as month, r.emp_name, r.achievement as sum_of_brands, r.target as sum_of_brand_targets, r.remarks
   from public.kpi_reports r where r.auto and app.kpi_is_acq(r.kpi_name) order by r.month, r.emp_name;
