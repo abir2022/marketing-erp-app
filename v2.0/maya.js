@@ -4933,6 +4933,6 @@
     setInterval(() => { if (!S.open) nudge(); }, 10 * 60 * 1000);   /* new day, end-of-day reminder, fresh badge */
     document.addEventListener('keydown', e => { if (e.altKey && (e.key === 'm' || e.key === 'M')) { e.preventDefault(); toggle(); } });
   }
-  window.MAYA = { _brief: briefData, openFile: f => openFile(f), file: () => S.file, setLang: l => { setLang(l); }, lang: () => LANG.v, live: LIVE, open: openPanel, close: closePanel, ask: t => { openPanel(); addMe(t); respond(t); }, refreshLearning: () => Promise.all([loadLearned(true), loadPolicies(true)]), pose, report: startReport, toEnglish, walk: k => walkStart(WALKS.find(w => w.k === k)) };
+  window.MAYA = { tell: (html, chips) => { if (S.flow || VOICE.rec) return false; openPanel(); say(html, { chips, pose: 'talk', noFb: true }); return true; }, _brief: briefData, openFile: f => openFile(f), file: () => S.file, setLang: l => { setLang(l); }, lang: () => LANG.v, live: LIVE, open: openPanel, close: closePanel, ask: t => { openPanel(); addMe(t); respond(t); }, refreshLearning: () => Promise.all([loadLearned(true), loadPolicies(true)]), pose, report: startReport, toEnglish, walk: k => walkStart(WALKS.find(w => w.k === k)) };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

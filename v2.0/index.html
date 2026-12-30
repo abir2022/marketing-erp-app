@@ -2157,6 +2157,7 @@ body.arch-present .arch-body { font-size: 1.06em; }
             <input id="empSearch" type="text" role="combobox" aria-label="Search and select employee" aria-autocomplete="list" aria-expanded="false" aria-controls="empList" placeholder="Search employee…" autocomplete="off" spellcheck="false">
             <div class="emp-list" id="empList" role="listbox" hidden></div>
           </div>
+          <button type="button" class="icon-btn" id="chatBtn" data-action="cht-page" title="Chat" aria-label="Chat" hidden></button>
           <button type="button" class="icon-btn orders-bell" id="ordersBell" data-action="open-orders" title="Notifications" aria-label="Notifications" hidden></button>
           <div class="cloud-user" id="cloudUser" hidden></div>
           <button type="button" class="icon-btn" id="tourBtn" data-action="start-tour" title="Take the tour" aria-label="Take the guided tour"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.5"/><path d="M12 16.8h.01"/></svg></button>
@@ -8750,12 +8751,13 @@ function orgProfileModal(enroll) {
         ${brands.length ? '' : row('Brand', esc(jd.sbu || ''))}
         ${row('Email', e.email ? `<a href="mailto:${esc(e.email)}">${esc(e.email)}</a>` : '')}
         ${row('Location', esc(jd.location || ''))}
+        ${row('Showcause record', window.SHOWC ? SHOWC.profileHtml(e.enroll) : '')}
         ${row('Started using the system', e.joined_on ? esc(fmtDate(e.joined_on)) : '')}
       </dl>
       ${jd.purpose ? `<h4 class="org-pf-h">Job purpose</h4><p class="org-pf-purpose">${esc(jd.purpose)}</p>` : ''}
       ${near || mine ? `<div id="pfDetails" data-id="${esc(e.enroll)}"></div>` : ''}
     </div>
-    <div class="modal-foot">${EMPLOYEE_DATA[e.name] && canViewPerson(e.name) ? `<button type="button" class="btn" data-action="pf-calendar" data-name="${esc(e.name)}">Open calendar</button>` : ''}<button type="button" class="btn" data-action="close-modal">Close</button></div>
+    <div class="modal-foot">${window.CHAT && cloudSignedIn() && !isGuest() && !CHAT.missing && e.active !== false && e.enroll !== cloud.me.enroll && rosterBy('enroll', e.enroll) ? `<button type="button" class="btn" data-action="cht-with" data-id="${esc(e.enroll)}">Chat</button>` : ''}${window.SHOWC && SHOWC.canSend(e.enroll) ? `<button type="button" class="btn" data-action="shc-new" data-id="${esc(e.enroll)}">Send showcause</button>` : ''}${EMPLOYEE_DATA[e.name] && canViewPerson(e.name) ? `<button type="button" class="btn" data-action="pf-calendar" data-name="${esc(e.name)}">Open calendar</button>` : ''}<button type="button" class="btn" data-action="close-modal">Close</button></div>
   </div></div>`;
   document.body.classList.add('modal-open');
   if (near) profileLinksLoad(e.enroll);
@@ -15212,7 +15214,7 @@ function pagerBlocked(target) {
   if (document.body.classList.contains('modal-open')) return true;
   /* full screen (organogram full size, System Architecture presentation) is locked to its page; scrolling inside the organogram never turns the page */
   if (document.body.classList.contains('org-full') || document.body.classList.contains('arch-present')) return true;
-  if (target && target.closest && target.closest('[data-org-canvas], .org-wrap.is-full')) return true;
+  if (target && target.closest && target.closest('[data-org-canvas], .org-wrap.is-full, .cht')) return true;
   if ($('#empList') && !$('#empList').hidden) return true;
   if (target && target.closest && target.closest('.sidebar, .modal, .emp-list, textarea, select')) return true;
   return Date.now() < pagerScroll.cooldownUntil;
@@ -29159,6 +29161,7 @@ function canWriteOp(op) {
 function navVisible(view) { return viewAllowed(view) && (view !== 'users' || cloudSignedIn()); }
 function viewAllowed(view) {
   if (view === 'fn-sp/workregister') return viewAllowed('fn-sp') && canReadDoc('workregister');
+  if (view === 'showcause' || view === 'chat') return cloudSignedIn() && !isGuest();   /* every employee */
   if (view === 'architecture') return cloudSignedIn() && !isGuest();   /* every employee */
   if (view === 'cbdo') return cloudSignedIn() && !isGuest() && (seesAll() || isStrategic());
   if (view === 'org') return cloudSignedIn() && !isGuest() && (seesAll() || isStrategic());   /* Strategic Planning & Analysis, and the CBDO and above */
@@ -30354,6 +30357,8 @@ async function ordersLoad(notify) {
   try { await gwLoad(notify); } catch (err) { /* checked again next time */ }
   if (window.meetLoad) { try { await window.meetLoad(notify); } catch (err) { /* meetings are optional */ } }
   if (window.evidLoad) { try { await window.evidLoad(notify); } catch (err) { /* evidence requests are optional */ } }
+  if (window.SHOWC) { try { await SHOWC.load(notify); } catch (err) { /* showcauses are optional */ } }
+  if (window.CHAT) { try { await CHAT.tick(notify); } catch (err) { /* chat is optional */ } }
   if (window.mayaAlertLoad) { try { await window.mayaAlertLoad(notify); } catch (err) { /* MAYA alerts are optional */ } }
   if (window.reqLoad) { try { await window.reqLoad(notify); } catch (err) { /* requests to submit are optional */ } }
   renderOrdersBell();
@@ -30431,15 +30436,16 @@ function soMineUnseen() { return soMine().filter(x => x.decision !== 'pending' &
 /* the resubmission that answers an item sent back for revision, if any */
 function soResubOf(x) { return orders.so.find(o => o.prev_id === x.id) || null; }
 function notifCounts() {
-  return { req: window.reqCount ? window.reqCount() : 0, orders: ordersWaiting().length, so: soToDecide().length + soUnseen().length, mine: soMineUnseen().length, leave: leaveToDecide().length + leaveMineUnseen().length, move: mvToDecide().length + mvMineUnseen().length, meet: window.meetCount ? window.meetCount() : 0, evid: window.evidCount ? window.evidCount() : 0, maya: window.mayaAlertCount ? window.mayaAlertCount() : 0, gw: gwBellCount() };
+  return { shc: window.SHOWC ? SHOWC.count() : 0, req: window.reqCount ? window.reqCount() : 0, orders: ordersWaiting().length, so: soToDecide().length + soUnseen().length, mine: soMineUnseen().length, leave: leaveToDecide().length + leaveMineUnseen().length, move: mvToDecide().length + mvMineUnseen().length, meet: window.meetCount ? window.meetCount() : 0, evid: window.evidCount ? window.evidCount() : 0, maya: window.mayaAlertCount ? window.mayaAlertCount() : 0, gw: gwBellCount() };
 }
 function renderOrdersBell() {
   const b = $('#ordersBell');
   if (!b) return;
   if (!cloudSignedIn() || isGuest()) { b.hidden = true; return; }
   if (ui.view === 'dashboard' && HOME.news != null && homeOwnView() && HOME.news !== homeNewsItems().map(x => x.id).join()) homePaint();   /* a new task or meeting shows at once */
-  const c = notifCounts(), n = c.orders + c.so + c.mine + c.leave + c.move + (c.meet || 0) + (c.evid || 0) + (c.maya || 0) + (c.req || 0) + (c.gw || 0);
+  const c = notifCounts(), n = c.orders + c.so + c.mine + c.leave + c.move + (c.meet || 0) + (c.evid || 0) + (c.maya || 0) + (c.req || 0) + (c.gw || 0) + (c.shc || 0);
   const parts = [];
+  if (c.shc) parts.push(c.shc + ' showcause notice(s)');
   if (c.meet) parts.push(c.meet + ' meeting invite(s) to answer');
   if (c.maya) parts.push(c.maya + ' alert(s) from MAYA');
   if (c.evid) parts.push(c.evid + ' request(s) to add evidence');
@@ -30810,12 +30816,15 @@ function renderOrdersModal() {
   const sent = orders.list.filter(o => o.from_enroll === me);
   const soList = soForMe().slice().sort((a, b) => ((b.kind === 'done' && b.decision === 'pending') - (a.kind === 'done' && a.decision === 'pending')) || String(b.created_at).localeCompare(String(a.created_at)));
   const mine = soMine().slice().sort((a, b) => ((b.decision === 'revision' && !soResubOf(b)) - (a.decision === 'revision' && !soResubOf(a))) || String(b.created_at).localeCompare(String(a.created_at)));
-  const tab = ['in', 'so', 'mine', 'out', 'leave', 'move', 'meet', 'evid', 'maya', 'req', 'gw'].concat(isAdmin() ? 'others' : []).indexOf(orders.tab) !== -1 ? orders.tab : 'in';
+  const tab = ['in', 'so', 'mine', 'out', 'leave', 'move', 'meet', 'evid', 'maya', 'req', 'gw', 'shc'].concat(isAdmin() ? 'others' : []).indexOf(orders.tab) !== -1 ? orders.tab : 'in';
   const c = notifCounts();
   const toDecide = soToDecide(), unseen = soUnseen(), mineUnseen = soMineUnseen();
   const tabBtn = (id, label, n) => `<button type="button" class="tab${tab === id ? ' active' : ''}" data-action="orders-tab" data-tab="${id}">${esc(label)}${n ? ' (' + n + ')' : ''}</button>`;
   let body = '', tools = '';
-  if (tab === 'req' && window.reqTabHtml) {
+  if (tab === 'shc' && window.SHOWC) {
+    const st = SHOWC.tabHtml();
+    tools = st.tools; body = st.body;
+  } else if (tab === 'req' && window.reqTabHtml) {
     const rt = window.reqTabHtml();
     tools = rt.tools; body = rt.body;
   } else if (tab === 'others') {
@@ -30859,14 +30868,14 @@ function renderOrdersModal() {
     body = mine.length ? `<table class="data-table"><thead><tr><th scope="col">Activity</th><th scope="col">Result</th><th scope="col" class="right"></th></tr></thead><tbody>${soRows(mine, 'mine')}</tbody></table>`
       : emptyState('check', 'No reviews yet', 'When you mark an activity done, your sign-off person reviews it and the result appears here.');
   }
-  const summary = [c.meet ? c.meet + ' meeting invite(s) to answer' : '', c.evid ? c.evid + ' request(s) to add evidence' : '', c.orders ? c.orders + ' task order(s) to receive' : '', toDecide.length ? toDecide.length + ' to sign off' : '', othersCount() ? othersCount() + ' waiting for other supervisors' : '', unseen.length ? unseen.length + ' new update(s)' : '', leaveToDecide().length ? leaveToDecide().length + ' leave request(s) to approve' : '', leaveMineUnseen().length ? leaveMineUnseen().length + ' leave result(s)' : '', mvToDecide().length ? mvToDecide().length + ' movement request(s) to approve' : '', mvMineUnseen().length ? mvMineUnseen().length + ' movement result(s)' : '', c.mine ? c.mine + ' new review result(s)' : ''].filter(Boolean).join(' · ') || 'You are all caught up';
+  const summary = [c.shc ? c.shc + ' showcause notice(s)' : '', c.meet ? c.meet + ' meeting invite(s) to answer' : '', c.evid ? c.evid + ' request(s) to add evidence' : '', c.orders ? c.orders + ' task order(s) to receive' : '', toDecide.length ? toDecide.length + ' to sign off' : '', othersCount() ? othersCount() + ' waiting for other supervisors' : '', unseen.length ? unseen.length + ' new update(s)' : '', leaveToDecide().length ? leaveToDecide().length + ' leave request(s) to approve' : '', leaveMineUnseen().length ? leaveMineUnseen().length + ' leave result(s)' : '', mvToDecide().length ? mvToDecide().length + ' movement request(s) to approve' : '', mvMineUnseen().length ? mvMineUnseen().length + ' movement result(s)' : '', c.mine ? c.mine + ' new review result(s)' : ''].filter(Boolean).join(' · ') || 'You are all caught up';
   box.innerHTML = `
     <div class="modal-head">
       <div><h2>Notifications</h2><p>${esc(summary)}</p></div>
       <button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon('close', 18)}</button>
     </div>
     <div class="modal-body">
-      <div class="tabs">${window.reqTabHtml && window.REQS && window.REQS.hasTab() ? tabBtn('req', 'Requests', c.req) : ''}${isAdmin() || gwLimited() ? tabBtn('gw', 'Gateway', c.gw) : ''}${window.mayaAlertTabHtml ? tabBtn('maya', 'MAYA', c.maya) : ''}${window.meetTabHtml ? tabBtn('meet', 'Meetings', c.meet) : ''}${window.evidTabHtml ? tabBtn('evid', 'Evidence', c.evid) : ''}${tabBtn('in', 'Task orders', c.orders)}${tabBtn('so', 'Sign-off', c.so)}${isAdmin() ? tabBtn('others', 'All approvals', othersCount()) : ''}${tabBtn('mine', 'My reviews', c.mine)}${tabBtn('leave', 'Leave', c.leave)}${tabBtn('move', 'Movement', c.move)}${tabBtn('out', 'Sent by me', 0)}</div>
+      <div class="tabs">${window.SHOWC ? tabBtn('shc', 'Showcause', c.shc) : ''}${window.reqTabHtml && window.REQS && window.REQS.hasTab() ? tabBtn('req', 'Requests', c.req) : ''}${isAdmin() || gwLimited() ? tabBtn('gw', 'Gateway', c.gw) : ''}${window.mayaAlertTabHtml ? tabBtn('maya', 'MAYA', c.maya) : ''}${window.meetTabHtml ? tabBtn('meet', 'Meetings', c.meet) : ''}${window.evidTabHtml ? tabBtn('evid', 'Evidence', c.evid) : ''}${tabBtn('in', 'Task orders', c.orders)}${tabBtn('so', 'Sign-off', c.so)}${isAdmin() ? tabBtn('others', 'All approvals', othersCount()) : ''}${tabBtn('mine', 'My reviews', c.mine)}${tabBtn('leave', 'Leave', c.leave)}${tabBtn('move', 'Movement', c.move)}${tabBtn('out', 'Sent by me', 0)}</div>
       ${(tools || desktopButton()) ? `<div class="order-actions mt-12" style="justify-content:flex-start">${tools}<span style="flex:1"></span>${desktopButton()}</div>` : ''}
       <div class="table-wrap flat mt-12">${body}</div>
     </div>
@@ -31372,6 +31381,8 @@ if (document.readyState === 'loading') {
   <script src="evidence.js"></script>
   <script src="kpi.js"></script>
   <script src="kpiscore.js"></script>
+  <script src="showcause.js"></script>
+  <script src="chat.js"></script>
   <script src="cbdokpi.js"></script>
   <script src="profilecv.js"></script>
   <script src="requests.js"></script>

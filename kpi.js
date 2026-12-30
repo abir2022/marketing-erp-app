@@ -263,7 +263,7 @@
   let cfgWait = null;
   function cfgReady() {
     if (!cloud.sb) return Promise.resolve();
-    if (!cfgWait) cfgWait = Promise.all([cloud.sb.from('kpi_settings').select('*').eq('id', 1).limit(1), window.MMSDUE ? window.MMSDUE.load() : null]).then(([r]) => {
+    if (!cfgWait) cfgWait = Promise.all([cloud.sb.from('kpi_settings').select('*').eq('id', 1).limit(1), window.MMSDUE ? window.MMSDUE.load() : null, window.SHOWC ? window.SHOWC.ready() : null]).then(([r]) => {
       const row = !r.error && r.data && r.data[0];
       K.cfg.setup = !row;   /* kpi_settings.sql has not been run yet: January start, nothing locked */
       if (row) { K.cfg.yearStart = +row.year_start || 1; K.cfg.lockPrev = !!row.lock_previous_month; K.cfg.hasSource = 'source' in row; K.cfg.source = row.source === 'mms' ? 'mms' : 'sheet'; K.cfg.hasDay = 'report_open_day' in row; K.cfg.openDay = +row.report_open_day || 27; }
@@ -1467,7 +1467,9 @@
     const raw = avail ? got / avail * 100 : null;
     const gateOn = typeof EVID_GATE_FROM !== 'undefined' && m >= EVID_GATE_FROM, cap = typeof EVID_GATE_CAP !== 'undefined' ? EVID_GATE_CAP : 80;
     const capped = raw != null && gateOn && miss > 0 && raw > cap;
-    return { parts, raw, total: capped ? cap : raw, provisional: avail < 100, avail, miss, gateOn, capped, cap };
+    /* every undefended showcause sent in the month takes points off (showcause.js) */
+    const base = capped ? cap : raw, marks = window.SHOWC ? window.SHOWC.marks(me.enroll, m).length : 0, cut = marks * (window.SHOWC ? window.SHOWC.points : 0);
+    return { parts, raw, marks, cut, total: base == null ? null : Math.max(0, base - cut), provisional: avail < 100, avail, miss, gateOn, capped, cap };
   }
   /* ---------- Team scores: the monthly, quarterly or yearly score of everyone this person may see (Strategic Planning and admin) ---------- */
   const pad2 = n => String(n).padStart(2, '0');
@@ -1608,7 +1610,7 @@
           <td>${esc(d.fnName(x.e.function_key))}</td>${d.line(x).map(v => `<td class="num">${num(v)}</td>`).join('')}${d.period ? `<td class="num">${x.r.months} of ${x.r.of}</td>` : ''}
           <td class="num">${x.r.total == null ? '—' : '<b>' + x.r.total.toFixed(1) + '</b>'}</td><td class="num">${x.ks == null ? '—' : '<b>' + pctTxt(x.ks) + '</b>'}</td><td>${badge(st[0], st[1])}${x.r.miss ? ' <small class="kpim-muted">' + x.r.miss + ' without evidence</small>' : ''}</td></tr>`; }).join('')}
       </tbody></table></div>
-      <p class="kpim-note">${t.mode === 'month' ? 'Same calculation as each person\'s own MMS score tab. The KPI score is a separate number: every reported KPI, achievement up to 100% × weight. A part that cannot be measured yet is left out and the score is marked provisional.'
+      <p class="kpim-note">${t.mode === 'month' ? 'Same calculation as each person\'s own MMS score tab, with 5 points off for each undefended showcause. The KPI score is a separate number: every reported KPI, achievement up to 100% × weight. A part that cannot be measured yet is left out and the score is marked provisional.'
         : 'A quarter is the average of its scored months. A year is the average of its scored quarters, and starts in ' + MONTH_NAMES[K.cfg.yearStart - 1] + '. Months not scored are left out, and the result is marked provisional. The KPI score is the average of the months.'}</p>`;
   }
   function tsCsv() {
@@ -1691,6 +1693,7 @@
         ${c.parts.map(p => statCard(p.label, p.v == null ? '—' : pc(p.v), MS_SHARE[p.k] + '% of the score')).join('')}
       </div>
       ${gate}
+      ${c.marks ? `<div class="callout danger mt-12">${icon('alert', 18)}<div><b>Showcause: −${c.cut} points.</b> ${c.marks} showcause${c.marks > 1 ? 's' : ''} sent this month ${c.marks > 1 ? 'were' : 'was'} not defended. Open <b>Showcause</b> to see ${c.marks > 1 ? 'them' : 'it'}.</div></div>` : ''}
       <div class="table-wrap flat mt-12"><table class="data-table"><thead><tr><th>Part</th><th class="num">Share</th><th class="num">Result</th><th class="num">Points</th><th>How it was worked out</th></tr></thead><tbody>
         ${c.parts.map(p => `<tr><td><b>${esc(p.label)}</b></td><td class="num">${MS_SHARE[p.k]}</td><td class="num">${p.v == null ? '<span class="kpim-muted">left out</span>' : pc(p.v)}</td>
           <td class="num">${p.v == null ? '—' : '<b>' + (p.v * MS_SHARE[p.k]).toFixed(1) + '</b>'}</td><td><small>${esc(p.note)}</small></td></tr>`).join('')}
