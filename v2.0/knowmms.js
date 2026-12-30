@@ -395,9 +395,9 @@
   }));
   add('Good to know', 'profile', 'Your profile', any, c => ({
     p: 'Your profile shows your job, supervisor, team and ID. Your employee ID (enroll) links all your records.',
-    fig: [flow([['Your name', 'top right', 'n'], ['My profile', '', 'p'], ['Add your picture', '', 'g'], ['Add Role Profile and JD', 'text or link', 'g']])],
-    steps: ['Click your name at the top right → **My profile**.', 'Add your picture.', 'Scroll down and press **Add Role Profile / Job Description**. Paste a link to each file, or the text, and press **Save**.', 'Check your designation and supervisor. If something is wrong, tell the System Admin.'],
-    know: ['If you paste a link, make sure your supervisor can open the file.'], fix: []
+    fig: [flow([['Your name', 'top right', 'n'], ['My profile', '', 'p'], ['Add your picture', '', 'g'], ['Add Role Profile and JD', 'text or link', 'g'], ['Download it', 'PDF or Word', 'g']])],
+    steps: ['Click your name at the top right → **My profile**.', 'Add your picture.', 'Scroll down and press **Add Role Profile / Job Description**. Paste a link to each file, or the text, and press **Save**.', 'To share your profile, press **PDF** or **Word** next to **Download profile**. You get a CV with your position, role profile, JD and all your activities. Tick **Add evidence links** first if the reader should open your evidence.', 'Check your designation and supervisor. If something is wrong, tell the System Admin.'],
+    know: ['The downloaded profile has no scores, targets or revenue figures. Read it before you share it: it shows the names of your activities.', 'If you paste a link, make sure your supervisor can open the file.'], fix: []
   }));
   add('Good to know', 'help', 'When something goes wrong', any, c => ({
     p: 'Try these first. If it is still wrong, tell the System Admin through MAYA.',

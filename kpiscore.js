@@ -250,17 +250,17 @@
     }
     return { sheet, blob };
   }
-  function zip(files) {
+  function zip(files, type) {   /* a file is text or bytes */
     const T = zip.t || (zip.t = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; }));
     const enc = new TextEncoder(), parts = [], dir = []; let off = 0;
     const head = (sig, l) => { const b = new DataView(new ArrayBuffer(l.reduce((a, x) => a + x[0], 4))); let p = 4; b.setUint32(0, sig, true); l.forEach(([z, v]) => { z === 2 ? b.setUint16(p, v, true) : b.setUint32(p, v, true); p += z; }); return new Uint8Array(b.buffer); };
     files.forEach(([name, text]) => {
-      const n = enc.encode(name), d = enc.encode(text); let c = 0xFFFFFFFF; for (let i = 0; i < d.length; i++) c = T[(c ^ d[i]) & 255] ^ (c >>> 8); c = (c ^ 0xFFFFFFFF) >>> 0;
+      const n = enc.encode(name), d = typeof text === 'string' ? enc.encode(text) : text; let c = 0xFFFFFFFF; for (let i = 0; i < d.length; i++) c = T[(c ^ d[i]) & 255] ^ (c >>> 8); c = (c ^ 0xFFFFFFFF) >>> 0;
       const base = [[2, 20], [2, 0x800], [2, 0], [2, 0], [2, 0x5C21], [4, c], [4, d.length], [4, d.length], [2, n.length], [2, 0]];
       parts.push(head(0x04034b50, base), n, d); dir.push(head(0x02014b50, [[2, 20]].concat(base, [[2, 0], [2, 0], [2, 0], [4, 0], [4, off]])), n); off += 30 + n.length + d.length;
     });
     const len = dir.reduce((a, x) => a + x.length, 0);
-    return new Blob(parts.concat(dir, [head(0x06054b50, [[2, 0], [2, 0], [2, files.length], [2, files.length], [4, len], [4, off], [2, 0]])]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    return new Blob(parts.concat(dir, [head(0x06054b50, [[2, 0], [2, 0], [2, files.length], [2, files.length], [4, len], [4, off], [2, 0]])]), { type: type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
   function saveFile(b, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' '); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
 
@@ -434,5 +434,5 @@
     S[el.dataset.kpiscore] = el.value; renderView();
   }, true);
 
-  window.KPISCORE = { allowed, render, cbdoCard, teamButton, ownButton, calc: { achOf, personOf, teamOf, cbdoOf, rawOf }, state: S, teamBook };
+  window.KPISCORE = { zip, saveFile, allowed, render, cbdoCard, teamButton, ownButton, calc: { achOf, personOf, teamOf, cbdoOf, rawOf }, state: S, teamBook };
 })();
