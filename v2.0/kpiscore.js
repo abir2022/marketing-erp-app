@@ -131,7 +131,7 @@
     return out.sort().reverse();
   }
 
-  /* ---------- the page: CBDO & team KPI ---------- */
+  /* ---------- the page: Marketing Team KPI ---------- */
   const NOSETUP = 'The KPI weights are not in the MMS yet. The System Admin runs the KPI score SQL in Supabase once, then this page fills in by itself.';
   function render() {
     const { errBox, loadingBox, mLabel, pctTxt, scoreBand } = K();
@@ -139,13 +139,11 @@
     if (!S.raw) { if (!S.busy) setTimeout(load, 0); return loadingBox('Working out the KPI scores…'); }
     if (!S.setup) return emptyState('target', 'KPI weights not set up', NOSETUP);
     const x = cbdoOf(S.raw, S.setup, S.month), t = x.team, n = t.people.length, closed = S.month < K().openMonth(), full = n > 0 && t.done === n;
-    const one = v => v == null ? '—' : v.toFixed(1), b = v => v == null ? '—' : '<b>' + pctTxt(v) + '</b>', bd = v => { if (v == null) return badge('Awaiting data', 'neutral'); const q = scoreBand(v); return badge(q[0], q[1]); };
-    const state = full ? ['ok', 'check', '<b>Final.</b> Every KPI of all ' + n + ' people is filled in, so the CBDO KPIs are complete.']
+    const b = v => v == null ? '—' : '<b>' + pctTxt(v) + '</b>', bd = v => { if (v == null) return badge('Awaiting data', 'neutral'); const q = scoreBand(v); return badge(q[0], q[1]); };
+    const state = full ? ['ok', 'check', '<b>Final.</b> Every KPI of all ' + n + ' people is filled in, so the team score is complete.']
       : closed ? ['warn', 'alert', '<b>Month closed.</b> ' + t.done + ' of ' + n + ' people filled in every KPI. A KPI not reported counts as 0.']
-      : ['warn', 'activity', '<b>Provisional: ' + t.done + ' of ' + n + ' people have filled in every KPI.</b> The CBDO KPIs fill in by themselves from the employees\' reports and become final when everyone is done. Until then a KPI not reported counts as 0.'];
+      : ['warn', 'activity', '<b>Provisional: ' + t.done + ' of ' + n + ' people have filled in every KPI.</b> The scores fill in by themselves from the employees\' reports and become final when everyone is done. Until then a KPI not reported counts as 0.'];
     const noTarget = [].concat(...t.people.map(p => p.kpis.filter(k => k.target == null).map(k => p.name + ' (' + k.code + ')')));
-    const src = k => (k.c.from || {}).kind === 'team' ? 'Final team KPI score' : !k.now.src.length ? 'No employee KPI matches yet'
-      : k.now.src.length + ' KPI' + (k.now.src.length > 1 ? 's' : '') + ' of ' + new Set(k.now.src.map(q => q.p.enroll)).size + ' people · ' + k.now.src.filter(q => q.k.reported).length + ' reported';
     const list = t.people.filter(p => !S.fn || p.fn === S.fn).sort((p, q) => (q.score || 0) - (p.score || 0) || p.name.localeCompare(q.name));
     return `<div class="toolbar mt-16">
         <select class="input filter-select" data-kpiscore="month" aria-label="Month">${monthList().map(m => `<option value="${m}"${m === S.month ? ' selected' : ''}>${esc(mLabel(m))}</option>`).join('')}</select>
@@ -155,15 +153,9 @@
       </div>
       <div class="callout${state[0] === 'ok' ? ' kpim-ok' : ''}">${icon(state[1], 18)}<div>${state[2]}</div></div>
       <div class="stat-grid">
-        ${statCard('CBDO KPI score', x.mtotal == null ? '—' : one(x.mtotal) + ' / 100', mLabel(S.month) + ' · ' + overall(x.mtotal), TTONE[overall(x.mtotal)] === 'neutral' ? '' : TTONE[overall(x.mtotal)])}
-        ${statCard('CBDO year to date', x.total == null ? '—' : one(x.total) + ' / 100', fyName(S.setup) + ' · average of the months')}
         ${statCard('Final team KPI score', pctTxt(t.score), rband(t.score).replace(/^\S+ /, '') || 'Awaiting data')}
         ${statCard('People complete', t.done + ' of ' + n, 'every KPI of the month reported')}
       </div>
-      <div class="card mt-16"><div class="kpim-h"><h3>CBDO KPIs</h3></div><p class="kpim-note">Filled in from the employees' KPIs. Nobody types an achievement here. Actual = the average achievement of the KPIs that feed it.</p>
-        <div class="table-wrap flat"><table class="data-table"><thead><tr><th>KPI</th><th>Perspective</th><th class="num">Weight</th><th class="num">Target</th><th class="num">Actual</th><th class="num">Achievement</th><th class="num">Score</th><th class="num">YTD score</th><th>Status</th><th>Filled from</th></tr></thead><tbody>
-        ${x.kpis.map(k => `<tr><td><b>${esc(k.c.code)}</b> ${esc(k.c.name)}</td><td>${esc(k.c.perspective || '')}</td><td class="num">${pctTxt(k.weight)}</td><td class="num">${pctTxt(k.target)}</td><td class="num">${pctTxt(k.now.actual)}</td><td class="num">${pctTxt(k.now.ach)}</td><td class="num">${k.mscore == null ? '—' : '<b>' + one(k.mscore) + '</b>'}</td><td class="num">${one(k.score)}</td><td>${badge(track(k.now.ach), TTONE[track(k.now.ach)])}</td><td><small class="kpim-muted">${esc(src(k))}</small></td></tr>`).join('')}
-        <tr><td colspan="2"><b>Total</b></td><td class="num"><b>${pctTxt(sum(x.kpis.map(k => k.weight)))}</b></td><td colspan="3"></td><td class="num"><b>${one(x.mtotal)}</b></td><td class="num"><b>${one(x.total)}</b></td><td colspan="2"></td></tr></tbody></table></div></div>
       <div class="card mt-16"><div class="kpim-h"><h3>Section scores</h3></div><p class="kpim-note">A section's score is the average KPI score of its people. Sections roll up to their category, and categories to the team score.</p>
         <div class="table-wrap flat"><table class="data-table"><thead><tr><th>Category</th><th>Section</th><th class="num">People complete</th><th class="num">Section score</th><th class="num">Weight in category</th><th class="num">Weighted score</th><th>Status</th></tr></thead><tbody>
         ${t.cats.map(c => c.sections.map((s, i) => `<tr><td>${i ? '' : esc(c.name)}</td><td>${esc(s.label)}</td><td class="num">${s.done} of ${s.people.length}</td><td class="num">${b(s.score)}</td><td class="num">${pctTxt(s.weight)}</td><td class="num">${pctTxt(s.part)}</td><td>${bd(s.score)}</td></tr>`).join('')
@@ -174,9 +166,23 @@
         ${list.map(p => `<tr><td><b>${esc(p.name)}</b><br><small class="kpim-muted">${esc(p.enroll)}${p.desig ? ' · ' + esc(p.desig) : ''}</small></td><td>${esc((t.sections.find(s => s.fn === p.fn) || {}).label || '')}</td><td class="num">${p.done} of ${p.total}</td><td class="num">${b(p.score)}</td><td>${p.score == null ? badge('Not reported', 'neutral') : bd(p.score)}${p.done && p.done < p.total ? ' ' + badge('Not complete', 'warning') : ''}</td></tr>`).join('')}</tbody></table></div></div>
       ${noTarget.length || t.outside.length || S.left.length ? `<div class="callout mt-16">${icon('alert', 18)}<div>${noTarget.length ? '<b>No target for ' + esc(mLabel(S.month)) + ':</b> ' + esc(noTarget.join(', ')) + '. These count as 0 until the System Admin sets the target.<br>' : ''}${t.outside.length ? '<b>Not in a section:</b> ' + esc(t.outside.map(p => p.name).join(', ')) + '.<br>' : ''}${S.left.length ? '<b>Has KPIs but is not on the team list, so left out:</b> ' + esc(S.left.join(', ')) + '.' : ''}</div></div>` : ''}`;
   }
-  /* the CBDO's own KPI score, beside their MMS score */
+  /* the CBDO's KPIs as the employees' reports show them: a comparison on the CBDO's KPI tab */
+  function cbdoFromTeam(month) {
+    const { errBox, loadingBox, pctTxt } = K();
+    if (S.err) return errBox(S.err, 'kpiscore-reload');
+    if (!S.raw) { if (!S.busy) setTimeout(load, 0); return loadingBox('Working out the figures…'); }
+    if (!S.setup) return '<p class="kpim-note">' + NOSETUP + '</p>';
+    const x = cbdoOf(S.raw, S.setup, month), one = v => v == null ? '—' : v.toFixed(1);
+    const src = k => (k.c.from || {}).kind === 'team' ? 'Final team KPI score' : !k.now.src.length ? 'No employee KPI matches yet'
+      : k.now.src.length + ' KPI' + (k.now.src.length > 1 ? 's' : '') + ' of ' + new Set(k.now.src.map(q => q.p.enroll)).size + ' people · ' + k.now.src.filter(q => q.k.reported).length + ' reported';
+    return `<div class="table-wrap flat"><table class="data-table"><thead><tr><th>KPI</th><th>Perspective</th><th class="num">Weight</th><th class="num">Target</th><th class="num">Actual</th><th class="num">Achievement</th><th class="num">Score</th><th class="num">YTD score</th><th>Status</th><th>Filled from</th></tr></thead><tbody>
+        ${x.kpis.map(k => `<tr><td><b>${esc(k.c.code)}</b> ${esc(k.c.name)}</td><td>${esc(k.c.perspective || '')}</td><td class="num">${pctTxt(k.weight)}</td><td class="num">${pctTxt(k.target)}</td><td class="num">${pctTxt(k.now.actual)}</td><td class="num">${pctTxt(k.now.ach)}</td><td class="num">${k.mscore == null ? '—' : '<b>' + one(k.mscore) + '</b>'}</td><td class="num">${one(k.score)}</td><td>${badge(track(k.now.ach), TTONE[track(k.now.ach)])}</td><td><small class="kpim-muted">${esc(src(k))}</small></td></tr>`).join('')}
+        <tr><td colspan="2"><b>Total</b></td><td class="num"><b>${pctTxt(sum(x.kpis.map(k => k.weight)))}</b></td><td colspan="3"></td><td class="num"><b>${one(x.mtotal)}</b></td><td class="num"><b>${one(x.total)}</b></td><td colspan="2"></td></tr></tbody></table></div>`;
+  }
+  /* the CBDO's own KPI score, beside their MMS score: from the CBDO's KPI tab, or from the team until that is set up */
   function cbdoCard(month) {
     if (!allowed() || cloud.me.function_key !== 'cbdo' || S.err) return '';
+    const own = window.CBDOKPI ? window.CBDOKPI.card(month) : null; if (own != null) return own;
     if (!S.raw) { if (!S.busy) setTimeout(load, 0); return statCard('KPI score', '…', 'Working out'); }
     if (!S.setup) return '';
     const v = cbdoOf(S.raw, S.setup, month).mtotal; return statCard('KPI score', v == null ? '—' : v.toFixed(1) + ' / 100', 'Separate score · filled in from the team');
@@ -434,5 +440,5 @@
     S[el.dataset.kpiscore] = el.value; renderView();
   }, true);
 
-  window.KPISCORE = { zip, saveFile, allowed, render, cbdoCard, teamButton, ownButton, calc: { achOf, personOf, teamOf, cbdoOf, rawOf }, state: S, teamBook };
+  window.KPISCORE = { Book, cbdoFromTeam, zip, saveFile, allowed, render, cbdoCard, teamButton, ownButton, calc: { achOf, personOf, teamOf, cbdoOf, rawOf }, state: S, teamBook };
 })();
