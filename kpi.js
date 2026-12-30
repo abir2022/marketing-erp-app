@@ -820,7 +820,8 @@
     captureDraft();
     const months = K.init && K.init.months ? K.init.months : [];
     const seesTeam = !!window.KPISCORE && window.KPISCORE.allowed();
-    const tab = activeTab('kpi', seesTeam && cloud.me.function_key === 'cbdo' && K.init && !K.init.kpis ? 'cbdo' : 'report');   /* the CBDO's own KPIs fill in from the team */
+    const seesCbdo = !!window.CBDOKPI && window.CBDOKPI.allowed();
+    const tab = activeTab('kpi', seesCbdo && cloud.me.function_key === 'cbdo' && K.init && !K.init.kpis ? 'cbdokpi' : 'report');   /* the CBDO reports in the CBDO's KPI tab */
     if (!K.cfg.loaded) cfgReady();
     const tools = on() && K.init && K.init.kpis && tab === 'report' ? `<select class="input" data-kpim-change="month" aria-label="Reporting month">${((K.init && K.init.report) || months).map(m => `<option value="${esc(m.key)}"${m.key === K.month ? ' selected' : ''}>${esc(m.label)}</option>`).join('')}</select>
       <button type="button" class="btn" data-action="kpim-reload">${icon('activity', 15)}<span>Refresh</span></button>` : '';
@@ -831,9 +832,11 @@
     if (K.initErr) return head + errBox(K.initErr, 'kpim-retry');
     if (!K.init) return head + loadingBox('Loading your KPIs…');
     const tabs = renderTabs('kpi', [{ id: 'report', label: 'Submit KPIs' }, { id: 'history', label: 'Previous KPIs' }, { id: 'score', label: 'MMS score' }, { id: 'approvals', label: 'Team approvals' }]
-      .concat(seesTeam ? [{ id: 'cbdo', label: 'CBDO & team KPI' }] : [])
+      .concat(seesCbdo ? [{ id: 'cbdokpi', label: 'CBDO\'s KPI' }] : [])
+      .concat(seesTeam ? [{ id: 'cbdo', label: 'Marketing Team KPI' }] : [])
       .concat(canLockKpi() ? [{ id: 'team', label: 'Team scores' }, { id: 'lock', label: 'Month lock' }] : []), tab);
     if (tab === 'team' && canLockKpi()) return head + tabs + renderTeamScores();
+    if (tab === 'cbdokpi' && seesCbdo) return head + tabs + window.CBDOKPI.render();
     if (tab === 'cbdo' && seesTeam) return head + tabs + window.KPISCORE.render();
     if (tab === 'approvals') {
       if (K.team.rows === null && !K.team.busy && !K.team.err) setTimeout(loadTeam, 0);
@@ -842,7 +845,7 @@
     }
     if (tab === 'lock' && canLockKpi()) { if (!K.lock.rows && !K.lock.busy && !K.lock.err) setTimeout(loadLock, 0); return head + tabs + renderLock(); }
     if (tab === 'score') return head + tabs + renderScore();
-    if (!K.init.kpis && seesTeam && cloud.me.function_key === 'cbdo') return head + tabs + window.KPISCORE.render();
+    if (!K.init.kpis && seesCbdo && cloud.me.function_key === 'cbdo') return head + tabs + emptyState('target', 'Your KPIs are in the CBDO\'s KPI tab', 'Open the CBDO\'s KPI tab above to enter and submit them.');
     if (!K.init.kpis) return head + tabs + emptyState('target', 'No KPIs set for you yet', 'Your Enroll ID ' + K.init.me.enroll + ' has no KPIs in the KPI List. Ask Strategic Planning to add them.');
     if (tab === 'history') return head + tabs + renderHistory();
     if (K.err) return head + tabs + errBox(K.err, 'kpim-reload');
@@ -1830,6 +1833,6 @@
   const mo = new MutationObserver(() => { if (K.adm.q && $('.kpim-adm')) applySearch(); });
   if (document.getElementById('view')) mo.observe(document.getElementById('view'), { childList: true });
 
-  Object.assign(K, { renderPage, renderAdmin, renderKpiSetup, call, loadAdmin, M, cfgReady, pctTxt, mLabel, loadingBox, errBox, kpiScoreOf, scoreBand, openMonth });
+  Object.assign(K, { renderPage, renderAdmin, renderKpiSetup, call, loadAdmin, M, cfgReady, pctTxt, mLabel, loadingBox, errBox, kpiScoreOf, scoreBand, openMonth, monthClosed, today: () => todayDhaka() });
   if (typeof buildNav === 'function' && document.getElementById('nav') && document.getElementById('nav').children.length) buildNav();
 })();

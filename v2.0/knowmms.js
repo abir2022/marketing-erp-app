@@ -273,7 +273,7 @@
   add('Your team', 's-lock', 'Month lock and team scores', SP, c => ({
     v: 'kpi', p: 'Your team closes the month: you check the approved KPIs and lock them, so the figures cannot change any more.',
     fig: [flow([['Submitted', 'by the person', 'p'], ['Approved', 'by the supervisor', 'g'], ['Locked', 'by Strategic Planning', 'n']])],
-    steps: ['My KPIs → **Team scores**: see the scores of everyone.', 'My KPIs → **Month lock**: choose the month.', 'When the approvals are in, press **Lock approved KPIs**.', 'My KPIs → **CBDO & team KPI**: see the section scores and the CBDO’s KPIs, and press **Download Excel report**.'],
+    steps: ['My KPIs → **Team scores**: see the scores of everyone.', 'My KPIs → **Month lock**: choose the month.', 'When the approvals are in, press **Lock approved KPIs**.', 'My KPIs → **Marketing Team KPI**: see the section scores and press **Download Excel report**.', 'My KPIs → **CBDO’s KPI**: enter the CBDO’s figures from HR’s sheet, check the targets with **Edit KPI details**, and press **Submit KPIs**. Only the CBDO, your team and the System Admin see this tab.'],
     know: ['Reports of people with no supervisor on file come to your team in **Team approvals**.', 'On System Architecture → **Revenue · Share · Equity** your team keeps the business figures current.'], fix: []
   }));
   add('Your team', 's-org', 'People Management and Office of the CBDO', c => SP(c) || c.all, c => ({
@@ -317,6 +317,12 @@
     fix: [['A brand is missing', 'Ask the System Admin which brands should be on your name.']]
   }));
 
+  add('Month end', 'cbdokpi', 'CBDO’s KPI', c => c.k === 'cbdo' || c.admin, c => ({
+    v: 'kpi', p: 'The CBDO’s own KPIs, in the same columns as HR’s KPI sheet. Only the CBDO, Strategic Planning and the System Admin see this tab, and each of them can submit.',
+    fig: [flow([['Actual', 'type the figure', 'p'], ['Evidence', 'link and data source', 'p'], ['Submit KPIs', 'score fills in', 'g']])],
+    steps: ['Open My KPIs → **CBDO’s KPI** and choose the month.', 'Type the **Actual** of each KPI in the unit of its target. Add the evidence link and data source.', 'Press **Submit KPIs**. You can fill in some KPIs now and the rest later.', 'Press **Download Excel** for the same sheet as HR’s.'],
+    know: ['The score is actual ÷ target × weightage, never more than the weightage.', c.admin ? '**Edit KPI details** changes KPIs, weights and targets. The weights must add up to 100.' : 'Strategic Planning and the System Admin set the targets and enter the supervisor’s figure.'], fix: []
+  }));
   add('Month end', 'kpi', 'My KPIs', any, c => ({
     v: 'kpi', p: 'You report each KPI of the month here, with the activities and evidence behind it. A month opens on the 27th and stays open until the 26th of the next month, or longer if the System Admin extends it: the page then shows the new last day.',
     fig: [screen('My KPIs', [{ n: 1, tabs: ['Submit KPIs', 'Previous KPIs', 'MMS score'].concat(c.boss ? ['Team approvals'] : []) }, { n: 2, form: [['KPI', 'Your KPI'], ['Target', '200'], ['Weight', '30%'], ['Achievement', '180']] }, { n: 3, table: ['Activity', 'Evidence link'], rows: [['What you did for this KPI', 'https://…']] }, { n: 4, bar: ['+Submit KPI report'] }],

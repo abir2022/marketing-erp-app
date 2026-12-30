@@ -212,6 +212,7 @@ Run `supabase/people_profiles.sql` after `schema.sql` and `mlr.sql` (safe to re-
 - `brands_by_sbu.sql`: brands (`bizUnits` in the brand document) and their gateway records (`sbus`: one for a brand without SKUs, otherwise one per SKU). Only the System Admin changes the list.
 - `brands_skus.sql` (after `brands_by_sbu.sql`): the counts in the review of every brand or SKU change, and the list of names that match no brand.
 - `brand_sku_revenue.sql` (after `brands_skus.sql`, `mlr.sql`, `kpi_from_mlr.sql`, `targets_from_sbus.sql`, `mlr_read_speed.sql` and `report_deadlines.sql`; run it again after any of them): Marketing Led Revenue by SKU, registers shared by the SKUs of a brand, and renames carried into saved work. Nothing changes for a brand without SKUs.
+- `cbdo_kpi.sql` (after `report_deadlines.sql`): the CBDO's KPI tab. Read and submitted only by the CBDO, the System Admin and Strategic Planning. The KPIs themselves come from a private script that is not in the repository.
 - `architecture_figures.sql`: every active employee can read the System Architecture figures (`docs` key `architecture`). Changing them is unchanged.
 - `employee_photos` holds one small profile picture per person. Only that person and the System Admin can change it.
 

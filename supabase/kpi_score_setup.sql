@@ -1,5 +1,5 @@
 -- ---------------------------------------------------------------------------
--- KPI score setup (one row): the weights behind the "CBDO & team KPI" page and
+-- KPI score setup (one row): the weights behind the "Marketing Team KPI" page and
 -- the Excel KPI report (kpiscore.js).
 --
 --   data.fy_start     first month of the financial year (7 = July)
