@@ -1774,7 +1774,7 @@ body.org-dnd, body.org-dnd * { cursor: grabbing !important; user-select: none; }
 .bu-brand-h h4 { margin: 0; font-size: 15px; }
 .bu-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .pf-manage { margin-bottom: 16px; }
-.bu-acts { display: flex; align-items: center; gap: 6px; }
+.bu-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .bu-pf { margin: 12px 0 0; display: grid; gap: 8px; }
 .bu-pf dt { font-size: 12px; color: var(--text-3); }
 .bu-pf dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -7618,8 +7618,8 @@ function selectOptsFromList(arr, current, includeEmptyLabel) {
   return list;
 }
 function sbuOpts(current, includeEmptyLabel) {
-  const live = buNames().filter(n => n && SBU_OPTIONS.indexOf(n) === -1);
-  return selectOptsFromList(SBU_OPTIONS.concat(live), current, includeEmptyLabel);
+  const all = buNames();   /* the brands and SKUs in use; the built-in list only for somebody who may not read them */
+  return selectOptsFromList(all.length ? ['Enterprise (Group level)'].concat(all) : SBU_OPTIONS, current, includeEmptyLabel);
 }
 function pillarOpts(current) {
   const list = PILLAR_OPTIONS.slice();
@@ -7703,7 +7703,7 @@ function marketingMetrics() {
   const roleMapped = roles.filter(r => r.jd !== false && r.kpi && String(r.kpi).trim() !== '').length;
   const roleKpiCoverage = roleTotal ? Math.round((roleMapped / roleTotal) * 100) : 0;
 
-  /* the campaign register of each SBU (Brand → Campaign), which gives every record its ID, and any older record */
+  /* the campaign register of each brand (Brand → Campaign), which gives every record its ID, and any older record */
   const today = todayISO();
   const camps = (state.campaigns || []).concat((HOME.camps || []).map(c => ({ type: 'Campaign', refId: c.id, readout: c.readout, status: c.status === 'active' && c.start_date <= today && c.end_date >= today ? 'active' : c.status === 'active' ? 'approved' : c.status })));
   const campaignTotal = camps.length;
@@ -7799,7 +7799,9 @@ function homePaint() {
   clearTimeout(HOME.timer);
   HOME.timer = setTimeout(() => { if (ui.view === 'dashboard' && !typingNow() && !document.body.classList.contains('modal-open')) renderView(); }, 60);
 }
-function homeSbuLabel(code) { const x = ((window.MLR && window.MLR.sbus) || []).find(s => s.sbu === code); return x ? x.label : code; }
+function homeSbuLabel(code) { return window.MLR && window.MLR.labelOf ? window.MLR.labelOf(code) : code; }
+/* what a person covers, with the brand of each SKU */
+function homeCover() { const c = HOME.cover || [], up = window.MLR && window.MLR.parentOf; return c.concat(up ? c.map(up).filter(p => p && c.indexOf(p) === -1) : []); }
 /* the brands this person holds as custodian, and those they see as a supervisor in Brand */
 function homeBrands() {
   if (cloud.me.function_key !== 'brand') return { own: [], sup: [] };
@@ -7816,14 +7818,14 @@ function homeHero() {
   const uniq = l => l.filter((x, i) => l.indexOf(x) === i), names = l => uniq(l.map(gwBrandFull));
   const brandChip = s => `<button type="button" class="home-chip" data-action="goto" data-view="gateway" title="Open the Brand Custodian Gateway">${icon('building', 13)}<span>${esc(buLabel(s))}</span></button>`;
   let msg = '', chips = '';
-  if (seesAll()) msg = `You have access to <strong>every SBU and brand</strong> as <strong>${esc(ROLE_LABELS[me.role] || me.role)}</strong>.`;
+  if (seesAll()) msg = `You have access to <strong>every brand</strong> as <strong>${esc(ROLE_LABELS[me.role] || me.role)}</strong>.`;
   else if (me.function_key === 'brand') {
     msg = b.own.length ? `You have access to ${bold(names(b.own))} as <strong>Brand Custodian</strong>.` : b.sup.length ? '' : 'No brand is tagged to you yet. Ask the System Admin to add you to your brand.';
     if (b.sup.length) msg += (msg ? ' You also see ' : 'You have access to ') + bold(names(b.sup)) + ' as <strong>supervisor</strong>.';
     chips = b.own.concat(b.sup).map(brandChip).join('');
   } else {
     const l = (HOME.cover || []).map(homeSbuLabel);
-    msg = `You are in the <strong>${esc(team)}</strong> team${l.length ? ` and work on <strong>${l.length} SBU${l.length === 1 ? '' : 's'}</strong>.` : '.'}`;
+    msg = `You are in the <strong>${esc(team)}</strong> team${l.length ? ` and work on <strong>${l.length} brand${l.length === 1 ? '' : 's'}</strong>.` : '.'}`;
     chips = l.map(n => `<span class="home-chip">${icon('building', 13)}<span>${esc(n)}</span></span>`).join('');
   }
   if (subs && !seesAll()) msg += ` ${subs} ${subs === 1 ? 'person reports' : 'people report'} to you.`;
@@ -7887,9 +7889,9 @@ function homeTile(ic, tone, label, value, sub, view, link) {
     <div class="kpi-value">${esc(value)}</div><div class="kpi-sub">${esc(sub)}</div>
     ${view === 'profile' ? `<button type="button" class="btn sm" data-action="org-profile" data-id="${esc(cloud.me.enroll)}">${esc(link)}</button>` : view && navVisible(view) ? `<button type="button" class="btn sm" data-action="goto" data-view="${esc(view)}">${esc(link)}</button>` : ''}</div>`;
 }
-/* the MarTech tools of this person: their function's (and the shared ones), and those marked for their SBUs */
+/* the MarTech tools of this person: their function's (and the shared ones), and those marked for their brands */
 function homeMartech() {
-  const b = homeBrands(), sbus = b.own.concat(b.sup).map(s => buOf(s).name).concat((HOME.cover || []).map(c => homeSbuLabel(c).split(' (')[0])).map(normName), fn = FN_KEYS[cloud.me.function_key];
+  const b = homeBrands(), sbus = b.own.concat(b.sup).map(s => buOf(s).name).concat(homeCover().map(c => homeSbuLabel(c).split(' (')[0])).map(normName), fn = FN_KEYS[cloud.me.function_key];
   const forMe = m => (m.sbus || []).some(s => sbus.indexOf(normName(s)) !== -1);
   return martechList().filter(m => m.adopt !== 'Retired' && (forMe(m) || (!(m.sbus || []).length && ((m.fn || []).indexOf(fn) !== -1 || (m.fn || []).indexOf('All functions (cross-cutting)') !== -1))));
 }
@@ -8033,7 +8035,7 @@ function homeMe() {
   /* revenue */
   const m = HOME.mlr, cr = v => archFmt((+v || 0) / 1e7), tg = m && +m.target_crore ? +m.target_crore : 0, pct = tg ? (+m.actual || 0) / (tg * 1e7) * 100 : 0, wp = tg ? (+m.waiting || 0) / (tg * 1e7) * 100 : 0;
   const rev = `<div class="card home-rev"><div class="card-head"><div><h3>Marketing Led Revenue</h3><p class="card-sub">${esc(mon)} · achieved against target</p></div>${navVisible('mlr') ? '<button type="button" class="btn sm" data-action="goto" data-view="mlr">Open revenue</button>' : ''}</div>
-    ${m === undefined ? '<p class="muted small">Loading…</p>' : m === false ? '<p class="muted small">Could not load your revenue. Open the page again.</p>' : !m ? '<p class="muted small">No revenue target or SBU is set for you.</p>' : `
+    ${m === undefined ? '<p class="muted small">Loading…</p>' : m === false ? '<p class="muted small">Could not load your revenue. Open the page again.</p>' : !m ? '<p class="muted small">No revenue target or brand is set for you.</p>' : `
     <div class="home-rev-v"><b>BDT ${cr(m.actual)} Cr</b><span>of ${tg ? archFmt(tg) + ' Cr target' : 'no target set'}</span>${tg ? `<em>${archFmt(Math.round(pct * 10) / 10)}%</em>` : ''}</div>
     <div class="home-bar" role="img" aria-label="${esc(archFmt(pct))}% of target achieved" title="${esc('Counted BDT ' + cr(m.actual) + ' Cr · not counted yet BDT ' + cr(m.waiting) + ' Cr')}">${pct ? `<i class="done" style="width:${Math.min(100, pct)}%"></i>` : ''}${wp && pct < 100 ? `<i class="plan" style="width:${Math.min(100 - pct, wp)}%"></i>` : ''}</div>
     ${+m.unapproved ? '<p>' + badge('Waiting to approve' + (+m.unapproved === +m.actual ? '' : ': BDT ' + cr(m.unapproved) + ' Cr'), 'warning') + '</p>' : ''}<p class="kpi-sub">${+m.waiting ? 'BDT ' + cr(m.waiting) + ' Cr sent, not counted yet. ' : ''}${tg && pct < 100 ? 'BDT ' + archFmt(Math.max(0, tg - (+m.actual || 0) / 1e7)) + ' Cr to go. ' : ''}${esc(m.basis || '')}${m.sbus && m.sbus.length ? ': ' + esc(m.sbus.map(homeSbuLabel).join(', ')) : ''}. Approved reports count, and those waiting for the CBDO.</p>`}</div>`;
@@ -8047,14 +8049,14 @@ function homeMe() {
     const k = r.k, all = Math.max(r.need, r.done + r.plan), unit = /%/.test(k.uom || '') || !k.uom || k.uom === '#' ? '' : ' ' + k.uom;
     const st = r.rev ? (HOME.mlr && +HOME.mlr.unapproved ? badge('Waiting to approve', 'warning') : badge('From revenue reports', 'neutral')) : r.reached ? badge('Target reached', 'success') : r.left ? badge('Plan ' + r.left + ' more', 'warning') : r.done >= r.need ? badge('Enough done', 'success') : badge('Planned', 'info');
     return `<li class="home-kpi"><div class="home-k-n"><strong>${esc(k.name)}</strong><span>${esc(k.code)} · target ${k.target !== '' && k.target != null ? esc(k.target + unit) : 'not set'}${r.ach !== '' ? ' · reported ' + esc(r.ach + unit) : ''}${k.wt !== '' && k.wt != null ? ' · weight ' + esc(Math.round(+k.wt * 1000) / 10) + '%' : ''}</span></div>
-      <div class="home-k-b">${r.rev ? '<p class="kpi-sub">Fills in by itself from your SBU’s Marketing Led Revenue report.</p>' : `<div class="home-bar" title="${esc(r.done + ' done · ' + r.plan + ' planned · ' + r.need + ' needed')}">${r.done ? `<i class="done" style="width:${r.done / all * 100}%"></i>` : ''}${r.plan ? `<i class="plan" style="width:${r.plan / all * 100}%"></i>` : ''}</div><p class="kpi-sub">${r.done} done · ${r.plan} planned · ${r.counted ? r.need + ' needed' : 'at least 1 needed'}</p>`}</div>
+      <div class="home-k-b">${r.rev ? '<p class="kpi-sub">Fills in by itself from your brand’s Marketing Led Revenue report.</p>' : `<div class="home-bar" title="${esc(r.done + ' done · ' + r.plan + ' planned · ' + r.need + ' needed')}">${r.done ? `<i class="done" style="width:${r.done / all * 100}%"></i>` : ''}${r.plan ? `<i class="plan" style="width:${r.plan / all * 100}%"></i>` : ''}</div><p class="kpi-sub">${r.done} done · ${r.plan} planned · ${r.counted ? r.need + ' needed' : 'at least 1 needed'}</p>`}</div>
       <div class="home-k-s">${st}${r.rev || r.reached ? '' : `<button type="button" class="btn sm" data-action="home-add" data-kpi="${esc(k.code)}" aria-label="${esc('Add an activity for ' + k.name)}">${icon('plus', 13)}<span>Add activity</span></button>`}</div>${homeActList(byKpi[k.code] || [], k.code)}</li>`;
   };
   const kpis = `<div class="card mt-16"><div class="card-head"><div><h3>Activities needed for each KPI</h3><p class="card-sub">${!HOME.kpi ? 'Loading your KPIs…' : rows.length ? esc(mon) + ' · ' + (left ? '<b>' + left + ' more ' + (left === 1 ? 'activity' : 'activities') + '</b> to plan for ' + pl(short, 'KPI') : 'every KPI has its activities') : esc(HOME.kpiErr || 'No KPIs are set for you yet. Ask Strategic Planning to add them.')}</p></div>
       ${rows.length ? '<div class="legend"><span><i class="dot home-d"></i>Done</span><span><i class="dot home-p"></i>Planned</span></div>' : ''}</div>
     ${acts.length || rows.length ? `<ul class="home-kpis">${group('', rows.length ? 'Choose a KPI for these activities' : 'Your activities', rows.length ? 'They are in your calendar but not linked to a KPI yet. Press Update, choose the KPI and fill in the rest.' : 'From your calendar.')}${rows.map(line).join('')}${group('-', 'Other work', 'Not for a KPI.')}</ul>` : ''}${rows.length ? `<p class="kpi-sub mt-12">An activity counts for a KPI when you choose that KPI in "KPI this task supports". A KPI counted in numbers (target up to ${HOME_COUNT_MAX}) needs one activity for each; the others need at least one. Attach the evidence when you mark it done.</p>` : ''}</div>`;
   /* practical tiles */
-  const live = HOME.camps ? HOME.camps.filter(c => c.status === 'active' && c.start_date <= today && c.end_date >= today && (!seesAll() || !(HOME.cover || []).length || HOME.cover.indexOf(c.sbu) !== -1)) : [], ending = live.filter(c => c.end_date <= p.to).length;
+  const live = HOME.camps ? HOME.camps.filter(c => c.status === 'active' && c.start_date <= today && c.end_date >= today && (!seesAll() || !(HOME.cover || []).length || homeCover().indexOf(c.sbu) !== -1)) : [], ending = live.filter(c => c.end_date <= p.to).length;
   const mt = homeMartech(), mtLive = mt.filter(x => x.adopt === 'Live').length;
   const det = HOME.det, has = k => !!(det && String(det[k] || '').trim()), have = (has('role_profile') ? 1 : 0) + (has('job_description') ? 1 : 0) + (rows.length ? 1 : 0);
   const orders = typeof ordersWaiting === 'function' ? ordersWaiting().length : 0, revs = typeof soMine === 'function' ? soMine().filter(x => x.decision === 'revision' && !soResubOf(x)).length : 0;
@@ -8064,7 +8066,7 @@ function homeMe() {
     homeTile('check', 'green', 'Done this month', doneN + ' / ' + units.length, 'activities done, of those planned in ' + mon, 'tasks', 'Open My Tasks'),
     homeTile('target', 'purple', 'Activities linked to a KPI', linkedN + ' / ' + units.length, units.length ? (units.length - linkedN ? (units.length - linkedN) + ' not linked: edit them and choose the KPI' : 'all of them support a KPI') : 'plan your first activity', 'calendar', 'Open calendar'),
     homeTile('send', orders || revs ? 'amber' : 'blue', 'Waiting for you', String(orders + revs), pl(orders, 'task') + ' to receive · ' + pl(revs, 'revision') + ' asked', 'tasks', 'Open My Tasks'),
-    homeTile('activity', 'green', 'Live campaigns', HOME.camps === false ? '—' : HOME.camps ? String(live.length) : '…', HOME.camps === false ? 'could not load' : !HOME.camps ? 'loading…' : live.length ? 'running now in your SBUs' + (ending ? ' · ' + ending + ' end' + (ending === 1 ? 's' : '') + ' this month' : '') : 'none running now in your SBUs', 'campaigns', 'Open campaigns'),
+    homeTile('activity', 'green', 'Live campaigns', HOME.camps === false ? '—' : HOME.camps ? String(live.length) : '…', HOME.camps === false ? 'could not load' : !HOME.camps ? 'loading…' : live.length ? 'running now in your brands' + (ending ? ' · ' + ending + ' end' + (ending === 1 ? 's' : '') + ' this month' : '') : 'none running now in your brands', 'campaigns', 'Open campaigns'),
     homeTile('sparkle', 'purple', 'MarTech live', mtLive + ' / ' + mt.length, 'tools of your ' + (cloud.me.function_key === 'brand' ? 'brands' : 'team') + ' · ' + mt.filter(x => x.adopt === 'Pilot').length + ' in pilot', 'martech', 'Open stack'),
     homeTile('users', have === 3 ? 'green' : 'amber', 'Role / JD / KPI', det !== undefined && HOME.kpi ? have + ' / 3' : '…', det === undefined || !HOME.kpi ? 'loading…' : 'Role Profile ' + (has('role_profile') ? 'ready' : 'missing') + ' · JD ' + (has('job_description') ? 'ready' : 'missing') + ' · ' + pl(rows.length, 'KPI'), 'profile', 'Open my profile')
   ].join('');
@@ -8228,7 +8230,7 @@ function renderTower(embed) {
 
 /* ---------------- People Management: the Marketing & Business Development organogram ----------------
    state.orgChart is a flat list of boxes: { id, parent, kind: 'unit' | 'post', title, name, enroll, company }.
-   Units are functions, sections, SBUs and teams; posts are positions (a name fills them, none means vacant).
+   Units are functions, sections, brands and teams; posts are positions (a name fills them, none means vacant).
    A post whose enroll number is in the roster is a system user: their box opens their profile.
    Stored in the database as the 'orgchart' document (Strategic Planning, CBDO and above can read it);
    only the System Admin changes it, in Admin Panel → Organogram. */
@@ -8592,11 +8594,14 @@ function supervisorLoop(e, sup) {
   }
   return false;
 }
+/* the row of a gateway record in Marketing Led Revenue: its own for a SKU, else the brand's */
+function gwUnit(s, rows) { const x = (rows || []).find(r => r.sku_id === s.id && r.parent); return x ? x.sbu : s.mlrSbu || ''; }
 async function pfWorkForm(enroll) {
   const e = rosterBy('enroll', enroll), self = enroll === cloud.me.enroll;
   if (!e) return;
-  const [rs, rc] = await Promise.all([cloud.sb.from('mlr_sbus').select('sbu,label').order('sort'), cloud.sb.from('mlr_cover').select('sbu').eq('enroll', enroll)]).catch(() => [{ error: 1 }, { error: 1 }]);
-  const rev = rs.error || rc.error ? null : rs.data || [], had = rev ? (rc.data || []).map(c => c.sbu) : [];
+  const [rs, rc] = await Promise.all([cloud.sb.from('mlr_sbus').select('*').order('sort'), cloud.sb.from('mlr_cover').select('sbu').eq('enroll', enroll)]).catch(() => [{ error: 1 }, { error: 1 }]);
+  const had = rs.error || rc.error ? [] : (rc.data || []).map(c => c.sbu), rev = rs.error || rc.error ? null : (rs.data || []).filter(x => !x.parent || x.active !== false || had.indexOf(x.sbu) !== -1);
+  const revName = x => { const up = x.parent && rev.find(b => b.sbu === x.parent); return (x.label || x.sbu) + (x.parent ? ' (' + ((up && up.label) || x.parent) + ')' : ''); };
   const post = orgList().find(n => String(n.enroll) === String(enroll)), place = (post && post.parent) || '';
   const sup = (supervisorOf(e) || {}).enroll || (e.supervisor ? '?' : '');
   const mine = (state.sbus || []).filter(s => gwIds(s).indexOf(enroll) !== -1).map(s => s.id);
@@ -8610,8 +8615,8 @@ async function pfWorkForm(enroll) {
       { name: 'sup', label: 'Supervisor', type: 'select', options: supervisorOptions(e), hint: 'Approves their KPIs, leave, movement and revenue reports.' },
       self ? null : { name: 'role', label: 'Role in the system', type: 'select', required: true, options: opts(ROLE_LABELS) },
       e.active === false ? null : { name: 'team', label: 'Team (place in the organogram)', type: 'combo', full: true, placeholder: post ? 'Search a team, section or person…' : 'Not in the organogram yet: search a team, section or person…', options: orgParentOptions(post && post.id).filter(o => o.value), hint: 'They move under the box you choose, together with the people under them. Choose a vacant position to put them in it.' },
-      { name: 'brands', label: 'Brand custodian of', type: 'multi', full: true, placeholder: 'Search a brand or SBU…', options: buList().reduce((l, u) => l.concat(buBrands(u.id).map(s => ({ name: s.id, label: s.name, chip: buLabel(s), group: u.full && u.full !== u.name ? u.name + ' · ' + u.full : u.name, sub: 'SBU: ' + u.name }))), []), hint: 'Only people in the Brand function can open these brands on the Gateway.' },
-      rev ? { name: 'cover', label: 'SBUs in Marketing Led Revenue and the sales registers', type: 'multi', full: true, placeholder: 'Search an SBU…', options: rev.map(s => ({ name: s.sbu, label: s.label || s.sbu })), hint: 'For a Brand person, adding or removing a brand above also adds or removes its SBU here.' } : null,
+      { name: 'brands', label: 'Brand custodian of', type: 'multi', full: true, placeholder: 'Search a brand or SKU…', options: buList().reduce((l, u) => l.concat(buBrands(u.id).map(s => ({ name: s.id, label: s.name, chip: buLabel(s), group: u.full && u.full !== u.name ? u.name + ' · ' + u.full : u.name, sub: 'Brand: ' + u.name }))), []), hint: 'Only people in the Brand function can open these brands on the Gateway.' },
+      rev ? { name: 'cover', label: 'Brands and SKUs in Marketing Led Revenue and the sales registers', type: 'multi', full: true, placeholder: 'Search a brand or SKU…', options: rev.map(s => ({ name: s.sbu, label: revName(s) })), hint: 'A brand includes all its SKUs. For a Brand person, adding or removing a brand or SKU above also adds or removes it here.' } : null,
       { name: 'email', label: 'Company email', type: 'email', placeholder: 'name@' + (COMPANY_DOMAINS()[0] || 'company.com') },
       self ? null : { name: 'active', label: 'Active: can sign in and appears in the lists', type: 'checkbox' }
     ].filter(Boolean),
@@ -8637,8 +8642,8 @@ async function pfWorkSave(e, v, was) {
   const brandIds = Object.keys(v.brands).filter(k => v.brands[k]), want = was.rev ? Object.keys(v.cover).filter(k => v.cover[k]) : [];
   const tagged = (state.sbus || []).filter(s => brandIds.indexOf(s.id) !== -1);
   if (was.rev && v.function_key === 'brand') {
-    const s = tagged.find(x => x.mlrSbu && was.had.indexOf(x.mlrSbu) !== -1 && want.indexOf(x.mlrSbu) === -1);
-    if (s) return no(e.name + ' is custodian of ' + buLabel(s) + ', so they keep ' + s.mlrSbu + ' in Marketing Led Revenue. Remove the brand too.');
+    const s = tagged.find(x => gwUnit(x, was.rev) && was.had.indexOf(gwUnit(x, was.rev)) !== -1 && want.indexOf(gwUnit(x, was.rev)) === -1);
+    if (s) return no(e.name + ' is custodian of ' + buLabel(s) + ', so they keep it in Marketing Led Revenue. Remove the brand too.');
   }
   const target = v.team && v.team !== was.place ? orgById(v.team) : null;
   if (v.team && v.team !== was.place && !target) return no('choose the team from the list.');
@@ -8671,10 +8676,10 @@ async function pfWorkSave(e, v, was) {
   if (moved.some(m => { const s = state.sbus.find(x => x.id === m.id); return !s || (gwIds(s).indexOf(e.enroll) !== -1) !== (brandIds.indexOf(m.id) !== -1); }) || JSON.stringify(cloudPick('brand')) !== cloud.snap.docs.brand || JSON.stringify(cloudPick('orgchart')) !== cloud.snap.docs.orgchart) {
     renderView(); toast('Some changes were not saved. Close this form, open the profile again and check the team and brands.', 'danger'); return false;
   }
-  /* 3. the revenue SBUs: only what was changed here; the database has already followed the brands */
+  /* 3. the revenue brands: only what was changed here; the database has already followed the brands */
   if (was.rev) {
     const add = want.filter(k => was.had.indexOf(k) === -1), del = was.had.filter(k => want.indexOf(k) === -1);
-    if (v.function_key === 'brand' && fnWas !== 'brand') tagged.forEach(s => { if (s.mlrSbu && add.indexOf(s.mlrSbu) === -1) add.push(s.mlrSbu); });
+    if (v.function_key === 'brand' && fnWas !== 'brand') tagged.forEach(s => { const k = gwUnit(s, was.rev); if (k && add.indexOf(k) === -1) add.push(k); });
     let bad = null;
     if (del.length) bad = (await cloud.sb.from('mlr_cover').delete().eq('enroll', e.enroll).in('sbu', del)).error;
     if (add.length && !bad) {
@@ -8682,7 +8687,7 @@ async function pfWorkSave(e, v, was) {
       bad = now.error || (rows.length ? (await cloud.sb.from('mlr_cover').insert(rows)).error : null);
     }
     acc.at = 0; if (window.MLR) MLR.sbus = [];   /* both read the coverage again */
-    if (bad) { renderView(); toast('Everything is saved except the Marketing Led Revenue SBUs: ' + bad.message, 'danger'); return false; }
+    if (bad) { renderView(); toast('Everything is saved except the Marketing Led Revenue brands: ' + bad.message, 'danger'); return false; }
   }
   if (tagged.length && v.function_key !== 'brand') toast(e.name + ' is saved, but cannot open their brand on the Gateway: they are not in the Brand function.', 'warning');
   else toast(e.name + ' updated.');
@@ -8739,7 +8744,7 @@ function orgProfileModal(enroll) {
         ${row('Position above in the organogram', boss && !(sup && boss.enroll === sup.enroll) ? esc(orgWho(boss) ? orgWho(boss) + ' — ' + boss.title : boss.title + ' (vacant)') : '')}
         ${row('Team under them', teamDeep.total ? esc(teamDeep.filled + ' in post · ' + teamDeep.total + ' position' + (teamDeep.total === 1 ? '' : 's') + (team.length ? ' (' + team.length + ' direct)' : '')) : '')}
         ${row('Section', esc(jd.section || ''))}
-        ${brands.length ? '' : row('SBU / brand', esc(jd.sbu || ''))}
+        ${brands.length ? '' : row('Brand', esc(jd.sbu || ''))}
         ${row('Email', e.email ? `<a href="mailto:${esc(e.email)}">${esc(e.email)}</a>` : '')}
         ${row('Location', esc(jd.location || ''))}
         ${row('Started using the system', e.joined_on ? esc(fmtDate(e.joined_on)) : '')}
@@ -8792,9 +8797,9 @@ function orgForm(node, parentId) {
   const inRoster = cur.enroll && orgUser(cur.enroll);
   openFormModal({
     title: isNew ? 'Add to the organogram' : 'Change ' + (orgWho(node) || node.title),
-    subtitle: 'A position is a job (fill it with a person or leave it vacant). A unit is a function, section, SBU or team that groups positions.',
+    subtitle: 'A position is a job (fill it with a person or leave it vacant). A unit is a function, section, brand or team that groups positions.',
     fields: [
-      { name: 'kind', label: 'Type', type: 'select', required: true, options: [{ value: 'post', label: 'Position (a job)' }, { value: 'unit', label: 'Unit (function, section, SBU or team)' }] },
+      { name: 'kind', label: 'Type', type: 'select', required: true, options: [{ value: 'post', label: 'Position (a job)' }, { value: 'unit', label: 'Unit (function, section, brand or team)' }] },
       { name: 'parent', label: 'Reports to / belongs to', type: 'combo', options: orgParentOptions(node && node.id), full: true },
       { name: 'title', label: 'Position or unit name', required: true, full: true, placeholder: 'e.g. Sr. Officer, or Section: Media & PR' },
       { name: 'user', label: 'Person who is a system user', type: 'combo', full: true, options: [{ value: '', label: '— Not a system user, or vacant —' }].concat(ros.map(e => ({ value: e.enroll, label: e.name + ' · ' + (e.designation || '') + ' (' + e.enroll + ')' }))), hint: 'Their box opens their profile. Leave empty for someone who is not in the system, or for a vacant position.' },
@@ -9758,7 +9763,7 @@ function renderAdminPanel() {
       ${link('org', 'org', 'People Management', 'the organogram and profiles')}
       ${window.MANUAL ? link('admin/manual', 'file', 'Admin Manual', 'every section explained, with examples') : ''}
     </div>
-    ${renderTabs('admin', [{ id: 'process', label: 'Process Architecture' }, { id: 'org', label: 'Organogram' }, { id: 'access', label: 'SBU & Brand Access' }].concat(window.KPIM ? [{ id: 'kpi', label: 'KPI Responses' }, { id: 'kpiset', label: 'Employee KPIs' }] : []).concat(window.REQS && window.REQS.isEditor() ? [{ id: 'req', label: 'Request to submit' }] : []).concat(window.TRACKER ? [{ id: 'tracker', label: 'Time Tracker' }] : []).concat(window.MANUAL ? [{ id: 'manual', label: 'Manual' }] : []), tab)}
+    ${renderTabs('admin', [{ id: 'process', label: 'Process Architecture' }, { id: 'org', label: 'Organogram' }, { id: 'access', label: 'Brand & SKU Access' }].concat(window.KPIM ? [{ id: 'kpi', label: 'KPI Responses' }, { id: 'kpiset', label: 'Employee KPIs' }] : []).concat(window.REQS && window.REQS.isEditor() ? [{ id: 'req', label: 'Request to submit' }] : []).concat(window.TRACKER ? [{ id: 'tracker', label: 'Time Tracker' }] : []).concat(window.MANUAL ? [{ id: 'manual', label: 'Manual' }] : []), tab)}
     ${tab === 'manual' && window.MANUAL ? window.MANUAL.render() : tab === 'tracker' && window.TRACKER ? window.TRACKER.renderAdmin() : tab === 'kpiset' && window.KPIM ? window.KPIM.renderKpiSetup() : tab === 'kpi' && window.KPIM ? window.KPIM.renderAdmin() : tab === 'req' && window.REQS ? window.REQS.renderAdmin() : tab === 'org' ? renderAdminOrgTab() : tab === 'access' ? renderAdminAccess() : renderAdminProcessTab()}`;
 }
 /* Process Architecture: the system flow (drives the System Architecture animation) and the process register */
@@ -10077,36 +10082,36 @@ function myTeamPeople() {
 function gwBrandFull(s) { const u = buOf(s), full = u.full || u.name; return buBrands(u.id).length > 1 && s.name !== u.name ? s.name + ' (' + full + ')' : full; }
 function brandWelcome() {
   if (!gwLimited()) return '';
-  /* the company name; with the brand first when its SBU holds several */
+  /* the company name; with the brand first when its brand holds several */
   const own = (state.sbus || []).filter(s => gwIds(s).indexOf(cloud.me.enroll) !== -1).map(gwBrandFull).filter((n, i, a) => a.indexOf(n) === i);
   if (!own.length) return '';
   return 'Welcome to ' + (own.length > 1 ? own.slice(0, -1).join(', ') + ' & ' + own[own.length - 1] : own[0]);
 }
-/* ---------------- SBUs and their brands ----------------
-   state.sbus holds one record per BRAND (its gateway, custodians and profile). state.bizUnits holds the SBUs; a brand
-   points to its SBU with unitId. A record saved before SBUs existed is an SBU with one brand of the same name. */
+/* ---------------- Brands and their SKUs ----------------
+   state.bizUnits holds the brands. state.sbus holds the gateway records (custodians, files, profile): one of the brand's own
+   name when it has no SKU, otherwise one per SKU, linked with unitId. */
 function buStored() { return Array.isArray(state.bizUnits) ? state.bizUnits : []; }
 function buOf(s) {
   return buStored().find(u => u.id === s.unitId) || buStored().find(u => normName(u.name) === normName(s.name))
     || { id: 'bu-' + s.id, name: s.name, full: BRAND_FULL[s.name] || '', sector: s.sector || '', mlrSbu: s.mlrSbu || '' };
 }
 function buBrands(id, list) { return (list || state.sbus || []).filter(s => buOf(s).id === id).sort((a, b) => (Number(a.no) || 999) - (Number(b.no) || 999)); }
-/* the SBUs of these brands; for the full list also the SBUs without a brand yet */
+/* the brands of these records; for the full list also the brands without a record */
 function buList(list) {
   const out = [], add = u => { if (!out.some(x => x.id === u.id)) out.push(u); };
   (list || state.sbus || []).slice().sort((a, b) => (Number(a.no) || 999) - (Number(b.no) || 999)).forEach(s => add(buOf(s)));
   if (!list) buStored().forEach(add);
   return out;
 }
-/* "ACCL" when the brand carries the SBU's name, otherwise "Brand (SBU)" */
+/* "ACCL" for a brand without SKUs, otherwise "SKU (Brand)" */
 function buLabel(s) { const u = buOf(s); return normName(u.name) === normName(s.name) ? s.name : s.name + ' (' + u.name + ')'; }
-/* what registers may choose from: every SBU, and the brands that have a name of their own */
+/* what registers may choose from: every brand and its SKUs */
 function buNames() {
   const out = [];
   buList().forEach(u => { [u.name].concat(buBrands(u.id).map(s => s.name)).forEach(n => { if (n && out.indexOf(n) === -1) out.push(n); }); });
   return out;
 }
-/* before the admin's first change: write down the SBUs that were only implied by a brand's name */
+/* before the admin's first change: write down the brands that were only implied by a record's name */
 function buEnsure() {
   if (!Array.isArray(state.bizUnits)) state.bizUnits = [];
   (state.sbus || []).forEach(s => {
@@ -10115,7 +10120,7 @@ function buEnsure() {
     s.unitId = u.id;
   });
 }
-/* sector and revenue SBU belong to the SBU; its brands carry a copy for the gateway, the counts and the coverage rule */
+/* sector and the Marketing Led Revenue row belong to the brand; its records carry a copy for the gateway, the counts and the coverage rule */
 function buSync(u) { (state.sbus || []).filter(s => s.unitId === u.id).forEach(s => { s.sector = u.sector; s.mlrSbu = u.mlrSbu; }); }
 function buAddBtns() {
   return gwDecider() ? `<button type="button" class="btn" data-action="add-sbu">${icon('plus', 15)}<span>Add Brand</span></button><button type="button" class="btn primary" data-action="add-brand">${icon('plus', 15)}<span>Add SKU</span></button>` : '';
@@ -10132,7 +10137,7 @@ function gwPeopleField(o, self) {
   return {
     fields: [
       { name: 'people', label: 'Brand custodians', type: 'multi', full: true, placeholder: 'Search a name or enroll…', options: ppl.map(p => ({ name: p.e.enroll, label: p.e.name + ' · ' + p.e.enroll, chip: p.e.name, group: GROUPS[p.k], sub: others[p.e.enroll] ? 'on ' + others[p.e.enroll].join(', ') : (p.e.designation || '') })),
-        hint: (free ? free + ' Brand ' + (free === 1 ? 'person is' : 'people are') + ' not on any brand yet.' : 'Every Brand person is already on a brand.') + ' One person can be custodian of several brands, also in different SBUs.' },
+        hint: (free ? free + ' Brand ' + (free === 1 ? 'person is' : 'people are') + ' not on any brand yet.' : 'Every Brand person is already on a brand.') + ' One person can be custodian of several brands and SKUs.' },
       { name: 'everyone', label: 'Also list people who are already on another brand, or in another function', type: 'checkbox', full: true }
     ],
     values: { people: ids.reduce((m, en) => { m[en] = true; return m; }, {}), everyone: false },
@@ -10148,36 +10153,38 @@ function gwPeopleField(o, self) {
     }
   };
 }
-/* Marketing Led Revenue keeps its own SBU list (table mlr_sbus). The System Admin adds to it and hides from it here. */
+/* Marketing Led Revenue keeps its own list (table mlr_sbus). The System Admin adds brands to it and hides them here;
+   the SKUs are added by the database when the brand is saved (brand_sku_revenue.sql). */
 async function mlrSbuRows() {
-  try { const r = await cloud.sb.from('mlr_sbus').select('sbu,label,sort,active').order('sort'); return r.error ? null : r.data || []; }
+  try { const r = await cloud.sb.from('mlr_sbus').select('*').order('sort'); return r.error ? null : r.data || []; }
   catch (e) { return null; /* signed out, or Marketing Led Revenue is not set up */ }
 }
 async function mlrSbuOptions(cur) {
-  const rows = await mlrSbuRows(), rev = (rows || []).map(x => ({ value: x.sbu, label: (x.label || x.sbu) + (x.active === false ? ' (hidden)' : '') }));
+  const rows = await mlrSbuRows(), rev = (rows || []).filter(x => !x.parent).map(x => ({ value: x.sbu, label: (x.label || x.sbu) + (x.active === false ? ' (hidden)' : '') }));
   if (cur && !rev.some(x => x.value === cur)) rev.push({ value: cur, label: cur });
   const add = rows && cloudSignedIn() && isAdmin() ? [{ value: '__new', label: '+ Add this brand there' }] : [];
   return [{ value: '', label: 'Not reported there' }].concat(rev, add);
 }
 function mlrSbuChanged() { const M = window.MLR; if (M) { M.sbus = []; M.loadedFor = ''; M.err = ''; } }
-/* before saving: make the row for "Add as a new SBU", or switch a hidden one back on. Gives the SBU's key. */
+/* before saving: make the row for "Add this brand there", or switch a hidden one back on. Gives its key. */
 async function mlrSbuUse(value, name) {
   if (!value) return '';
   const rows = await mlrSbuRows();
   if (!rows) throw new Error('Marketing Led Revenue could not be reached.');
   const n = normName(name);
-  const row = value === '__new' ? rows.find(x => normName(x.sbu) === n || normName(x.label) === n) : rows.find(x => x.sbu === value);
+  const row = value === '__new' ? rows.find(x => !x.parent && (normName(x.sbu) === n || normName(x.label) === n)) : rows.find(x => x.sbu === value);
+  const key = rows.some(x => normName(x.sbu) === n) ? name.trim() + ' (brand)' : name.trim();   /* a SKU may hold the name */
   let r = null;
-  if (value === '__new' && !row) r = await cloud.sb.from('mlr_sbus').insert({ sbu: name.trim(), label: name.trim(), sort: rows.reduce((m, x) => Math.max(m, +x.sort || 0), 0) + 1, active: true });
+  if (value === '__new' && !row) r = await cloud.sb.from('mlr_sbus').insert({ sbu: key, label: name.trim(), sort: rows.reduce((m, x) => Math.max(m, +x.sort || 0), 0) + 1, active: true });
   else if (row && row.active === false) r = await cloud.sb.from('mlr_sbus').update({ active: true }).eq('sbu', row.sbu);
   if (r && r.error) throw r.error;
   if (value === '__new' || r) mlrSbuChanged();
-  return row ? row.sbu : value === '__new' ? name.trim() : value;
+  return row ? row.sbu : value === '__new' ? key : value;
 }
-/* after an SBU is unlinked or deleted: offer to hide it there when no other SBU reports under it */
+/* after a brand is unlinked or hidden: offer to hide it there too, unless it is now a SKU */
 async function mlrSbuDrop(sbu) {
   if (!sbu || !cloudSignedIn() || !isAdmin()) return;
-  if ((state.sbus || []).some(x => x.mlrSbu === sbu) || buStored().some(u => u.mlrSbu === sbu)) return;
+  if ((state.sbus || []).some(x => x.mlrSbu === sbu || x.mlrUnit === sbu) || buStored().some(u => u.mlrSbu === sbu)) return;
   if (!confirm('No brand reports as "' + sbu + '" in Marketing Led Revenue now.\n\nHide it there too? Its row, also for past months, will no longer show under "Who has reported". Saved reports are kept.')) return;
   const r = await cloud.sb.from('mlr_sbus').update({ active: false }).eq('sbu', sbu);
   if (r.error) { toast('Could not hide it: ' + r.error.message, 'danger'); return; }
@@ -10206,7 +10213,7 @@ function brLines(before, next) {
 /* cfg: {title, next, brandId, notes, names, unit, mlr: {value, name}, done} */
 function brPreview(cfg) {
   const before = brDoc(), d = BR.diff(before, cfg.next), lines = brLines(before, cfg.next).concat(cfg.notes || []);
-  const old = d.renamed.length || d.moved.length;
+  const old = d.renamed.length;
   $('#modalRoot').innerHTML = `
     <div class="modal-overlay" data-modal-overlay>
       <div class="modal" role="dialog" aria-modal="true">
@@ -10216,7 +10223,7 @@ function brPreview(cfg) {
           <ul>${(lines.length ? lines : ['Details only. No brand, SKU or custodian changes.']).map(l => `<li>${esc(l)}</li>`).join('')}</ul>
           <h4 class="mt-16">Where it is used now</h4>
           <div id="brImpact" class="muted">Counting…</div>
-          ${old ? '<p class="cell-sub mt-8">Records already saved under the old name or brand are not rewritten in this stage.</p>' : ''}
+          ${old ? '<p class="cell-sub mt-8">Saved work follows by itself: the new name is shown everywhere, also in earlier records.</p>' : ''}
         </div>
         <div class="modal-foot"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="button" class="btn primary" id="confirmBtn">Confirm change</button></div>
       </div>
@@ -10231,6 +10238,7 @@ async function brImpact(cfg) {
   if (!names.length) { say('Nothing saved can use a new name yet.'); return; }
   if (!cloudSignedIn()) { say('Sign in to count the saved records.'); return; }
   let r;
+  if (cfg.sku) { const u = (await mlrSbuRows() || []).find(x => x.sku_id === cfg.sku && x.parent); if (u) cfg.unit = u.sbu; }
   try { r = await cloud.sb.rpc('brand_impact', { p_names: names, p_unit: cfg.unit || '' }); } catch (e) { r = { error: e }; }
   if (r.error) { say('The records could not be counted. Run supabase/brands_skus.sql in Supabase first.'); return; }
   const used = (r.data || []).filter(x => Number(x.records) > 0);
@@ -10244,10 +10252,45 @@ async function brApply(cfg) {
     catch (e) { toast('Nothing was changed: ' + (e.message || e), 'danger'); return; }
     next.sbus.filter(x => x.unitId === unit.id).forEach(x => { x.mlrSbu = unit.mlrSbu; });
   }
-  const left = buStored().map(x => x.mlrSbu).filter(Boolean);
+  const left = buStored().map(x => x.mlrSbu).filter(Boolean), ren = BR.diff(brDoc(), next).renamed;
   state.bizUnits = next.bizUnits; state.sbus = next.sbus; state.hiddenBrands = next.hiddenBrands;
+  /* the campaign register is saved together with the brands; the database renames everything else */
+  (state.campaigns || []).forEach(c => { const r = ren.find(x => x.from === c.sbu); if (r && buNames().indexOf(r.from) === -1) c.sbu = r.to; });
   toast(cfg.done || 'Saved.'); save(); renderView();
+  await brReload();
   for (const sbu of left.filter((x, i) => left.indexOf(x) === i && !state.bizUnits.some(u => u.mlrSbu === x))) await mlrSbuDrop(sbu);
+}
+/* the database has changed names in saved work: read that work again, but never over something not saved yet */
+async function brReload() {
+  if (!cloudSignedIn()) return;
+  if (cloud.timer) { clearTimeout(cloud.timer); cloud.timer = null; }
+  for (let i = 0; cloud.pushing && i < 100; i++) await new Promise(r => setTimeout(r, 100));
+  await cloudPush();
+  mlrSbuChanged(); acc.at = 0; brOdd.at = 0;
+  try {
+    const same = key => JSON.stringify(cloudPick(key)) === cloud.snap.docs[key];
+    const [docs, ops] = await Promise.all([cloud.sb.from('docs').select('*'), cloud.sb.from('fn_ops').select('*')]);
+    (docs.data || []).forEach(d => {
+      if (!CLOUD_DOCS[d.key] || d.key === 'brand' || !same(d.key) || d.updated_at === cloud.snap.ver[d.key]) return;
+      CLOUD_DOCS[d.key].keys.forEach(k => { if (d.data && d.data[k] !== undefined) state[k] = d.data[k]; });
+      cloud.snap.docs[d.key] = JSON.stringify(cloudPick(d.key)); cloud.snap.ver[d.key] = d.updated_at;
+    });
+    (ops.data || []).map(opFromRow).forEach(o => {
+      const i = (state.fnOps || []).findIndex(x => x.id === o.id);
+      if (i !== -1 && JSON.stringify(state.fnOps[i]) === cloud.snap.ops[o.id]) { state.fnOps[i] = o; cloud.snap.ops[o.id] = JSON.stringify(o); }
+    });
+    if (cloud.viewing && JSON.stringify(state.calendar || []) === cloud.snap.cal) await cloudOpenCalendar(cloud.viewing);
+  } catch (e) { toast('Saved. Open the MMS again to see the new names everywhere.', 'warning'); }
+  if (!typingNow()) renderView();
+}
+/* for the System Admin: names in saved work that match no brand or SKU */
+const brOdd = { rows: null, at: 0, busy: false };
+async function brOddLoad() {
+  if (brOdd.busy || !cloudSignedIn() || Date.now() - brOdd.at < 60000) return;
+  brOdd.busy = true;
+  const r = await Promise.resolve(cloud.sb.rpc('brand_unmatched')).catch(() => ({ error: true })), was = JSON.stringify(brOdd.rows);
+  brOdd.busy = false; brOdd.at = Date.now(); brOdd.rows = r.error ? null : r.data || [];
+  if (was !== JSON.stringify(brOdd.rows) && !typingNow() && !document.body.classList.contains('modal-open')) renderView();
 }
 function brNames(brandId) { return [(state.bizUnits.find(x => x.id === brandId) || {}).name].concat(buBrands(brandId).map(x => x.name)).filter((n, i, a) => n && a.indexOf(n) === i); }
 function brUnit(brandId) { return (state.bizUnits.find(x => x.id === brandId) || {}).mlrSbu || ''; }
@@ -10315,6 +10358,10 @@ async function buForm(id, person) {
   if (pf) pf.wire();
 }
 
+/* what the first SKU of a brand changes in Marketing Led Revenue */
+function brRevNote(u) {
+  return u.mlrSbu ? ['In Marketing Led Revenue each SKU sends its own Brand report from the open month on (from the next month if ' + u.name + ' has already sent it). ' + u.name + ' shows the sum of its SKUs, and its earlier reports stay.', 'PR may give one amount for ' + u.name + ' or an amount for each SKU.', 'Campaigns, offers and zones of ' + u.name + ' are shared by its SKUs.'] : [];
+}
 /* add or edit a SKU */
 function brandForm(s, brandId, person) {
   if (!gwDecider()) return;
@@ -10342,9 +10389,9 @@ function brandForm(s, brandId, person) {
       });
       if (!next) return false;
       setTimeout(() => brPreview({
-        title: s ? 'Edit ' + s.name : 'Add SKU ' + v.name + ' to ' + unit.name, next, brandId: unitId, unit: unit.mlrSbu,
+        title: s ? 'Edit ' + s.name : 'Add SKU ' + v.name + ' to ' + unit.name, next, brandId: unitId, unit: unit.mlrSbu, sku: s && s.id,
         names: s ? [s.name] : first ? [unit.name] : [],
-        notes: first ? [v.name + ' is the first SKU of ' + unit.name + ': the custodians, gateway status and files of ' + unit.name + ' move to it. Add custodians for the other SKUs after this.'] : [],
+        notes: first ? [v.name + ' is the first SKU of ' + unit.name + ': the custodians, gateway status and files of ' + unit.name + ' move to it. Add custodians for the other SKUs after this.'].concat(brRevNote(unit)) : !s && unit.mlrSbu ? [v.name + ' gets its own Brand report in Marketing Led Revenue.'] : [],
         done: s ? 'SKU updated.' : v.name + ' added to ' + unit.name + '.'
       }), 0);
     }
@@ -10363,19 +10410,22 @@ function brMoveForm(id) {
     onSubmit(v) {
       const t = state.bizUnits.find(x => x.id === v.target), next = brTry(() => BR.moveUnder(doc, id, v.target));
       if (!next) return false;
-      const after = next.bizUnits.find(x => x.id === t.id).mlrSbu || '', notes = [];
+      const notes = [], start = u.mlrSbu && !t.mlrSbu;   /* the brand gets a row of its own there, for the sum of its SKUs */
       if (BR.own(doc, t.id)) notes.push('Anything ' + t.name + ' holds itself (custodians, files) goes to ' + u.name + ', its first SKU.');
-      if ((u.mlrSbu || after) && u.mlrSbu !== after) notes.push('In Marketing Led Revenue: ' + u.name + ' was ' + (u.mlrSbu || 'not reported') + '; as a SKU of ' + t.name + ' it is ' + (after || 'not reported') + '.');
-      setTimeout(() => brPreview({ title: 'Move ' + u.name + ' under ' + t.name, next, brandId: t.id, unit: u.mlrSbu, names: [u.name], notes, done: u.name + ' is now a SKU of ' + t.name + '.' }), 0);
+      if (u.mlrSbu) notes.push('In Marketing Led Revenue ' + u.name + ' keeps its reports, custodians and registers. It counts in ' + t.name + ' from the open month on (from the next month if it has already reported).');
+      if (start) notes.push(t.name + ' is added to Marketing Led Revenue.');
+      if (t.mlrSbu && BR.own(doc, t.id)) notes.push(...brRevNote(t)); else if (t.mlrSbu && !u.mlrSbu) notes.push(u.name + ' gets its own Brand report in Marketing Led Revenue.');
+      setTimeout(() => brPreview({ title: 'Move ' + u.name + ' under ' + t.name, next, brandId: t.id, mlr: start ? { value: '__new', name: t.name } : null, unit: u.mlrSbu, names: [u.name], notes, done: u.name + ' is now a SKU of ' + t.name + '.' }), 0);
     }
   });
 }
-function brMoveOut(id) {
+async function brMoveOut(id) {
   if (!gwDecider()) return;
   const doc = brDoc(), s = state.sbus.find(x => x.id === id);
   if (!s) return;
-  const from = buOf(s), next = brTry(() => BR.moveOut(doc, id, uid('bu'), uid('sbu')));
-  if (next) brPreview({ title: 'Make ' + s.name + ' a brand of its own', next, unit: from.mlrSbu, names: [s.name], notes: from.mlrSbu ? ['It starts as not reported in Marketing Led Revenue. Edit the brand to link it.'] : [], done: s.name + ' is now a brand.' });
+  const from = buOf(s), row = (await mlrSbuRows() || []).find(x => x.sku_id === id && x.parent), code = row ? row.sbu : '';
+  const next = brTry(() => BR.moveOut(doc, id, uid('bu'), uid('sbu'), code));
+  if (next) brPreview({ title: 'Make ' + s.name + ' a brand of its own', next, unit: code, names: [s.name], notes: code ? ['In Marketing Led Revenue ' + s.name + ' keeps its reports and custodians. What it reported before still counts in ' + from.name + ' for those months.', 'The campaigns and zones of ' + from.name + ' stay there. Register the ones of ' + s.name + ' again.'] : [], done: s.name + ' is now a brand.' });
 }
 function brHideSku(id) {
   if (!gwDecider()) return;
@@ -10383,7 +10433,7 @@ function brHideSku(id) {
   if (!s) return;
   if (normName(s.name) === normName(buOf(s).name) && BR.own(doc, s.unitId)) { buDelete(s.unitId); return; }
   const next = brTry(() => BR.hide(doc, 'sku', id, uid('sbu')));
-  if (next) brPreview({ title: 'Hide ' + s.name, next, unit: brUnit(s.unitId), names: [s.name], notes: ['Its history is kept. You can show it again.'], done: s.name + ' is hidden.' });
+  if (next) brPreview({ title: 'Hide ' + s.name, next, unit: brUnit(s.unitId), sku: s.id, names: [s.name], notes: ['Its history is kept. You can show it again.'], done: s.name + ' is hidden.' });
 }
 function buDelete(id) {
   if (!gwDecider()) return;
@@ -10397,7 +10447,8 @@ function brShow(id) {
   const doc = brDoc(), h = doc.hiddenBrands.find(x => x.id === id);
   if (!h) return;
   const name = h.kind === 'brand' ? h.brand.name : h.records[0].name, next = brTry(() => BR.show(doc, id));
-  if (next) brPreview({ title: 'Show ' + name + ' again', next, names: [], done: name + ' is shown again.' });
+  const code = h.kind === 'brand' ? h.brand.mlrSbu : '';
+  if (next) brPreview({ title: 'Show ' + name + ' again', next, brandId: h.id, mlr: code ? { value: code, name } : null, names: [], done: name + ' is shown again.' });
 }
 
 /* Brand / Portfolio Management → Brands & SKUs */
@@ -10423,26 +10474,27 @@ function renderBrands() {
       ${admin ? `<div class="bu-acts"><button type="button" class="btn sm" data-action="add-brand" data-id="${esc(u.id)}">${icon('plus', 13)}<span>Add SKU</span></button>${iconBtn('edit-unit', u.id, 'edit', 'Edit brand ' + u.name)}${solo ? act('bu-move', u.id, 'Move under a brand') : ''}${act('delete-unit', u.id, 'Hide')}</div>` : ''}</div>
       ${solo ? '' : profile(u.profile || {})}
       ${b.length ? `<div class="bu-brands">${b.map(s => record(s, solo)).join('')}</div>` : '<p class="muted">No record yet. Add a SKU, or hide the brand.</p>'}</section>`;
-  const hidden = admin ? (state.hiddenBrands || []) : [];
+  const hidden = admin ? (state.hiddenBrands || []) : [], odd = admin && isAdmin() ? (brOddLoad(), brOdd.rows || []) : [];
   const total = all.reduce((n, x) => n + (x.solo ? 0 : x.b.length), 0);
   return `
     ${pageHead('Brand / Portfolio Management', 'Brands & SKUs', own ? 'The brands you or your direct reports are custodian of.' : units.length + ' brands · ' + total + (total === 1 ? ' SKU' : ' SKUs') + '. A brand without SKUs has its own custodians; a brand with SKUs has custodians on each SKU.', admin ? buAddBtns() : '')}
     ${own ? '' : `<div class="toolbar">${searchInput('brands.q', 'Search brands, SKUs, custodians…')}</div>`}
     ${shown.map(card).join('') || `<div class="card mt-16">${own ? emptyState('building', 'No brand is linked to you yet', 'Ask the System Admin to tag you as its custodian.') : emptyState('building', 'Nothing matches', 'Try another word.')}</div>`}
-    ${hidden.length ? `<section class="card mt-16"><div class="card-head"><div><h3>Hidden</h3><p class="card-sub">Kept with their history. Not shown anywhere else.</p></div></div>${hidden.map(h => `<div class="bu-brand-h"><div>${esc(h.kind === 'brand' ? 'Brand: ' + h.brand.name : 'SKU: ' + h.records[0].name)}</div>${act('bu-show', h.id, 'Show again')}</div>`).join('')}</section>` : ''}`;
+    ${hidden.length ? `<section class="card mt-16"><div class="card-head"><div><h3>Hidden</h3><p class="card-sub">Kept with their history. Not shown anywhere else.</p></div></div>${hidden.map(h => `<div class="bu-brand-h"><div>${esc(h.kind === 'brand' ? 'Brand: ' + h.brand.name : 'SKU: ' + h.records[0].name)}</div>${act('bu-show', h.id, 'Show again')}</div>`).join('')}</section>` : ''}
+    ${odd.length ? `<section class="card mt-16"><div class="card-head"><div><h3>Names that match no brand or SKU</h3><p class="card-sub">Used in saved work. Edit those records and choose the brand, or rename a brand to match.</p></div></div><ul>${odd.slice(0, 40).map(x => `<li><strong>${esc(x.name)}</strong>: ${esc(x.place)} (${Number(x.records)})</li>`).join('')}</ul></section>` : ''}`;
 }
 
-/* ---------------- Admin Panel → SBU & Brand Access: who sees which SBU and brand ----------------
+/* ---------------- Admin Panel → Brand & SKU Access: who sees which brand and SKU ----------------
    Drawn from the same rules the pages use: gwLimited, gwIds and reportsToEnroll. Nothing is typed in here. */
-const acc = { cover: null, at: 0, busy: false };
+const acc = { cover: null, units: [], at: 0, busy: false };
 async function accLoad() {
   if (acc.busy || !cloudSignedIn() || Date.now() - acc.at < 30000) return;
   acc.busy = true;
-  const r = await Promise.resolve(cloud.sb.from('mlr_cover').select('enroll,sbu')).catch(() => ({ error: true }));
+  const [r, un] = await Promise.all([cloud.sb.from('mlr_cover').select('enroll,sbu'), cloud.sb.from('mlr_sbus').select('*')]).catch(() => [{ error: true }, {}]);
   acc.busy = false; acc.at = Date.now();
-  const was = JSON.stringify(acc.cover);
-  acc.cover = r.error ? false : r.data || [];
-  if (was !== JSON.stringify(acc.cover) && ui.view === 'admin' && activeTab('admin', 'process') === 'access' && !typingNow()) renderView();
+  const was = JSON.stringify([acc.cover, acc.units]);
+  acc.cover = r.error ? false : r.data || []; acc.units = (un && un.data) || [];
+  if (was !== JSON.stringify([acc.cover, acc.units]) && ui.view === 'admin' && activeTab('admin', 'process') === 'access' && !typingNow()) renderView();
 }
 function accAll(e) { return ['oversight', 'leadership', 'admin'].indexOf(e.role) !== -1; }
 /* a brand's custodians, and the supervisors who see it through them */
@@ -10459,14 +10511,19 @@ function accWhy(e, s, links) {
   const via = links.filter(l => l.b && l.b.enroll === e.enroll).map(l => l.c.name);
   return via.length ? 'supervisor of ' + via.join(', ') : '';
 }
-/* the other teams are assigned per SBU (Marketing Led Revenue coverage), so they work on all brands of that SBU */
+/* the other teams are assigned in Marketing Led Revenue: to a brand with all its SKUs, or to some of its SKUs */
+function accCover(u) {
+  const up = {};
+  acc.units.forEach(x => { if (x.parent && x.active !== false) up[x.sbu] = x.parent; });
+  return u.mlrSbu && acc.cover ? acc.cover.filter(c => c.sbu === u.mlrSbu || up[c.sbu] === u.mlrSbu) : [];
+}
+function accOn(e, u, s) { return accCover(u).some(c => c.enroll === e.enroll && (c.sbu === u.mlrSbu || c.sbu === gwUnit(s, acc.units))); }
 function accTeam(u, fn) {
-  if (!u.mlrSbu || !acc.cover) return [];
-  return acc.cover.filter(c => c.sbu === u.mlrSbu).map(c => cloud.roster.find(e => e.enroll === c.enroll && e.active !== false && e.function_key === fn)).filter(Boolean)
+  return accCover(u).map(c => c.enroll).filter((x, i, a) => a.indexOf(x) === i).map(en => cloud.roster.find(e => e.enroll === en && e.active !== false && e.function_key === fn)).filter(Boolean)
     .map(c => { const b = supervisorOf(c); return { c, b: b && !accAll(b) ? b : null }; })
     .sort((x, y) => (x.b ? x.b.name : '~').localeCompare(y.b ? y.b.name : '~') || x.c.name.localeCompare(y.c.name));
 }
-/* the part of a team's SBU that this person sees: their own place, or the people who report to them */
+/* the part of a team's brand that this person sees: their own place, or the people who report to them */
 function accMine(links, who) { return !who || accAll(who) ? links : links.filter(l => l.c.enroll === who.enroll || (l.b && l.b.enroll === who.enroll)); }
 function accShort(k) { return FN_KEYS[k].split(/ & |, | \/ | Management/)[0]; }
 function renderAdminAccess() {
@@ -10477,7 +10534,8 @@ function renderAdminAccess() {
   const info = (state.sbus || []).map(s => ({ s, u: buOf(s), links: accOf(s) }));
   const seen = info.filter(x => (!unit || x.u.id === unit) && (!who || accWhy(who, x.s, x.links)));
   const units = buList().filter(u => (!unit || u.id === unit) && (!who || accAll(who) || (other ? accMine(accTeam(u, team), who).length : seen.some(x => x.u.id === u.id))));
-  /* layout: one row per custodian; brand and SBU sit in the middle of their rows */
+  /* layout: one row per custodian; the brand and its SKUs sit in the middle of their rows */
+  const kids = (u, n) => { const own = buBrands(u.id); return own.length === 1 && normName(own[0].name) === normName(u.name) ? 'no SKU' : n + ' SKU' + (n === 1 ? '' : 's'); };
   const RH = 58, H = 46, X = [0, 184, 372, 592], W = [140, 146, 176, 176], paths = [], nodes = [];
   const curve = (c, y1, y2, cls) => { const x1 = X[c] + W[c], x2 = X[c + 1], m = (x1 + x2) / 2; paths.push(`<path class="acc-l ${cls || ''}" d="M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2 - 5} ${y2}" marker-end="url(#accArrow)"/>`); };
   const node = (c, y, cls, attrs, a, b) => nodes.push(`<button type="button" class="acc-n ${cls}" style="left:${X[c]}px;top:${y - H / 2}px;width:${W[c]}px;height:${H}px" ${attrs} title="${esc(a + (b ? ' · ' + b : ''))}"><strong>${esc(a)}</strong><small>${esc(b || '')}</small></button>`);
@@ -10486,19 +10544,19 @@ function renderAdminAccess() {
   if (other && acc.cover) units.forEach(u => {
     const bs = info.filter(x => x.u.id === u.id).sort((a, b) => (a.s.no || 999) - (b.s.no || 999)), links = accMine(accTeam(u, team), who);
     const h = Math.max(1, bs.length, links.length) * RH, at = (i, n) => top + (i + 0.5) * h / n, bosses = [];
-    node(0, top + h / 2, 'n-sbu', `data-action="edit-unit" data-id="${esc(u.id)}"`, u.name, bs.length + ' brand' + (bs.length === 1 ? '' : 's'));
+    node(0, top + h / 2, 'n-sbu', `data-action="edit-unit" data-id="${esc(u.id)}"`, u.name, kids(u, bs.length));
     links.forEach((l, i) => {
       l.y = at(i, links.length);
-      person(2, l.y, l.c, 'n-cust', accAll(l.c) ? 'Sees every SBU' : l.c.designation || accShort(team));
+      person(2, l.y, l.c, 'n-cust', accAll(l.c) ? 'Sees every brand' : l.c.designation || accShort(team));
       if (l.b) { const k = bosses.find(z => z.b === l.b); if (k) k.ls.push(l); else bosses.push({ b: l.b, ls: [l] }); }
     });
     bs.forEach(({ s }, i) => {
       const y = at(i, bs.length);
       node(1, y, 'n-brand', `data-action="edit-brand" data-id="${esc(s.id)}"`, s.name, 'Gateway: ' + (GW_STATUS[s.gateway] || GW_STATUS.Activate).label);
-      curve(0, top + h / 2, y); links.forEach(l => curve(1, y, l.y));
+      curve(0, top + h / 2, y); links.filter(l => accOn(l.c, u, s)).forEach(l => curve(1, y, l.y));
     });
-    if (!bs.length) nodes.push(`<span class="acc-none" style="left:${X[1]}px;top:${top + h / 2 - 11}px">No brand yet</span>`);
-    if (!links.length) nodes.push(`<span class="acc-none" style="left:${X[2]}px;top:${top + h / 2 - 11}px">${u.mlrSbu ? 'Nobody from this team yet' : 'Set its Marketing Led Revenue SBU first'}</span>`);
+    if (!bs.length) nodes.push(`<span class="acc-none" style="left:${X[1]}px;top:${top + h / 2 - 11}px">No SKU yet</span>`);
+    if (!links.length) nodes.push(`<span class="acc-none" style="left:${X[2]}px;top:${top + h / 2 - 11}px">${u.mlrSbu ? 'Nobody from this team yet' : 'Not in Marketing Led Revenue'}</span>`);
     bosses.forEach(k => { const by = k.ls.reduce((t, l) => t + l.y, 0) / k.ls.length; k.ls.forEach(l => curve(2, l.y, by, 'sup')); person(3, by, k.b, 'n-boss', 'Supervisor'); });
     top += h + 18;
   });
@@ -10521,43 +10579,43 @@ function renderAdminAccess() {
     });
     if (!bs.length) top += RH;
     const uy = ys.length ? (ys[0] + ys[ys.length - 1]) / 2 : start + RH / 2;
-    node(0, uy, 'n-sbu', `data-action="edit-unit" data-id="${esc(u.id)}"`, u.name, bs.length + ' brand' + (bs.length === 1 ? '' : 's'));
-    if (!bs.length) nodes.push(`<span class="acc-none" style="left:${X[1]}px;top:${uy - 11}px">No brand yet</span>`);
+    node(0, uy, 'n-sbu', `data-action="edit-unit" data-id="${esc(u.id)}"`, u.name, kids(u, bs.length));
+    if (!bs.length) nodes.push(`<span class="acc-none" style="left:${X[1]}px;top:${uy - 11}px">No SKU yet</span>`);
     ys.forEach(y => curve(0, uy, y));
     top += 18;
   });
   const every = act.filter(accAll), sees = who ? seen.map(x => ({ x, why: accWhy(who, x.s, x.links) })) : [];
-  const revenue = who && acc.cover ? acc.cover.filter(c => c.enroll === who.enroll).map(c => c.sbu).sort() : [];
+  const revenue = who && acc.cover ? acc.cover.filter(c => c.enroll === who.enroll).map(c => { const x = acc.units.find(q => q.sbu === c.sbu), b = x && x.parent && acc.units.find(q => q.sbu === x.parent); return ((x && x.label) || c.sbu) + (b ? ' (' + (b.label || b.sbu) + ')' : ''); }).sort() : [];
   const free = act.filter(e => e.function_key === team && !accAll(e) && (other ? acc.cover && !buList().some(u => accMine(accTeam(u, team), e).length) : !info.some(x => accWhy(e, x.s, x.links))));
   const FN = Object.keys(FN_KEYS), wait = other && !acc.cover;
   const people = k => act.filter(e => e.function_key === k).length;
   /* one sentence about the chosen person in another team's chart */
   const whoOther = who && other && acc.cover && !accAll(who) ? units.map(u => { const l = accMine(accTeam(u, team), who), via = l.filter(z => z.c.enroll !== who.enroll).map(z => z.c.name); return u.name + (via.length < l.length ? '' : ' — supervisor of ' + via.join(', ')); }) : null;
-  const what = other ? (team === 'pr' ? 'PR reports the revenue of every SBU; the SBUs here make up each person\'s own result.' : 'The SBUs each person works on. Their Marketing Led Revenue result is the sum of these SBUs.') + ' They are assigned per SBU, so they work on all its brands. The Gateway and the sales registers open only for the Brand team.' : 'Custodians and their supervisors open these brands on the Gateway.';
+  const what = other ? (team === 'pr' ? 'PR reports the revenue of every brand; the brands here make up each person\'s own result.' : 'The brands each person works on. Their Marketing Led Revenue result is the sum of these brands.') + ' Somebody on a brand works on all its SKUs; a person can also be on one SKU only. The Gateway and the sales registers open only for the Brand team.' : 'Custodians and their supervisors open these brands on the Gateway.';
   const covRows = acc.cover ? buList().filter(u => !unit || u.id === unit).map(u => {
-    const ppl = u.mlrSbu ? acc.cover.filter(c => c.sbu === u.mlrSbu).map(c => act.find(e => e.enroll === c.enroll)).filter(Boolean) : [];
+    const ppl = accCover(u).map(c => act.find(e => e.enroll === c.enroll)).filter((e, i, a) => e && a.indexOf(e) === i);
     const cell = l => l.length ? `<details><summary>${l.length}</summary><div class="pf-people mt-8">${l.map(e => personLink(e.enroll)).join('')}</div></details>` : '<span class="muted">—</span>';
     return `<tr><td class="cell-title">${esc(u.name)}</td>${u.mlrSbu ? FN.map(f => `<td>${cell(ppl.filter(e => e.function_key === f))}</td>`).join('') : '<td colspan="9" class="muted">Not reported in Marketing Led Revenue</td>'}</tr>`;
   }).join('') : '';
   return `
     <div class="card mt-16">
-      <div class="card-head"><div><h3>Who sees which SBU and brand</h3><p class="card-sub">Drawn live for every team. Click a person to open their profile and change their function, team, supervisor, SBUs or brands; click an SBU or brand to edit it. Choose a person below to see only their part.</p></div><div class="bu-btns">${buAddBtns()}</div></div>
+      <div class="card-head"><div><h3>Who sees which brand and SKU</h3><p class="card-sub">Drawn live for every team. Click a person to open their profile and change their function, team, supervisor or brands; click a brand or SKU to edit it. Choose a person below to see only their part.</p></div><div class="bu-btns">${buAddBtns()}</div></div>
       <div class="chip-row acc-teams" role="group" aria-label="Team">${FN.map(k => `<button type="button" class="btn sm${k === team ? ' primary' : ''}" data-action="acc-team" data-id="${k}" aria-pressed="${k === team}">${icon(FN_ICONS[k], 13)}<span>${esc(FN_KEYS[k])} (${people(k)})</span></button>`).join('')}</div>
       <p class="card-sub">${what}</p>
       <div class="toolbar">
         ${filterSelect('access.person', act.slice().sort((a, b) => a.name.localeCompare(b.name)).map(e => ({ value: e.enroll, label: e.name })), 'Everyone')}
-        ${filterSelect('access.sbu', buList().map(u => ({ value: u.id, label: u.name })), 'All SBUs')}
+        ${filterSelect('access.sbu', buList().map(u => ({ value: u.id, label: u.name })), 'All brands')}
         ${who || unit ? '<button type="button" class="btn" data-action="acc-clear">Show all</button>' : ''}
       </div>
-      ${whoOther ? `<div class="callout">${icon('users', 18)}<div>${personLink(who.enroll)} <strong>${whoOther.length ? 'is on ' + whoOther.length + ' SBU' + (whoOther.length === 1 ? '' : 's') + ' in ' + esc(FN_KEYS[team]) : 'has no SBU in ' + esc(FN_KEYS[team])}</strong>${whoOther.length ? ': ' + esc(whoOther.join('; ')) + '.' : '. Open their profile to add one.'}</div></div>` : who ? `<div class="callout">${icon('users', 18)}<div>${personLink(who.enroll)} <strong>${accAll(who) ? 'sees every SBU and brand' : sees.length ? 'sees ' + units.length + ' SBU' + (units.length === 1 ? '' : 's') + ' and ' + sees.length + ' brand' + (sees.length === 1 ? '' : 's') : 'sees no brand on the Gateway'}</strong>${accAll(who) ? ' (' + esc(ROLE_LABELS[who.role] || who.role) + ').' : sees.length ? ': ' + sees.map(z => esc(buLabel(z.x.s) + ' — ' + z.why)).join('; ') + '.' : who.function_key === 'brand' ? '. Tag them on a brand to give access.' : '. Only the Brand function and management open it.'}${acc.cover ? ` Marketing Led Revenue: ${revenue.length ? esc(revenue.join(', ')) : 'none assigned'}.` : ''}</div></div>`
-        : `<div class="callout">${icon('shield', 18)}<div><strong>See every SBU and brand:</strong><div class="pf-people mt-8">${every.map(e => personLink(e.enroll, e.name + ' (' + (ROLE_LABELS[e.role] || e.role) + ')')).join('')}</div></div></div>`}
-      ${top ? `<div class="acc-wrap" tabindex="0" role="region" aria-label="Flow chart: SBU, brand, custodian, supervisor"><div class="acc-heads">${['SBU', 'Brand', other ? accShort(team) + ' team' : 'Brand custodian', other ? 'Supervisor' : 'Also sees it'].map((t, i) => `<span style="left:${X[i]}px">${t}</span>`).join('')}</div>
-        <div class="acc-map" style="height:${top}px"><svg width="768" height="${top}" aria-hidden="true"><defs><marker id="accArrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>${paths.join('')}</svg>${nodes.join('')}</div></div>` : wait ? `<p class="muted mt-16">${acc.cover === false ? 'Could not load the SBUs of this team. Open the page again.' : 'Loading…'}</p>` : emptyState('building', 'Nothing to show', who ? 'This person has no SBU or brand in this team.' : 'No SBU here yet.')}
-      ${free.length && !who && !unit ? `<div class="callout mt-16">${icon('alert', 18)}<div><strong>${other ? esc(FN_KEYS[team]) + ' people with no SBU yet:' : 'Brand people who see no brand yet:'}</strong><div class="pf-people mt-8">${free.map(e => personLink(e.enroll)).join('')}</div></div></div>` : ''}
+      ${whoOther ? `<div class="callout">${icon('users', 18)}<div>${personLink(who.enroll)} <strong>${whoOther.length ? 'is on ' + whoOther.length + ' brand' + (whoOther.length === 1 ? '' : 's') + ' in ' + esc(FN_KEYS[team]) : 'has no brand in ' + esc(FN_KEYS[team])}</strong>${whoOther.length ? ': ' + esc(whoOther.join('; ')) + '.' : '. Open their profile to add one.'}</div></div>` : who ? `<div class="callout">${icon('users', 18)}<div>${personLink(who.enroll)} <strong>${accAll(who) ? 'sees every brand' : sees.length ? 'sees ' + units.length + ' brand' + (units.length === 1 ? '' : 's') : 'sees no brand on the Gateway'}</strong>${accAll(who) ? ' (' + esc(ROLE_LABELS[who.role] || who.role) + ').' : sees.length ? ': ' + sees.map(z => esc(buLabel(z.x.s) + ' — ' + z.why)).join('; ') + '.' : who.function_key === 'brand' ? '. Tag them on a brand to give access.' : '. Only the Brand function and management open it.'}${acc.cover ? ` Marketing Led Revenue: ${revenue.length ? esc(revenue.join(', ')) : 'none assigned'}.` : ''}</div></div>`
+        : `<div class="callout">${icon('shield', 18)}<div><strong>See every brand:</strong><div class="pf-people mt-8">${every.map(e => personLink(e.enroll, e.name + ' (' + (ROLE_LABELS[e.role] || e.role) + ')')).join('')}</div></div></div>`}
+      ${top ? `<div class="acc-wrap" tabindex="0" role="region" aria-label="Flow chart: brand, SKU, custodian, supervisor"><div class="acc-heads">${['Brand', 'SKU', other ? accShort(team) + ' team' : 'Brand custodian', other ? 'Supervisor' : 'Also sees it'].map((t, i) => `<span style="left:${X[i]}px">${t}</span>`).join('')}</div>
+        <div class="acc-map" style="height:${top}px"><svg width="768" height="${top}" aria-hidden="true"><defs><marker id="accArrow" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker></defs>${paths.join('')}</svg>${nodes.join('')}</div></div>` : wait ? `<p class="muted mt-16">${acc.cover === false ? 'Could not load the brands of this team. Open the page again.' : 'Loading…'}</p>` : emptyState('building', 'Nothing to show', who ? 'This person has no brand in this team.' : 'No brand here yet.')}
+      ${free.length && !who && !unit ? `<div class="callout mt-16">${icon('alert', 18)}<div><strong>${other ? esc(FN_KEYS[team]) + ' people with no brand yet:' : 'Brand people who see no brand yet:'}</strong><div class="pf-people mt-8">${free.map(e => personLink(e.enroll)).join('')}</div></div></div>` : ''}
     </div>
     <div class="card mt-16">
-      <div class="card-head"><div><h3>All teams at a glance</h3><p class="card-sub">How many people of each team are on each SBU in Marketing Led Revenue. Open a number to see the names.</p></div></div>
-      ${acc.cover ? `<div class="table-wrap flat"><table class="data-table"><thead><tr><th scope="col">SBU</th>${FN.map(k => `<th scope="col" title="${esc(FN_KEYS[k])}">${esc(accShort(k))}</th>`).join('')}</tr></thead><tbody>${covRows}</tbody></table></div>` : `<p class="muted">${acc.cover === false ? 'Could not load the coverage. Open the page again.' : 'Loading…'}</p>`}
+      <div class="card-head"><div><h3>All teams at a glance</h3><p class="card-sub">How many people of each team are on each brand in Marketing Led Revenue. Open a number to see the names.</p></div></div>
+      ${acc.cover ? `<div class="table-wrap flat"><table class="data-table"><thead><tr><th scope="col">Brand</th>${FN.map(k => `<th scope="col" title="${esc(FN_KEYS[k])}">${esc(accShort(k))}</th>`).join('')}</tr></thead><tbody>${covRows}</tbody></table></div>` : `<p class="muted">${acc.cover === false ? 'Could not load the coverage. Open the page again.' : 'Loading…'}</p>`}
     </div>`;
 }
 
@@ -10602,7 +10660,7 @@ function renderGateway() {
       <td class="muted">${esc(s.no != null ? s.no : '—')}</td>
       <td>
         <div class="cell-title">${esc(s.name)}</div>
-        ${buLabel(s) !== s.name ? `<div class="cell-sub">SBU: ${esc(buOf(s).name)}</div>` : ''}
+        ${buLabel(s) !== s.name ? `<div class="cell-sub">SKU of ${esc(buOf(s).name)}</div>` : ''}
         ${s.notes ? `<div class="cell-sub">${esc(truncate(s.notes, 70))}</div>` : ''}
         ${own ? `<button type="button" class="btn sm primary mt-8" data-action="edit-sbu" data-id="${esc(s.id)}">Add file links</button>` : ''}
       </td>
@@ -10627,23 +10685,23 @@ function renderGateway() {
   }).join('');
 
   return `
-    ${pageHead('Brand Custodian Gateway', 'Brand Custodian Gateway', 'One gateway record per brand · G0 Register → G1 Plan → G2 Evidence → G3 Review → G4 Renew · ' + (own ? 'your brand' + (recs.length === 1 ? '' : 's') : mk.sbuTotal + ' brands in ' + buList().length + ' SBUs'), gwDecider() ? `<div class="bu-btns">${buAddBtns()}</div>` : '')}
+    ${pageHead('Brand Custodian Gateway', 'Brand Custodian Gateway', 'One gateway record per brand, or per SKU when a brand has SKUs · G0 Register → G1 Plan → G2 Evidence → G3 Review → G4 Renew · ' + (own ? 'your brand' + (recs.length === 1 ? '' : 's') : mk.sbuTotal + ' records in ' + buList().length + ' brands'), gwDecider() ? `<div class="bu-btns">${buAddBtns()}</div>` : '')}
     ${own ? `<div class="callout">${icon('folder', 18)}<div><strong>Your brand${recs.length === 1 ? '' : 's'} only.</strong> Press <em>Add file links</em> to paste the links of the brand guideline, ICP, knowledge base and audit files, then <em>Ask for activation</em>. The System Admin checks the files and activates the gateway.</div></div>` : `<div class="stat-grid">
-      ${statCard('Gateway records', String(mk.sbuTotal), 'one for each brand')}
+      ${statCard('Gateway records', String(mk.sbuTotal), 'one for each brand or SKU')}
       ${statCard('Active (ICP)', String(mk.gcount.Active), mk.gatewayRatio + '% of all records', 'tone-success')}
       ${statCard('Not active yet', String(mk.gcount.Activate), 'G0–G1 — activate by 28 Feb 2027', 'tone-warning')}
       ${gwAsks().length ? statCard('Waiting for you', String(gwAsks().length), 'Custodians asking for activation', 'tone-warning') : ''}
       ${statCard('Amber / Lapsed', mk.gcount.Amber + ' / ' + mk.gcount.Lapsed, 'Evidence gap / no annual renewal', (mk.gcount.Amber + mk.gcount.Lapsed) ? 'tone-danger' : '')}
     </div>
     <div class="toolbar mt-16">
-      ${searchInput('gateway.q', 'Search brands, SBUs, custodians…')}
+      ${searchInput('gateway.q', 'Search brands, SKUs, custodians…')}
       ${filterSelect('gateway.sector', SECTOR_OPTIONS.map(s => ({ value: s, label: s })), 'All sectors')}
       ${filterSelect('gateway.status', Object.keys(GW_STATUS).map(k => ({ value: k, label: GW_STATUS[k].label })), 'All gateway status')}
     </div>`}
     <div class="table-wrap${own ? ' mt-16' : ''}">
       <table class="data-table">
         <thead><tr><th scope="col">#</th><th scope="col">Brand</th><th scope="col">Sector</th><th scope="col">Brand custodians</th><th scope="col">Gateway status</th><th scope="col">Gate</th><th scope="col">Evidence</th><th scope="col" class="right">Actions</th></tr></thead>
-        <tbody>${rows || `<tr><td colspan="9">${own ? emptyState('building', 'No brand is linked to you yet', 'Ask the System Admin to tag you on your brand\'s gateway record.') : emptyState('building', 'No gateway records found', 'Adjust filters or add an SBU to the gateway.')}</td></tr>`}</tbody>
+        <tbody>${rows || `<tr><td colspan="9">${own ? emptyState('building', 'No brand is linked to you yet', 'Ask the System Admin to tag you on your brand\'s gateway record.') : emptyState('building', 'No gateway records found', 'Adjust filters or add a brand.')}</td></tr>`}</tbody>
       </table>
     </div>
     <div class="grid-2 mt-16">
@@ -10652,7 +10710,7 @@ function renderGateway() {
         <div class="table-wrap flat"><table class="data-table">
           <thead><tr><th scope="col">Gate</th><th scope="col">Name</th><th scope="col">Criterion</th></tr></thead>
           <tbody>
-            <tr><td>${badge('G0', 'neutral')}</td><td class="cell-title">Register</td><td>Brand / SBU, custodian role, sector and scope registered</td></tr>
+            <tr><td>${badge('G0', 'neutral')}</td><td class="cell-title">Register</td><td>Brand or SKU, custodian role, sector and scope registered</td></tr>
             <tr><td>${badge('G1', 'info')}</td><td class="cell-title">Plan</td><td>Brand narrative, marketing plan, stakeholders, goals, awards, crisis role, calendar</td></tr>
             <tr><td>${badge('G2', 'purple')}</td><td class="cell-title">Evidence</td><td>Brand guideline, ICP, knowledge base and audit evidence attached and current</td></tr>
             <tr><td>${badge('G3', 'warning')}</td><td class="cell-title">Review</td><td>Brand custodian presents; central gate validates consistency</td></tr>
@@ -10681,7 +10739,7 @@ function campaignForm(cm) {
     fields: [
       { name: 'type', label: 'Record type', type: 'select', required: true, options: [{ value: 'Campaign', label: 'Campaign' }, { value: 'Scheme', label: 'Scheme' }] },
       { name: 'name', label: 'Name', type: 'text', required: true, full: true },
-      { name: 'sbu', label: 'SBU', type: 'select', required: true, options: mmsSbuOpts(o.sbu, 'Select SBU…') },
+      { name: 'sbu', label: 'Brand', type: 'select', required: true, options: mmsSbuOpts(o.sbu, 'Select brand…') },
       { name: 'pillar', label: 'Pillar', type: 'select', required: true, options: pillarOpts(o.pillar) },
       { name: 'refId', label: 'Campaign ID / Scheme ID', type: 'text', placeholder: 'CMP-FY27-000 / SCH-FY27-000', hint: 'Leave blank if not yet issued — the record will show as missing an ID.' },
       { name: 'status', label: 'Status', type: 'select', required: true, options: Object.keys(CAMPAIGN_STATUS).map(k => ({ value: k, label: CAMPAIGN_STATUS[k].label })) },
@@ -10756,13 +10814,13 @@ function renderCampaigns() {
       ${statCard('Readout completed', mk.readoutDone + ' / ' + mk.campaignTotal, 'Post-campaign / scheme readout')}
     </div>
     <div class="toolbar mt-16">
-      ${searchInput('campaigns.q', 'Search campaigns, schemes, SBUs, IDs…')}
+      ${searchInput('campaigns.q', 'Search campaigns, schemes, brands, IDs…')}
       ${filterSelect('campaigns.type', [{ value: 'Campaign', label: 'Campaign' }, { value: 'Scheme', label: 'Scheme' }], 'All records')}
       ${filterSelect('campaigns.status', Object.keys(CAMPAIGN_STATUS).map(k => ({ value: k, label: CAMPAIGN_STATUS[k].label })), 'All statuses')}
     </div>
     <div class="table-wrap">
       <table class="data-table">
-        <thead><tr><th scope="col">#</th><th scope="col">Type</th><th scope="col">Name</th><th scope="col">SBU</th><th scope="col">Pillar</th><th scope="col">Campaign / Scheme ID</th><th scope="col">Status</th><th scope="col">Owner</th><th scope="col">Window</th><th scope="col">Readout</th><th scope="col" class="right">Actions</th></tr></thead>
+        <thead><tr><th scope="col">#</th><th scope="col">Type</th><th scope="col">Name</th><th scope="col">Brand</th><th scope="col">Pillar</th><th scope="col">Campaign / Scheme ID</th><th scope="col">Status</th><th scope="col">Owner</th><th scope="col">Window</th><th scope="col">Readout</th><th scope="col" class="right">Actions</th></tr></thead>
         <tbody>${rows || `<tr><td colspan="11">${emptyState('send', 'No campaigns or schemes found', 'Adjust filters or add a campaign / scheme record.')}</td></tr>`}</tbody>
       </table>
     </div>
@@ -11109,7 +11167,7 @@ function controlLibraryBody() {
             </tr>`).join('')}</tbody>
           </table>
         </div>
-        <p class="muted small mt-12">Supporting controls: spokesperson matrix per SBU, pre-approved holding statements, single-voice rule, quarterly drill, post-crisis review, Legal and Risk consultation.</p>
+        <p class="muted small mt-12">Supporting controls: spokesperson matrix per brand, pre-approved holding statements, single-voice rule, quarterly drill, post-crisis review, Legal and Risk consultation.</p>
       </div>
     `;
   } else if (tab === 'competence') {
@@ -11188,7 +11246,7 @@ function renderReference() {
       <td>${esc(r.rule)}</td>
     </tr>`).join('');
     body = `
-      <div class="callout">${icon('shield', 18)}<div><strong>Reserved decisions and escalation (§2.3):</strong> process owners decide within their mandate; they recommend resource, policy and cross-SBU exceptions; above-grade matters escalate; the sponsor holds final sign-off.</div></div>
+      <div class="callout">${icon('shield', 18)}<div><strong>Reserved decisions and escalation (§2.3):</strong> process owners decide within their mandate; they recommend resource, policy and cross-brand exceptions; above-grade matters escalate; the sponsor holds final sign-off.</div></div>
       <div class="table-wrap mt-16">
         <table class="data-table">
           <thead><tr><th scope="col">Matter</th><th scope="col">Reserved to</th><th scope="col">Rule</th></tr></thead>
@@ -11313,7 +11371,7 @@ function renderRegistry() {
   </tr>`).join('');
 
   return `
-    ${pageHead('PR & Media Management · Awards', 'Award Opportunity Registry', 'Indicative planning registry of national award opportunities across sectors, SBUs and pillars', addBtn('add-award', 'Award'))}
+    ${pageHead('PR & Media Management · Awards', 'Award Opportunity Registry', 'Indicative planning registry of national award opportunities across sectors, brands and pillars', addBtn('add-award', 'Award'))}
     <div class="callout">
       ${icon('shield', 18)}
       <div>
@@ -11321,7 +11379,7 @@ function renderRegistry() {
       </div>
     </div>
     <div class="toolbar">
-      ${searchInput('registry.q', 'Search awards, bodies, SBUs, owners…')}
+      ${searchInput('registry.q', 'Search awards, bodies, brands, owners…')}
       ${filterSelect('registry.pillar', PILLARS.map(p => ({ value: p.id, label: p.id + ' — ' + p.name })), 'All pillars')}
       ${filterSelect('registry.screening', [{ value: 'pending', label: 'Pending screening' }, { value: 'cleared', label: 'Cleared' }, { value: 'rejected', label: 'Rejected' }], 'All screening')}
       <div class="toolbar-spacer"></div>
@@ -11334,7 +11392,7 @@ function renderRegistry() {
     <div class="table-wrap">
       <table class="data-table registry-table">
         <thead><tr>
-          <th scope="col">#</th><th scope="col">Award / awarding body</th><th scope="col">Sector fit</th><th scope="col">Target SBU(s)</th><th scope="col">Target owner</th><th scope="col">Pillar</th><th scope="col">Legal screening</th><th scope="col" class="right">Actions</th>
+          <th scope="col">#</th><th scope="col">Award / awarding body</th><th scope="col">Sector fit</th><th scope="col">Target brand(s)</th><th scope="col">Target owner</th><th scope="col">Pillar</th><th scope="col">Legal screening</th><th scope="col" class="right">Actions</th>
         </tr></thead>
         <tbody>${rows || `<tr><td colspan="8">${emptyState('trophy', 'No awards found', 'Adjust filters or add a new award opportunity.')}</td></tr>`}</tbody>
       </table>
@@ -11342,7 +11400,7 @@ function renderRegistry() {
 
     <div class="grid-2 mt-16">
       <div class="card">
-        <div class="card-head"><div><h3>Geographic tiering</h3><p class="card-sub">Every SBU carries ≥1 local and ≥1 national eligibility; international is reserved for P4-linked or evidence-backed ESG/quality leaders.</p></div></div>
+        <div class="card-head"><div><h3>Geographic tiering</h3><p class="card-sub">Every brand carries ≥1 local and ≥1 national eligibility; international is reserved for P4-linked or evidence-backed ESG/quality leaders.</p></div></div>
         <div class="table-wrap flat"><table class="data-table"><thead><tr><th scope="col">Tier</th><th scope="col">Scope</th><th scope="col">Focus</th><th scope="col">Primary pillar</th></tr></thead><tbody>${tierRows}</tbody></table></div>
       </div>
       <div class="card">
@@ -11366,7 +11424,7 @@ function submissionFields(prefill) {
   return [
     { name: 'awardId', label: 'Registry award', type: 'select', options: awardOpts, full: true, hint: 'Pick an award from the Opportunity Registry, or choose "Other" and type a name below.' },
     { name: 'customAward', label: 'Custom award name (if not in registry)', type: 'text', full: true, placeholder: 'e.g. World Branding Awards — Brand of the Year' },
-    { name: 'sbu', label: 'SBU', type: 'select', required: true, options: sbuOpts(prefill && prefill.sbu, 'Select SBU…') },
+    { name: 'sbu', label: 'Brand', type: 'select', required: true, options: sbuOpts(prefill && prefill.sbu, 'Select brand…') },
     { name: 'tier', label: 'Geographic tier', type: 'select', required: true, options: [{ value: 'local', label: 'Local' }, { value: 'national', label: 'National' }, { value: 'international', label: 'International' }] },
     { name: 'pillar', label: 'Pillar / outcome mapped', type: 'select', required: true, options: pillarOpts(prefill && prefill.pillar) },
     { name: 'status', label: 'Status', type: 'select', required: true, options: statusOpts },
@@ -11432,17 +11490,17 @@ function renderTracker() {
       ${statCard('Due within 30 days', String(m.dueSoon.length), m.overdue.length ? m.overdue.length + ' overdue' : 'None overdue', m.overdue.length ? 'tone-danger' : '')}
     </div>
     <div class="toolbar mt-16">
-      ${searchInput('tracker.q', 'Search submissions, SBUs, notes…')}
+      ${searchInput('tracker.q', 'Search submissions, brands, notes…')}
       ${filterSelect('tracker.tier', [{ value: 'local', label: 'Local' }, { value: 'national', label: 'National' }, { value: 'international', label: 'International' }], 'All tiers')}
       ${filterSelect('tracker.status', Object.keys(SUB_STATUS).map(k => ({ value: k, label: SUB_STATUS[k].label })), 'All statuses')}
     </div>
     <div class="table-wrap">
       <table class="data-table tracker-table">
-        <thead><tr><th scope="col">Award / SBU</th><th scope="col">Tier</th><th scope="col">Pillar</th><th scope="col">Deadline</th><th scope="col">Status</th><th scope="col">Checklist</th><th scope="col" class="right">Actions</th></tr></thead>
+        <thead><tr><th scope="col">Award / brand</th><th scope="col">Tier</th><th scope="col">Pillar</th><th scope="col">Deadline</th><th scope="col">Status</th><th scope="col">Checklist</th><th scope="col" class="right">Actions</th></tr></thead>
         <tbody>${rows || `<tr><td colspan="7">${emptyState('clipboard', 'No submissions yet', 'Add a submission from an award in the registry to start tracking it.')}</td></tr>`}</tbody>
       </table>
     </div>
-    <p class="muted small mt-12">Win-rate counts only decided submissions (Won / Lost). Tier rule: every SBU carries ≥1 local and ≥1 national eligibility; international is reserved for P4-linked or evidence-backed ESG/quality leaders.</p>
+    <p class="muted small mt-12">Win-rate counts only decided submissions (Won / Lost). Tier rule: every brand carries ≥1 local and ≥1 national eligibility; international is reserved for P4-linked or evidence-backed ESG/quality leaders.</p>
   `;
 }
 
@@ -11454,7 +11512,7 @@ function releaseFields(prefill) {
     { name: 'title', label: 'Title', type: 'text', required: true, full: true },
     { name: 'type', label: 'Content type', type: 'select', required: true, options: ['Press Release', 'Statement', 'Dossier', 'Feature', 'Media Briefing', 'Social Copy'].map(v => ({ value: v, label: v })) },
     { name: 'stage', label: 'Stage', type: 'select', required: true, options: STAGES.map(s => ({ value: s.id, label: s.label })) },
-    { name: 'sbu', label: 'SBU', type: 'select', required: true, options: sbuOpts(prefill && prefill.sbu, 'Select SBU…') },
+    { name: 'sbu', label: 'Brand', type: 'select', required: true, options: sbuOpts(prefill && prefill.sbu, 'Select brand…') },
     { name: 'pillar', label: 'Pillar', type: 'select', required: true, options: pillarOpts(prefill && prefill.pillar) },
     { name: 'owner', label: 'Owner', type: 'text', placeholder: 'Media & PR Lead' },
     { name: 'targetDate', label: 'Target date', type: 'date' },
@@ -11519,7 +11577,7 @@ function coverageFields(prefill) {
     { name: 'outlet', label: 'Outlet / publication', type: 'text', required: true },
     { name: 'headline', label: 'Headline / story', type: 'text', required: true, full: true },
     { name: 'url', label: 'Link', type: 'text', placeholder: 'https://…', full: true },
-    { name: 'sbu', label: 'SBU', type: 'select', required: true, options: sbuOpts(prefill && prefill.sbu, 'Select SBU…') },
+    { name: 'sbu', label: 'Brand', type: 'select', required: true, options: sbuOpts(prefill && prefill.sbu, 'Select brand…') },
     { name: 'pillar', label: 'Pillar', type: 'select', required: true, options: pillarOpts(prefill && prefill.pillar) },
     { name: 'sentiment', label: 'Sentiment', type: 'select', required: true, options: [{ value: 'positive', label: 'Positive' }, { value: 'neutral', label: 'Neutral' }, { value: 'negative', label: 'Negative' }] },
     { name: 'engagement', label: 'Engagement (interactions)', type: 'number', min: 0, step: 1, placeholder: '0' },
@@ -11600,13 +11658,13 @@ function renderCoverage() {
       </div>
     </div>
     <div class="toolbar mt-16">
-      ${searchInput('coverage.q', 'Search outlets, headlines, SBUs…')}
+      ${searchInput('coverage.q', 'Search outlets, headlines, brands…')}
       ${filterSelect('coverage.sentiment', [{ value: 'positive', label: 'Positive' }, { value: 'neutral', label: 'Neutral' }, { value: 'negative', label: 'Negative' }], 'All sentiments')}
       ${filterSelect('coverage.pillar', PILLAR_OPTIONS.map(p => ({ value: p.value, label: p.label })), 'All pillars')}
     </div>
     <div class="table-wrap">
       <table class="data-table coverage-table">
-        <thead><tr><th scope="col">Date</th><th scope="col">Outlet</th><th scope="col">Headline / story</th><th scope="col">SBU</th><th scope="col">Pillar</th><th scope="col">Sentiment</th><th scope="col" class="right">Engagement</th><th scope="col" class="right">Actions</th></tr></thead>
+        <thead><tr><th scope="col">Date</th><th scope="col">Outlet</th><th scope="col">Headline / story</th><th scope="col">Brand</th><th scope="col">Pillar</th><th scope="col">Sentiment</th><th scope="col" class="right">Engagement</th><th scope="col" class="right">Actions</th></tr></thead>
         <tbody>${rows || `<tr><td colspan="8">${emptyState('activity', 'No coverage logged', 'Add a coverage item to start building sentiment and share-of-voice metrics.')}</td></tr>`}</tbody>
       </table>
     </div>
@@ -11619,7 +11677,7 @@ function renderCoverage() {
 function incidentFields(prefill) {
   return [
     { name: 'title', label: 'Incident title', type: 'text', required: true, full: true },
-    { name: 'sbu', label: 'SBU', type: 'select', required: true, options: sbuOpts(prefill && prefill.sbu, 'Select SBU…') },
+    { name: 'sbu', label: 'Brand', type: 'select', required: true, options: sbuOpts(prefill && prefill.sbu, 'Select brand…') },
     { name: 'level', label: 'Crisis level', type: 'select', required: true, options: Object.keys(CRISIS_LEVELS).map(k => ({ value: k, label: CRISIS_LEVELS[k].label })) },
     { name: 'status', label: 'Status', type: 'select', required: true, options: Object.keys(INCIDENT_STATUS).map(k => ({ value: k, label: INCIDENT_STATUS[k].label })) },
     { name: 'owner', label: 'Owner', type: 'text', placeholder: 'Media & PR Lead' },
@@ -11631,7 +11689,7 @@ function incidentFields(prefill) {
 }
 function spokespersonFields(prefill) {
   return [
-    { name: 'sbu', label: 'SBU', type: 'select', required: true, options: sbuOpts(prefill && prefill.sbu, 'Select SBU…') },
+    { name: 'sbu', label: 'Brand', type: 'select', required: true, options: sbuOpts(prefill && prefill.sbu, 'Select brand…') },
     { name: 'issueType', label: 'Issue type', type: 'text', required: true, placeholder: 'e.g. Environment & operations' },
     { name: 'name', label: 'Spokesperson name', type: 'text', required: true },
     { name: 'title', label: 'Title / designation', type: 'text' },
@@ -11693,7 +11751,7 @@ function renderCrisis() {
     body = `
       <div class="callout">
         ${icon('alert', 18)}
-        <div><strong>Crisis infrastructure:</strong> crisis levels L1 routine → L4 critical, with escalation to Risk, Legal and sponsor. Pre-prepared holding statements only — no statement without Legal sign-off. Single-voice rule: no SBU self-publishes on portfolio-level issues. Quarterly crisis drills, scored for readiness.</div>
+        <div><strong>Crisis infrastructure:</strong> crisis levels L1 routine → L4 critical, with escalation to Risk, Legal and sponsor. Pre-prepared holding statements only — no statement without Legal sign-off. Single-voice rule: no brand self-publishes on portfolio-level issues. Quarterly crisis drills, scored for readiness.</div>
       </div>
       <div class="stat-grid">
         ${statCard('Active incidents', String(m.activeIncidents.length), 'Not yet closed', m.activeIncidents.length ? 'tone-danger' : '')}
@@ -11702,7 +11760,7 @@ function renderCrisis() {
       </div>
       <div class="table-wrap mt-16">
         <table class="data-table">
-          <thead><tr><th scope="col">Incident / SBU</th><th scope="col">Level</th><th scope="col">Status</th><th scope="col">Opened</th><th scope="col">First response</th><th scope="col">Response time</th><th scope="col" class="right">Actions</th></tr></thead>
+          <thead><tr><th scope="col">Incident / brand</th><th scope="col">Level</th><th scope="col">Status</th><th scope="col">Opened</th><th scope="col">First response</th><th scope="col">Response time</th><th scope="col" class="right">Actions</th></tr></thead>
           <tbody>${rows || `<tr><td colspan="7">${emptyState('alert', 'No crisis incidents logged', 'Log an incident when a reputation risk arises; response time feeds the Resilience objective.')}</td></tr>`}</tbody>
         </table>
       </div>`;
@@ -11725,11 +11783,11 @@ function renderCrisis() {
       </td>
     </tr>`).join('');
     body = `
-      <div class="callout">${icon('users', 18)}<div><strong>Spokesperson matrix</strong> — per SBU and issue type, approved by sponsor + Legal. Only matrix-approved spokespersons speak on the record.</div></div>
+      <div class="callout">${icon('users', 18)}<div><strong>Spokesperson matrix</strong> — per brand and issue type, approved by sponsor + Legal. Only matrix-approved spokespersons speak on the record.</div></div>
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th scope="col">SBU</th><th scope="col">Issue type</th><th scope="col">Spokesperson / contact</th><th scope="col">Title</th><th scope="col">Sponsor</th><th scope="col">Legal</th><th scope="col" class="right">Actions</th></tr></thead>
-          <tbody>${rows || `<tr><td colspan="7">${emptyState('users', 'No spokespersons defined', 'Add approved spokespersons per SBU and issue type.')}</td></tr>`}</tbody>
+          <thead><tr><th scope="col">Brand</th><th scope="col">Issue type</th><th scope="col">Spokesperson / contact</th><th scope="col">Title</th><th scope="col">Sponsor</th><th scope="col">Legal</th><th scope="col" class="right">Actions</th></tr></thead>
+          <tbody>${rows || `<tr><td colspan="7">${emptyState('users', 'No spokespersons defined', 'Add approved spokespersons per brand and issue type.')}</td></tr>`}</tbody>
         </table>
       </div>`;
   } else if (tab === 'statements') {
@@ -11870,7 +11928,7 @@ function evidenceFields(prefill) {
     { name: 'title', label: 'Document / evidence title', type: 'text', required: true, full: true },
     { name: 'category', label: 'Category', type: 'select', required: true, options: selectOptsFromList(['Management System', 'Policy', 'Charter', 'Register', 'Playbook', 'Matrix', 'Dashboard', 'Assurance', 'Master data', 'MarTech / Data', 'Sign-off Record', 'ESG Data', 'Financial', 'HR', 'Other'], prefill && prefill.category) },
     { name: 'owner', label: 'Owner', type: 'text', required: true, placeholder: 'Strategic Planner' },
-    { name: 'sbu', label: 'SBU', type: 'select', required: true, options: mmsSbuOpts(prefill && prefill.sbu, 'Select SBU…') },
+    { name: 'sbu', label: 'Brand', type: 'select', required: true, options: mmsSbuOpts(prefill && prefill.sbu, 'Select brand…') },
     { name: 'lastRefreshed', label: 'Last refreshed', type: 'date', hint: 'Documents older than 1 year are flagged Stale; over 310 days are Due soon.' },
     { name: 'link', label: 'Link / location', type: 'text', placeholder: 'https://… or shared drive path' },
     { name: 'notes', label: 'Notes', type: 'textarea', full: true, rows: 2 }
@@ -11930,7 +11988,7 @@ function renderEvidence() {
     </div>
     <div class="table-wrap">
       <table class="data-table">
-        <thead><tr><th scope="col">Document</th><th scope="col">Category</th><th scope="col">Owner</th><th scope="col">SBU</th><th scope="col">Last refreshed</th><th scope="col">Status</th><th scope="col">Link</th><th scope="col" class="right">Actions</th></tr></thead>
+        <thead><tr><th scope="col">Document</th><th scope="col">Category</th><th scope="col">Owner</th><th scope="col">Brand</th><th scope="col">Last refreshed</th><th scope="col">Status</th><th scope="col">Link</th><th scope="col" class="right">Actions</th></tr></thead>
         <tbody>${rows || `<tr><td colspan="8">${emptyState('folder', 'No documents found', 'Add documented information to build the evidence repository.')}</td></tr>`}</tbody>
       </table>
     </div>
@@ -13017,7 +13075,7 @@ function martechForm(mt) {
     fields: [
       { name: 'cat', label: 'Category', type: 'text', required: true, full: true, placeholder: 'e.g. Marketing Automation (MAP)' },
       { name: 'fnChecks', label: 'Function(s) using it', type: 'checks', full: true, options: fnNames.map((n, i) => ({ name: 'fn' + i, label: n })) },
-      ...(sbuNames.length ? [{ name: 'sbuChecks', label: 'SBU(s) using it', type: 'checks', full: true, options: sbuNames.map((n, i) => ({ name: 's' + i, label: n })), hint: 'Leave all empty when every SBU uses it. It decides whose Control Tower counts this tool.' }] : []),
+      ...(sbuNames.length ? [{ name: 'sbuChecks', label: 'Brand(s) using it', type: 'checks', full: true, options: sbuNames.map((n, i) => ({ name: 's' + i, label: n })), hint: 'Leave all empty when every brand uses it. It decides whose Control Tower counts this tool.' }] : []),
       { name: 'tools', label: 'Tools (one per line)', type: 'textarea', required: true, full: true, rows: 4 },
       { name: 'adopt', label: 'Adoption status', type: 'select', required: true, options: ADOPT_LEVELS.map(v => ({ value: v, label: v })) },
       { name: 'owner', label: 'Tool owner (role)', type: 'text', placeholder: 'Head of Digital Management' },
@@ -13054,7 +13112,7 @@ function renderMartech() {
   const toolCount = all.reduce((a, m) => a + (m.tools || []).length, 0);
   const rows = list.map(m => `<tr>
     <td><div class="cell-title">${esc(m.cat)}</div>${m.owner ? `<div class="cell-sub">Owner: ${esc(m.owner)}</div>` : ''}</td>
-    <td>${(m.fn || []).map(f => badge(f, 'neutral')).join(' ')}${(m.sbus || []).length ? `<div class="cell-sub">SBU: ${esc(m.sbus.join(', '))}</div>` : ''}</td>
+    <td>${(m.fn || []).map(f => badge(f, 'neutral')).join(' ')}${(m.sbus || []).length ? `<div class="cell-sub">Brand: ${esc(m.sbus.join(', '))}</div>` : ''}</td>
     <td>${(m.tools || []).map(t => `<div class="cell-sub">${esc(t)}</div>`).join('')}</td>
     <td class="nowrap">${inlineSelect('martech-adopt', m.id, ADOPT_LEVELS.map(v => ({ value: v, label: v })), m.adopt)}</td>
     <td>${esc(m.src || '—')}</td>
@@ -13291,7 +13349,7 @@ function fnOpForm(key, regId, op) {
     fields: [
       { name: 'title', label: reg.one, type: 'text', required: true, full: true },
       { name: 'status', label: 'Status', type: 'select', required: true, options: selectOptsFromList(reg.statuses, base.status) },
-      { name: 'sbu', label: 'Brand / SBU', type: 'select', options: mmsSbuOpts(base.sbu, 'Select brand / SBU…') },
+      { name: 'sbu', label: 'Brand', type: 'select', options: mmsSbuOpts(base.sbu, 'Select brand…') },
       { name: 'owner', label: 'Owner', type: 'text', placeholder: 'Employee name' },
       { name: 'startDate', label: 'Start date', type: 'date' },
       { name: 'dueDate', label: 'Due date', type: 'date' }
@@ -13373,7 +13431,7 @@ function renderFnWorkspace(key) {
         ${filterSelect(sKey, opt(reg.statuses), 'All statuses')}
       </div>
       <div class="table-wrap flat"><table class="data-table">
-        <thead><tr><th scope="col">${esc(reg.one)}</th><th scope="col">Brand / SBU</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col">Due</th><th scope="col">Result / KPI</th><th scope="col" class="right">Actions</th></tr></thead>
+        <thead><tr><th scope="col">${esc(reg.one)}</th><th scope="col">Brand</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col">Due</th><th scope="col">Result / KPI</th><th scope="col" class="right">Actions</th></tr></thead>
         <tbody>${rows || `<tr><td colspan="7">${emptyState('clipboard', 'Nothing logged yet', 'Use “+ ' + reg.one + '” to log the first one.')}</td></tr>`}</tbody>
       </table></div>
     </div>
@@ -13405,7 +13463,7 @@ const WR_THEMES = {
   cross: { label: 'Cross-functional & governance', tone: 'teal' },
   init: { label: 'Strategy & initiatives', tone: 'violet' },
   bi: { label: 'Analytics & BI', tone: 'blue' },
-  ind: { label: 'Businesses (SBUs)', tone: 'sky' }
+  ind: { label: 'Businesses (brands)', tone: 'sky' }
 };
 const WR_ICONS = {
   /* revenue & finance */
@@ -13557,7 +13615,7 @@ const WR_ICONS = {
   speedometer: ['Cockpit', 'bi', 'needle', 'cockpit speedometer intelligence monitor', 'P M3.5 16a8.5 8.5 0 1 1 17 0;*L12 16 8 10;~C12 16 1.5;P M3.5 19.5h17', '12px 16px'],
   website: ['Website', 'bi', 'draw', 'website web page digital online browser', 'R2.5 4 19 16 2;L2.5 8.5 21.5 8.5;C5 6.3 .5;C7 6.3 .5;*P M7 15l3-3 3 2 4-4'],
   phone: ['App', 'bi', 'blink', 'app mobile phone application productivity', 'R6.5 2.5 11 19 2;L10.5 18.5 13.5 18.5;*~R9 6 6 8 1'],
-  /* businesses (SBUs) */
+  /* businesses (brands) */
   building: ['Business unit', 'ind', 'blink', 'building sbu company corporate business unit', 'R4 3 10 18 1;P M14 9h5a1 1 0 0 1 1 1v11H14;*P M7.5 7h3M7.5 11h3M7.5 15h3'],
   factory: ['Factory', 'ind', 'rise', 'factory manufacturing plant industry production', 'P M2 21V10l5 3V10l5 3V10l5 3V4h4v17z;*~C19 2.2 1'],
   cluster: ['Business cluster', 'ind', 'draw', 'cluster group business units grouping', '~C12 5 2.5;C5 18 2.5;C19 18 2.5;*P M10.8 7.2L6.2 15.8M13.2 7.2l4.6 8.6M7.5 18h9'],
@@ -14155,9 +14213,9 @@ const ARCH_TABS = [
   { id: 'evaluation', label: 'How people are evaluated' }, { id: 'figures', label: 'Revenue · Share · Equity' }, { id: 'martech', label: 'MarTech' }];
 const ARCH_OBJ = {
   revenue: { label: 'Marketing Led Revenue', tag: 'Revenue', tone: 'success', icon: 'chart',
-    what: 'Sales that marketing activity creates or speeds up: campaigns, trade schemes, digital leads, CRM follow-ups and events that move an SBU towards its monthly revenue target.',
-    how: 'Each SBU has one monthly revenue target owned by the Brand supervisor of that SBU. Activities tagged "Revenue" are the work done to reach it.',
-    measure: 'Revenue target by SBU and month (BDT crore), owned by the Brand team supervisor.' },
+    what: 'Sales that marketing activity creates or speeds up: campaigns, trade schemes, digital leads, CRM follow-ups and events that move a brand towards its monthly revenue target.',
+    how: 'Each brand has one monthly revenue target owned by the Brand supervisor of that brand. Activities tagged "Revenue" are the work done to reach it.',
+    measure: 'Revenue target by brand and month (BDT crore), owned by the Brand team supervisor.' },
   share: { label: 'Market Share', tag: 'Market Share', tone: 'info', icon: 'target',
     what: 'AKIJ\'s share of each industry it competes in: cement, steel, ready-mix, feed, bitumen, electrical, pharmacy retail and more.',
     how: 'Activities tagged "Market Share" are the work that wins customers from competitors: dealer and retailer programmes, visibility, launches and competitive campaigns.',
@@ -14212,13 +14270,13 @@ const ARCH_JOURNEY = {
     ['Present to the MD', 'Uses this page to show the MD how daily work connects to revenue, market share and brand equity.']] },
   md: { label: 'MD', steps: [
     ['One story', 'Sees how every marketing activity is tagged to one of three business objectives.'],
-    ['The numbers', 'Sees revenue targets by SBU, AKIJ\'s market share by industry and each brand\'s health.'],
+    ['The numbers', 'Sees revenue targets by brand, AKIJ\'s market share by industry and each brand\'s health.'],
     ['The people', 'Sees how people and functions are scored on effectiveness and efficiency.'],
-    ['The decisions', 'Asks where effort should move: which SBUs, brands and teams need support.']] }
+    ['The decisions', 'Asks where effort should move: which brands, SKUs and teams need support.']] }
 };
 const ARCH = { data: null, loading: false, error: '', at: 0, pick: 'revenue', step: 0, timer: null, role: 'employee', sub: 'revenue', month: '', calc: {} };
 
-/* SBUs no longer covered by the system (left out of every figure, list and count) */
+/* brands no longer covered by the system (left out of every figure, list and count) */
 const ARCH_RETIRED = /nextjobz/i;
 function archDropRetired(d) {
   if (!d) return d;
@@ -14348,7 +14406,7 @@ function archHeadline(k) {
   if (!d) return '';
   if (k === 'revenue' && d.revenue) {
     const m = archRevMonth(d.revenue.months || []);
-    return `<div class="arch-big success">BDT ${archFmt(archRevTotal(d.revenue, m))} Cr</div><div class="muted small">Monthly Marketing Led Revenue target for ${esc(archMonthLabel(m))}, across ${(d.revenue.rows || []).length} SBU groups</div>`;
+    return `<div class="arch-big success">BDT ${archFmt(archRevTotal(d.revenue, m))} Cr</div><div class="muted small">Monthly Marketing Led Revenue target for ${esc(archMonthLabel(m))}, across ${(d.revenue.rows || []).length} brand groups</div>`;
   }
   if (k === 'share' && d.share) {
     const best = d.share.slice().sort((a, b) => b.series[b.series.length - 1][1] - a.series[a.series.length - 1][1])[0], s = archShareAvg(d);
@@ -14622,7 +14680,7 @@ function archMlrSvg() {
     people += box(16, y, 178, 54, 'people', p[0], p[1]);
     flow(`M194 ${y + 27} C 240 ${y + 27}, 240 ${290}, 280 ${290}`, 'people', 3);
   });
-  const mods = ['Reminder', 'Monthly report', 'Zone comparison', 'ROMI calculation', 'Brand registers', 'Sign-off', 'Status by SBU', 'Revenue KPI table', 'SBU coverage', 'Settings'];
+  const mods = ['Reminder', 'Monthly report', 'Zone comparison', 'ROMI calculation', 'Brand registers', 'Sign-off', 'Status by brand', 'Revenue KPI table', 'Brand coverage', 'Settings'];
   const modHtml = mods.map((m, i) => {
     const x = 298 + (i % 2) * 128, y = 112 + Math.floor(i / 2) * 64;
     return `<g class="arch-sys-mod"><rect x="${x}" y="${y}" width="120" height="50" rx="10"/><text x="${x + 60}" y="${y + 30}" text-anchor="middle">${esc(m)}</text></g>`;
@@ -14630,15 +14688,15 @@ function archMlrSvg() {
   const app = `<g class="arch-sys-app" style="--c:${L.app.c}" data-action="arch-sys-view" data-view="flow" data-sys="mlr" role="button" tabindex="0" aria-label="See how a month's report moves through Marketing Led Revenue"><title>Tap to see how a month's report moves</title><rect x="280" y="56" width="282" height="390" rx="18"/>
     <text x="421" y="82" text-anchor="middle" class="s1">Marketing Led Revenue</text><text x="421" y="100" text-anchor="middle" class="s2">a page inside the MMS web app</text>${modHtml}<text x="421" y="437" text-anchor="middle" class="s4">Tap to see how it works ›</text></g>`;
   const lines = (x, y, arr, cls) => arr.map((t, i) => `<text x="${x}" y="${y + i * 18}" text-anchor="middle" class="${cls}">${esc(t)}</text>`).join('');
-  const rep = box(660, 56, 230, 142, 'db', 'Monthly reports', '', lines(775, 108, ['Brand and PR, per SBU and month,', 'with activities and evidence links'], 's2') + lines(775, 156, ['Figures seen by the reporting team,', 'approvers, SP and management'], 's3'));
-  const reg = box(660, 226, 230, 104, 'db', 'Registers and set-up', '', lines(775, 278, ['Zones, campaigns, trade offers,', 'SBU coverage, monthly targets'], 's2'));
+  const rep = box(660, 56, 230, 142, 'db', 'Monthly reports', '', lines(775, 108, ['Brand and PR, per brand and month,', 'with activities and evidence links'], 's2') + lines(775, 156, ['Figures seen by the reporting team,', 'approvers, SP and management'], 's3'));
+  const reg = box(660, 226, 230, 104, 'db', 'Registers and set-up', '', lines(775, 278, ['Zones, campaigns, trade offers,', 'Brand coverage, monthly targets'], 's2'));
   const so = box(660, 358, 230, 88, 'live', 'Sign-off and notifications', '', lines(775, 410, ['The supervisor is notified; the', 'decision goes back to the sender'], 's2'));
   flow('M562 127 C 610 127, 610 127, 660 127', 'db', 2);
   flow('M660 278 C 610 278, 610 278, 562 278', 'db', 2.2);
   flow('M562 390 C 610 390, 610 390, 660 390', 'live', 2);
   flow('M660 414 C 610 414, 610 414, 562 414', 'live', 2);
   const kpi = box(966, 56, 198, 88, 'data', 'Revenue KPI', '', lines(1065, 108, ['each person\'s counted', 'revenue against target'], 's2'));
-  const mg = box(966, 176, 198, 88, 'data', 'Management view', '', lines(1065, 228, ['status, totals and ROMI', 'of every SBU'], 's2'));
+  const mg = box(966, 176, 198, 88, 'data', 'Management view', '', lines(1065, 228, ['status, totals and ROMI', 'of every brand'], 's2'));
   const gs = box(966, 296, 198, 88, 'data', 'Google ROMI sheet', '', lines(1065, 348, ['reads the reports each hour', 'with a secret key'], 's2'));
   flow('M890 100 L 966 100', 'data', 1.6);
   flow('M890 127 C 930 127, 926 220, 966 220', 'data', 2);
@@ -14649,7 +14707,7 @@ function archMlrSvg() {
   const formula = pill(16, 380, 'gate', 'Brand', 'Brand Custodians: offline and digital together') + op(421, '+') + pill(446, 215, 'gate', 'PR', 'PR and Media') + op(684, '=') +
     pill(706, 220, 'app', 'Marketing Led Revenue', 'approved + waiting for CBDO') + op(946, '÷') + pill(966, 198, 'data', 'Monthly target', 'gives the KPI %');
   const col = (x, t) => `<text x="${x}" y="24" text-anchor="middle" class="arch-col">${esc(t)}</text>`;
-  return `<svg class="arch-sys" viewBox="0 0 1180 572" role="img" aria-label="Marketing Led Revenue system architecture: Brand Custodians report offline and digital revenue and PR reports its own, for each SBU; supervisors sign it off; reports are stored under access rules; approved figures feed each person's revenue KPI, the management view and the Google ROMI sheet. Marketing Led Revenue is Brand plus PR.">
+  return `<svg class="arch-sys" viewBox="0 0 1180 572" role="img" aria-label="Marketing Led Revenue system architecture: Brand Custodians report offline and digital revenue and PR reports its own, for each brand; supervisors sign it off; reports are stored under access rules; approved figures feed each person's revenue KPI, the management view and the Google ROMI sheet. Marketing Led Revenue is Brand plus PR.">
     ${out()}${people}${app}${rep}${reg}${so}${kpi}${mg}${gs}${formula}
     ${col(105, 'Who works on it')}${col(421, 'The page')}${col(775, 'Database (Supabase)')}${col(1065, 'Where it goes')}
     <text x="16" y="486" class="arch-col">How the figure adds up</text>
@@ -14661,29 +14719,29 @@ const ARCH_MLR_FLOW = {
     { id: 'pr', t: 'PR and Media team', s: 'PR revenue', c: '#db2777', col: 1, row: 2 },
     { id: 'admin', t: 'System Admin', s: 'sets it up', c: '#7a879b', col: 1, row: 4 },
     { id: 'reg', t: 'Brand registers', s: 'zones, campaigns, offers', c: '', col: 2, row: 1 },
-    { id: 'form', t: 'Monthly report', s: 'one entry per SBU', c: '', col: 2, row: 2 },
+    { id: 'form', t: 'Monthly report', s: 'one entry per brand', c: '', col: 2, row: 2 },
     { id: 'cal', t: 'Calendar reminder', s: '28th of the month', c: '', col: 2, row: 3 },
-    { id: 'cov', t: 'Coverage, settings', s: 'who covers which SBU', c: '', col: 2, row: 4 },
+    { id: 'cov', t: 'Coverage, settings', s: 'who covers which brand', c: '', col: 2, row: 4 },
     { id: 'calc', t: 'Brand calculation', s: 'revenue, cost and ROMI', c: '', col: 3, row: 1 },
     { id: 'so', t: 'Sign-off', s: 'approve · revise · reject', c: '', col: 3, row: 2 },
     { id: 'sum', t: 'Counted revenue', s: 'Brand + PR', c: '', col: 3, row: 3 },
     { id: 'gs', t: 'Google ROMI sheet', s: 'refreshed every hour', c: '', col: 3, row: 4 },
     { id: 'sup', t: 'Supervisor', s: 'checks and decides', c: '#0891b2', col: 4, row: 1 },
-    { id: 'mg', t: 'Management', s: 'sees every SBU', c: '#7c3aed', col: 4, row: 2 },
+    { id: 'mg', t: 'Management', s: 'sees every brand', c: '#7c3aed', col: 4, row: 2 },
     { id: 'kpi', t: 'Revenue KPI', s: 'counted against target', c: '', col: 4, row: 3 },
     { id: 'dig', t: 'Digital team', s: 'sum of their brands', c: '#2563eb', col: 4, row: 4 }
   ],
   steps: [
-    { c: '#7a879b', who: 'System Admin', t: 'Set up', d: 'The System Admin keeps the list of who covers which SBU, the credit % and the ROMI needed to call a result profitable. Coverage decides who may report an SBU and whose KPI it counts for.', paths: [['admin', 'cov'], ['cov', 'form']] },
+    { c: '#7a879b', who: 'System Admin', t: 'Set up', d: 'The System Admin keeps the list of who covers which brand, the credit % and the ROMI needed to call a result profitable. Coverage decides who may report a brand and whose KPI it counts for.', paths: [['admin', 'cov'], ['cov', 'form']] },
     { c: '#d97706', who: 'Brand Custodians', t: 'Keep the registers', d: 'Each brand keeps its zones, campaigns (offline and digital) and trade offers in the Brand registers. The monthly report takes them from there, so only the expense of each has to be added.', paths: [['brand', 'reg'], ['reg', 'form']] },
-    { c: '#65a30d', who: 'The MMS', t: 'Remind', d: 'A Marketing Led Revenue activity sits in each reporter\u2019s calendar on the 28th, and the report opens by itself at sign-in while an SBU is still open.', paths: [['cal', 'form']] },
-    { c: '#2563eb', who: 'Brand and PR', t: 'Report by the 28th', d: 'Brand Custodians report their SBUs\u2019 offline and digital marketing together. PR reports PR revenue for every SBU, with how it was traced and an evidence link. Later reports are accepted but marked late.', paths: [['brand', 'form'], ['pr', 'form']] },
+    { c: '#65a30d', who: 'The MMS', t: 'Remind', d: 'A Marketing Led Revenue activity sits in each reporter\u2019s calendar on the 28th, and the report opens by itself at sign-in while a brand is still open.', paths: [['cal', 'form']] },
+    { c: '#2563eb', who: 'Brand and PR', t: 'Report by the 28th', d: 'Brand Custodians report their brands\u2019 offline and digital marketing together. PR reports PR revenue for every brand, with how it was traced and an evidence link. Later reports are accepted but marked late.', paths: [['brand', 'form'], ['pr', 'form']] },
     { c: '#ea580c', who: 'The MMS', t: 'Work out Brand revenue', d: 'The chosen method (such as the zone comparison) gives an estimate. Brand revenue is the larger of that estimate and the revenue traced to campaigns; ROMI = (revenue × gross profit % − cost) ÷ cost. A direct entry is taken as given, without a ROMI.', paths: [['form', 'calc']] },
     { c: '#0891b2', who: 'Supervisor', t: 'Sign off', d: 'The reporter\u2019s supervisor is notified, opens the report with its evidence, and approves it, asks for a revision or rejects it.', paths: [['form', 'so'], ['calc', 'so'], ['sup', 'so']] },
-    { c: '#dc2626', who: 'The reporter', t: 'Revise', d: 'A report sent back opens again with the supervisor\u2019s note. The reporter corrects it and sends the same SBUs again; the supervisor sees what changed.', paths: [['so', 'form']] },
-    { c: '#059669', who: 'The MMS', t: 'Add up', d: 'Approved reports count. A report waiting for the CBDO also counts at once, marked Waiting to approve. An SBU\u2019s Marketing Led Revenue is its Brand revenue (offline and digital together) plus PR.', paths: [['so', 'sum']] },
-    { c: '#4f46e5', who: 'Every employee', t: 'Fill the KPI', d: 'Brand, Digital and every other function count the full total of the SBUs they are responsible for. PR counts PR revenue only. The sum is compared with the person\u2019s monthly target.', paths: [['sum', 'kpi'], ['kpi', 'dig']] },
-    { c: '#7c3aed', who: 'Management', t: 'See and decide', d: 'The Marketing Led Revenue page shows leadership and Strategic Planning who has reported, each SBU\u2019s approved total and the Brand ROMI.', paths: [['sum', 'mg']] },
+    { c: '#dc2626', who: 'The reporter', t: 'Revise', d: 'A report sent back opens again with the supervisor\u2019s note. The reporter corrects it and sends the same brands again; the supervisor sees what changed.', paths: [['so', 'form']] },
+    { c: '#059669', who: 'The MMS', t: 'Add up', d: 'Approved reports count. A report waiting for the CBDO also counts at once, marked Waiting to approve. A brand\u2019s Marketing Led Revenue is its Brand revenue (offline and digital together) plus PR.', paths: [['so', 'sum']] },
+    { c: '#4f46e5', who: 'Every employee', t: 'Fill the KPI', d: 'Brand, Digital and every other function count the full total of the brands they are responsible for. PR counts PR revenue only. The sum is compared with the person\u2019s monthly target.', paths: [['sum', 'kpi'], ['kpi', 'dig']] },
+    { c: '#7c3aed', who: 'Management', t: 'See and decide', d: 'The Marketing Led Revenue page shows leadership and Strategic Planning who has reported, each brand\u2019s approved total and the Brand ROMI.', paths: [['sum', 'mg']] },
     { c: '#db2777', who: 'Google ROMI sheet', t: 'Feed the sheet', d: 'The detailed ROMI sheet reads the reports from the MMS every hour with a secret key. It only reads; nothing is written back.', paths: [['sum', 'gs']] }
   ]
 };
@@ -14775,7 +14833,7 @@ function archOverviewTab() {
     <div class="callout">${icon('target', 18)}<div><strong>Why this system exists.</strong> Marketing work is only worth doing if it builds revenue, market share or brand equity. In this system every activity, task order and sign-off is tagged to one of these three objectives, so the department can show exactly which work moved which result.</div></div>
     <div class="card arch-stage-card mt-16">${archEngineSvg()}
       <div class="arch-stage-foot"><button type="button" class="btn sm" data-action="arch-system">${icon('settings', 15)}<span>MMS system architecture</span></button><span class="muted small">How the system itself is built: who uses it, the app, sign-in, the database, live updates and hosting.</span></div>
-      <div class="arch-stage-foot"><button type="button" class="btn sm" data-action="arch-system" data-sys="mlr">${icon('trophy', 15)}<span>System Architecture of Marketing Led Revenue</span></button><span class="muted small">How each SBU's revenue is reported, signed off and turned into the revenue KPI.</span></div></div>
+      <div class="arch-stage-foot"><button type="button" class="btn sm" data-action="arch-system" data-sys="mlr">${icon('trophy', 15)}<span>System Architecture of Marketing Led Revenue</span></button><span class="muted small">How each brand's revenue is reported, signed off and turned into the revenue KPI.</span></div></div>
     ${live ? `<p class="muted small mt-16">Live from everyone's calendars: ${live.Revenue.all + live['Market Share'].all + live['Brand Equity'].all} activities tagged to an objective${live.untagged ? ', ' + live.untagged + ' not tagged yet' : ''}. Untagged work counts only half in the scorecard's objective linkage. Tap an objective in the diagram for its explanation and its own count.</p>` : ''}`;
 }
 
@@ -14906,10 +14964,10 @@ function archRevenue(d) {
       <div class="arch-bar-v">${v == null ? '<span class="muted">No target set</span>' : 'BDT ' + archFmt(v) + ' Cr'}</div></div>`;
   }).join('');
   return `
-    <div class="callout success-soft">${icon('chart', 18)}<div><strong>Monthly revenue targets by SBU.</strong> Pick a month. One target per SBU, taken from the supervisor on the Brand team who owns it. Cement, Ispat and Ready Mix share one supervisor and one combined target. Source: ${esc(d.sources && d.sources.revenue || '')}.</div></div>
+    <div class="callout success-soft">${icon('chart', 18)}<div><strong>Monthly revenue targets by brand.</strong> Pick a month. One target per brand, taken from the supervisor on the Brand team who owns it. Cement, Ispat and Ready Mix share one supervisor and one combined target. Source: ${esc(d.sources && d.sources.revenue || '')}.</div></div>
     <div class="stat-grid mt-16">
-      ${statCard('Monthly Marketing Led Revenue target · ' + archMonthLabel(m), 'BDT ' + archFmt(tot) + ' Cr', 'All SBUs, ' + archMonthLabel(m), 'success')}
-      ${statCard('SBU groups', String(rows.length), rows.filter(r => !r.targets).length + ' without a target yet')}
+      ${statCard('Monthly Marketing Led Revenue target · ' + archMonthLabel(m), 'BDT ' + archFmt(tot) + ' Cr', 'All brands, ' + archMonthLabel(m), 'success')}
+      ${statCard('Brand groups', String(rows.length), rows.filter(r => !r.targets).length + ' without a target yet')}
       ${statCard('Largest', rows[0] ? rows[0].sbu.split(' (')[0] : '—', rows[0] && tot ? Math.round((val(rows[0]) || 0) / tot * 100) + '% of the total' : '')}
     </div>
     <div class="arch-chips mt-16">${chips}</div>
@@ -15617,7 +15675,7 @@ function awardForm(award) {
       { name: 'name', label: 'Award / recognition', type: 'text', required: true, full: true },
       { name: 'body', label: 'Awarding body / regulator', type: 'text', required: true },
       { name: 'sectorFit', label: 'Sector fit', type: 'text' },
-      { name: 'targetSbus', label: 'Target SBU(s)', type: 'text', full: true },
+      { name: 'targetSbus', label: 'Target brand(s)', type: 'text', full: true },
       { name: 'owner', label: 'Target owner', type: 'text' },
       { name: 'pillar', label: 'Pillar', type: 'text', required: true, placeholder: 'e.g. P1, P2, Mission' },
       { name: 'screening', label: 'Legal screening', type: 'select', required: true, options: [{ value: 'pending', label: 'Pending' }, { value: 'cleared', label: 'Cleared' }, { value: 'rejected', label: 'Rejected' }] },

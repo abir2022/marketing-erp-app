@@ -1,7 +1,7 @@
 /* =========================================================================
    Marketing Led Revenue (ROMI) — loaded after the main app script.
    A brand's Marketing Led Revenue = Brand (Brand Custodians: offline and
-   digital together) + PR, reported per SBU each month (a month opens on the 27th and is due by the 28th) and signed
+   digital together) + PR, reported per brand (per SKU when it has SKUs) each month (a month opens on the 27th and is due by the 28th) and signed
    off by the submitter's supervisor. Database rules: supabase/mlr.sql.
    ========================================================================= */
 (function () {
@@ -43,13 +43,27 @@
   function openMonths() { const rm = reportMonth(); return [rm].concat((window.MMSDUE ? window.MMSDUE.months('mlr') : []).map(m => m + '-01').filter(m => m < rm).reverse()); }
   function on() { return typeof cloudSignedIn === 'function' && cloudSignedIn() && cloud.sb; }
   function myGate() { return on() && !isGuest() ? GATE_OF_FN[cloud.me.function_key] || '' : ''; }
-  function sbuLabel(s) { const x = M.sbus.find(o => o.sbu === s); return x ? x.label : s; }
+  const rowOf = s => M.sbus.find(o => o.sbu === s);
+  /* the brand a SKU belongs to now; '' for a brand */
+  const parentOf = s => (rowOf(s) || {}).parent || '';
+  /* "Tyre (Automobile)" for a SKU, the name for a brand */
+  function sbuLabel(s) { const x = rowOf(s); return !x ? s : x.parent ? x.label + ' (' + (rowOf(x.parent) || { label: x.parent }).label + ')' : x.label; }
+  M.parentOf = parentOf; M.labelOf = sbuLabel;
   function mySbus() {
     const g = myGate();
     if (!g) return [];
-    if (g === 'pr') return M.sbus.filter(s => s.active !== false).map(s => s.sbu);
-    return M.cover.filter(c => c.enroll === cloud.me.enroll).map(c => c.sbu)
-      .sort((a, b) => (M.sbus.find(s => s.sbu === a) || {}).sort - (M.sbus.find(s => s.sbu === b) || {}).sort);
+    /* the database says which reports the month needs: a brand, or each of its SKUs */
+    const need = M.status.filter(x => x.gate === g && x.covered_by_me).map(x => x.sbu), order = M.sbus.map(s => s.sbu);
+    return need.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  }
+  /* PR may give one amount for a brand, or amounts for its SKUs */
+  function prChoices() {
+    const out = [];
+    openSbus().forEach(s => {
+      out.push(s);
+      (M.links || []).filter(l => l.brand === s && l.active).forEach(l => { if (!M.status.some(x => x.sbu === l.sku && x.gate === 'pr' && x.status !== 'missing' && x.status !== 'rejected')) out.push(l.sku); });
+    });
+    return out.filter((s, i) => out.indexOf(s) === i);
   }
   function approverOf(en) {
     const me = cloud.roster.find(e => e.enroll === en);
@@ -68,23 +82,28 @@
     if (M.sbus.length) return;
     const [s, c] = await Promise.all([cloud.sb.from('mlr_sbus').select('*').order('sort'), cloud.sb.from('mlr_cover').select('*')]);
     if (s.error) throw s.error;
-    M.sbus = s.data || [];
+    /* each SKU right after its brand */
+    const all = s.data || [], key = x => { const b = all.find(o => o.sbu === x.parent) || x; return [b.sort || 0, b.sbu, x.parent ? 1 : 0, x.label || '']; };
+    M.sbus = all.slice().sort((a, b) => { const p = key(a), q = key(b); for (let i = 0; i < 4; i++) { if (p[i] < q[i]) return -1; if (p[i] > q[i]) return 1; } return 0; });
     M.cover = (c && c.data) || [];
   }
+  const basisOf = k => String(k.basis || '').replace(/\bSBUs\b/g, 'brands').replace(/\bSBU\b/g, 'brand');
   async function loadMonth(month) {
     if (window.MMSDUE) await window.MMSDUE.load();
-    const [st, k] = await Promise.all([cloud.sb.rpc('mlr_status', { p_month: month }), cloud.sb.rpc('mlr_kpi', { p_month: month })]);
+    const [st, k, ln] = await Promise.all([cloud.sb.rpc('mlr_status', { p_month: month }), cloud.sb.rpc('mlr_kpi', { p_month: month }), cloud.sb.rpc('mlr_sku_links', { p_month: month })]);
     if (st.error) throw st.error;
     M.month = month;
     M.status = st.data || [];
     M.kpi = (k && k.data) || [];
+    M.links = (ln && !ln.error && ln.data) || [];   /* the SKUs of the month and their brand */
     try { await loadCalc(month); } catch (e) { M.calc = []; }
     M.loadedFor = month;
   }
-  /* How an SBU reports in the Brand gate: Mediplex from its patient bills; Akij Air and ORCA give the figure with an
-     evidence link; every other SBU uses the full Brand form. The database enforces the same. */
+  /* How a brand reports in the Brand gate: Mediplex from its patient bills; Akij Air and ORCA give the figure with an
+     evidence link; every other brand uses the full Brand form. A SKU reports like its brand. The database enforces the
+     same (mlr_sbus.route; this list is only for a database without that column). */
   const ROUTES = { 'Akij Mediplex': 'patient', 'Akij Air': 'direct', 'ORCA': 'direct' };
-  const routeOf = sbu => ROUTES[sbu] || '';
+  const routeOf = sbu => { const x = rowOf(parentOf(sbu) || sbu); return x && x.route !== undefined ? x.route || '' : ROUTES[sbu] || ''; };
   M.routeOf = routeOf;
   /* Calculation settings and the Brand ROMI rows (with campaigns still running) for a month */
   async function loadCalc(month) {
@@ -93,7 +112,7 @@
     M.calc = (c && !c.error && c.data) || [];
     M.calcFor = month;
   }
-  /* SBUs of my gate this month that still need a report (not sent, or rejected) */
+  /* brands and SKUs of my gate this month that still need a report (not sent, or rejected) */
   function openSbus() {
     const g = myGate();
     return mySbus().filter(s => {
@@ -117,7 +136,7 @@
         id: CAL_ID, mlr: true, activity: 'Marketing Led Revenue', owner: cloud.me.name, signoff: ap ? ap.name : '',
         status: 'not_started', date: reportMonth().slice(0, 8) + pad(DUE_DAY), timeline: 'single', frequency: 'monthly',
         monthlyMode: 'day', lastDays: '', weekdays: [], hours: 1, category: 'Repetitive', objective: 'Revenue',
-        details: 'Report this month\'s marketing-led revenue (' + GATES[myGate()].label + ') for each SBU you cover, with evidence. It opens on the 27th and is due by the 28th.',
+        details: 'Report this month\'s marketing-led revenue (' + GATES[myGate()].label + ') for each brand or SKU you cover, with evidence. It opens on the 27th and is due by the 28th.',
         evidence: '', statusOverrides: {}
       };
       state.calendar.push(c);
@@ -125,7 +144,7 @@
     } else {
       let ch = false;
       /* the activity used to sit on the 1st–5th: move it to the 28th */
-      if (c.monthlyMode === 'first_days') { Object.assign(c, { monthlyMode: 'day', lastDays: '', date: String(c.date).slice(0, 8) + pad(DUE_DAY), details: 'Report this month\'s marketing-led revenue (' + GATES[myGate()].label + ') for each SBU you cover, with evidence. It opens on the 27th and is due by the 28th.' }); ch = true; }
+      if (c.monthlyMode === 'first_days') { Object.assign(c, { monthlyMode: 'day', lastDays: '', date: String(c.date).slice(0, 8) + pad(DUE_DAY), details: 'Report this month\'s marketing-led revenue (' + GATES[myGate()].label + ') for each brand or SKU you cover, with evidence. It opens on the 27th and is due by the 28th.' }); ch = true; }
       if (ap && c.signoff !== ap.name) { c.signoff = ap.name; ch = true; }
       if (ch) save();
     }
@@ -138,7 +157,7 @@
     state.calendar = state.calendar.filter(a => !(a.mlr && a.id === CAL_ID));
     if (state.calendar.length !== n) { save(); if (ui.view === 'calendar' || ui.view === 'tasks') renderView(); }
   }
-  /* once every SBU of mine is sent for the month, the activity's days this month are done */
+  /* once every report of mine is sent for the month, the activity's days this month are done */
   function syncCalendarDone() {
     const c = ensureCalendarTask();
     if (!c || openMonths().indexOf(M.loadedFor) === -1 || !mySbus().length) return;
@@ -294,7 +313,7 @@
       </div>
       <div class="mlr-full"${m === 'direct' || m === 'recruit' ? ' style="display:none"' : ''}>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:10px">
-        <div class="field" style="margin:0"><label>SBU total sales for the month (BDT)</label><input type="number" class="mlr-top" data-k="total_sales" min="0" step="1" value="${v('total_sales')}"></div>
+        <div class="field" style="margin:0"><label>Total sales for the month (BDT)</label><input type="number" class="mlr-top" data-k="total_sales" min="0" step="1" value="${v('total_sales')}"></div>
         <div class="field" style="margin:0"><label>Gross profit %</label><input type="number" class="mlr-top" data-k="gp_pct" min="0" max="100" step="0.1" value="${v('gp_pct')}"></div>
         <div class="field" style="margin:0"><label>New customers (optional)</label><input type="number" class="mlr-top" data-k="new_customers" min="0" step="1" value="${v('new_customers')}"></div>
       </div>
@@ -321,21 +340,21 @@
     </div>`;
   }
   function sbuSection(it, idx) { return offlineSection(it, idx); }
-  /* PR: one row for each SBU (SBU, revenue, optional remarks) and one evidence link for the whole report.
-     A report sent back keeps its SBUs: none can be added, removed or changed. */
+  /* PR: one row for each brand or SKU (name, revenue, optional remarks) and one evidence link for the whole report.
+     A report sent back keeps its rows: none can be added, removed or changed. */
   function prRow(it, open, fixed) {
     const f = (label, input, grow) => `<div class="field" style="margin:0;flex:${grow || 1} 1 180px"><label style="font-size:12px">${label}</label>${input}</div>`;
     return `<div class="mlr-prrow" style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px">
-      ${f('SBU', `<select class="mlr-pr" data-k="sbu"${fixed ? ' disabled' : ''}>${fixed ? '' : '<option value="">Choose SBU…</option>'}${open.map(s => `<option value="${esc(s)}"${s === it.sbu ? ' selected' : ''}>${esc(sbuLabel(s))}</option>`).join('')}</select>`)}
+      ${f((M.links || []).length ? 'Brand or SKU' : 'Brand', `<select class="mlr-pr" data-k="sbu"${fixed ? ' disabled' : ''}>${fixed ? '' : '<option value="">Choose…</option>'}${open.map(s => `<option value="${esc(s)}"${s === it.sbu ? ' selected' : ''}>${esc(sbuLabel(s))}</option>`).join('')}</select>`)}
       ${f('Marketing Led Revenue (BDT)', `<input type="number" class="mlr-pr num" data-k="revenue" min="0" step="1" value="${esc(it.revenue == null ? '' : it.revenue)}">`)}
       ${f('Remarks (optional)', `<input type="text" class="mlr-pr" data-k="notes" maxlength="1000" value="${esc(it.notes || '')}">`, 2)}
-      ${fixed ? '<span></span>' : `<button type="button" class="icon-btn mlr-pr-del" title="Remove this SBU" aria-label="Remove">${icon('trash', 15)}</button>`}
+      ${fixed ? '<span></span>' : `<button type="button" class="icon-btn mlr-pr-del" title="Remove this row" aria-label="Remove">${icon('trash', 15)}</button>`}
     </div>`;
   }
   function prForm(items, evidence, open, fixed) {
     return `<div class="card mlr-pr-form" style="padding:14px;margin-bottom:12px">
       <div class="mlr-prrows">${(items.length ? items : [{}]).map(it => prRow(it, open, fixed)).join('')}</div>
-      ${fixed ? '' : `<button type="button" class="btn sm mlr-pr-add">${icon('plus', 14)}<span>Add SBU</span></button>`}
+      ${fixed ? '' : `<button type="button" class="btn sm mlr-pr-add">${icon('plus', 14)}<span>Add brand</span></button>`}
       <div class="field" style="margin:14px 0 0"><label>Evidence link *</label><input type="url" class="mlr-pr-link" value="${esc(evidence || '')}" placeholder="https://drive.google.com/…"></div>
     </div>`;
   }
@@ -347,13 +366,15 @@
     });
   }
   function checkPr(items) {
-    if (!items.length) return 'Add at least one SBU.';
+    if (!items.length) return 'Add at least one brand.';
     const seen = new Set();
     for (const it of items) {
-      if (!it.sbu) return 'Choose the SBU in every row, or remove the empty row.';
+      if (!it.sbu) return 'Choose the brand in every row, or remove the empty row.';
       const nm = sbuLabel(it.sbu);
       if (seen.has(it.sbu)) return nm + ' is in two rows.';
       seen.add(it.sbu);
+      const par = ((M.links || []).find(l => l.sku === it.sbu) || {}).brand;
+      if (par && items.some(x => x.sbu === par)) return sbuLabel(par) + ': give one amount for the whole brand, or amounts for its SKUs, not both.';
       if (it.revenue === '' || isNaN(+it.revenue) || +it.revenue < 0) return nm + ': enter the Marketing Led Revenue in BDT (0 if none).';
     }
     if (!/^https?:\/\//i.test(items[0].romi_link)) return 'Add the evidence link (it must start with http).';
@@ -462,7 +483,7 @@
     const zs = it.zones && it.zones.length ? it.zones : (ro ? [] : [emptyZone()]);
     const intro = ro ? `Zones are the lowest level of your Demarcation Register. A zone counts as having activity when a campaign or offer valid this month (or still working) is registered for it: it is ticked for you. The MMS compares zones with activity against zones without.` + (ac ? ' Type or upload (CSV) each zone\'s sales this month and its sales in the same month last year (SPLY).' : ' Enter the sales of each zone and its baseline (the same month last year, or the average of the last 6 months).') : ac ? `ACCL zones are the sales areas, with the two trade-offer territory groups kept apart. The baseline is the <b>same month last year (SPLY)</b>. A zone counts as having activity when a campaign below is ticked for it (this month or still working from an earlier month): you do not tick it here. The MMS compares zones with activity against zones without; you do not estimate anything.
         <button type="button" class="btn sm mlr-zload" style="margin-left:6px">Load ACCL sales for ${esc(monthLabel(M.formMonth || reportMonth()))}</button>`
-      : `List your zones (the same zones all year; together they must add up to the SBU's total sales). Tick <b>Activity here</b> for a zone with any campaign this month <i>or still working from an earlier month</i>. Leave it unticked for zones with none. The MMS compares the two groups; you do not estimate anything.`;
+      : `List your zones (the same zones all year; together they must add up to the total sales). Tick <b>Activity here</b> for a zone with any campaign this month <i>or still working from an earlier month</i>. Leave it unticked for zones with none. The MMS compares the two groups; you do not estimate anything.`;
     return `<div class="mlr-zones" style="margin:8px 0 0 26px;${it.method === 'zones' ? '' : 'display:none'}">
       <p class="small muted" style="margin:0 0 6px">${intro}</p>
       ${ro ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px"><label class="btn sm" style="cursor:pointer">${icon('plus', 14)}<span>Upload zone sales (CSV)</span><input type="file" class="mlr-zcsv" accept=".csv,text/csv" style="display:none"></label><button type="button" class="btn sm mlr-zcsvt">${icon('download', 14)}<span>Download CSV template</span></button></div>` : ''}
@@ -551,7 +572,7 @@
     const amt = used.every(z => z === 'amount');
     return { csv: lines.join('\n'), customers: codes.size, amount: amt, sheets: need.map(x => by[x.key].name) };
   }
-  /* The sales the MMS already holds for this SBU and month (ACCL sales file). 0 when there is none. */
+  /* The sales the MMS already holds for this brand and month (ACCL sales file). 0 when there is none. */
   function refSales(sbu, month) {
     try { return (window.MLR_REG.zoneRows(sbu, month) || []).reduce((a, z) => a + num(z.actual), 0); } catch (e) { return 0; }
   }
@@ -721,7 +742,7 @@
           const zsum = sec.querySelector('.mlr-zsum');
           const diff = c.zc.zoneSales - c.sales, tol = Math.max(c.sales * 0.01, 1);
           const zh = sec.querySelector('.mlr-zhead');
-          zsum.innerHTML = `Zones add up to <b>${fmtBDT(c.zc.zoneSales)}</b> BDT vs SBU total sales ${fmtBDT(c.sales)} · ` + (Math.abs(diff) <= tol ? '<span style="color:#15803d">matches</span>' : '<span style="color:#b45309">does not match (difference ' + fmtBDT(diff) + ')</span>') +
+          zsum.innerHTML = `Zones add up to <b>${fmtBDT(c.zc.zoneSales)}</b> BDT vs total sales ${fmtBDT(c.sales)} · ` + (Math.abs(diff) <= tol ? '<span style="color:#15803d">matches</span>' : '<span style="color:#b45309">does not match (difference ' + fmtBDT(diff) + ')</span>') +
             ` · reliability <b>${c.zc.grade}</b> (${c.zc.mode === 'zones' ? c.zc.actives + ' active vs ' + c.zc.controls + ' untouched zone(s)' : 'no untouched zone, run-rate method'})`;
           if (zh) zh.innerHTML = zsum.innerHTML;
         }
@@ -729,7 +750,7 @@
         $$('.mlr-camp', sec).forEach(card => {
           const l = {}; $$('.mlr-in', card).forEach(el => { l[el.dataset.k] = el.value.trim(); });
           card.querySelector('.mlr-camp-calc').textContent = campCalcText(l, c.gp);
-          const ov = card.querySelector('.mlr-over'); if (ov) ov.style.display = isOver(l) ? '' : 'none';
+          const ov = card.querySelector('.mlr-over'); if (ov) ov.style.display = isOver(l) || ov.dataset.keep ? '' : 'none';
           const mo = card.querySelector('[data-k=months]'); if (mo && !card.classList.contains('mlr-reg')) mo.placeholder = String(chMonths(l.channel));
         });
         tr += c.revenue; ts += c.cost;
@@ -743,7 +764,7 @@
   }
   function checkLocal(items, gate) {
     if (gate === 'pr') return checkPr(items);
-    if (!items.length) return 'Choose at least one SBU.';
+    if (!items.length) return 'Choose at least one brand.';
     for (const it of items) {
       const nm = sbuLabel(it.sbu);
       if (it.method === 'patient') {
@@ -794,7 +815,7 @@
         if (!(it.notes || '').trim()) return nm + ': write a note to explain how the revenue was found.';
         continue;
       }
-      if (it.total_sales === '' || num(it.total_sales) < 0) return nm + ': enter the SBU’s total sales for the month.';
+      if (it.total_sales === '' || num(it.total_sales) < 0) return nm + ': enter the total sales for the month.';
       if (it.gp_pct === '' || num(it.gp_pct) < 0 || num(it.gp_pct) > 100) return nm + ': enter gross profit % (0–100).';
       if (it.new_customers !== '' && it.new_customers != null && (num(it.new_customers) < 0 || num(it.new_customers) !== Math.round(num(it.new_customers)))) return nm + ': new customers must be a whole number, 0 or more.';
       if (!it.method) return nm + ': choose how you know marketing’s part of the sales.';
@@ -810,7 +831,7 @@
           if (zc.zs.some(z => z.zone.indexOf(';') !== -1)) return nm + ': a zone name cannot contain a semicolon.';
           for (const l of it.lines) { const bad = splitZ(l.zones).find(x => names.indexOf(x.toLowerCase()) === -1); if (bad) return nm + ': “' + l.activity + '” is set to run in zone “' + bad + '”, which is not in your zone list.'; }
         }
-        if (Math.abs(zc.zoneSales - num(it.total_sales)) > Math.max(num(it.total_sales) * 0.01, 1)) return nm + ': the zones add up to ' + fmtBDT(zc.zoneSales) + ' but the SBU total sales is ' + fmtBDT(num(it.total_sales)) + ' (must match within 1%).';
+        if (Math.abs(zc.zoneSales - num(it.total_sales)) > Math.max(num(it.total_sales) * 0.01, 1)) return nm + ': the zones add up to ' + fmtBDT(zc.zoneSales) + ' but the total sales is ' + fmtBDT(num(it.total_sales)) + ' (must match within 1%).';
         if (it.season_idx !== '' && it.season_idx != null && (num(it.season_idx) < 0.5 || num(it.season_idx) > 2)) return nm + ': the seasonality index must be between 0.5 and 2.';
       } else if (it.method !== 'traced' && it.method_value === '') return nm + ': enter ' + METHODS[it.method].value.toLowerCase() + '.';
       if (it.method === 'source' && num(it.method_value) > num(it.total_sales)) return nm + ': sales from marketing customers cannot be more than total sales.';
@@ -826,7 +847,7 @@
     opts = opts || {};
     if (!on() || isGuest()) return;
     const gate = myGate();
-    if (!gate) { toast('Only Brand and PR submit Marketing Led Revenue. Your figure is the sum of your SBUs.', 'warning'); return; }
+    if (!gate) { toast('Only Brand and PR submit Marketing Led Revenue. Your figure is the sum of your brands.', 'warning'); return; }
     try { await loadBase(); } catch (e) { toast('Could not load Marketing Led Revenue: ' + errMsg(e), 'danger'); return; }
     let month = reportMonth(), items = [], prev = opts.prev || null, prLink = '';
     if (prev) {
@@ -838,7 +859,7 @@
         lines: (x.lines || []).map(l => Object.assign(emptyLine(), l)) }));
     } else {
       let open = [];
-      try {   /* the month asked for; otherwise the first one that still has an SBU to send */
+      try {   /* the month asked for; otherwise the first one that still has something to send */
         if (window.MMSDUE) await window.MMSDUE.load();
         const can = openMonths();
         for (const m of can.indexOf(opts.month) !== -1 ? [opts.month] : can) { await loadMonth(m); month = m; open = openSbus(); if (open.length) break; }
@@ -846,12 +867,12 @@
       if (!open.length) {
         const rev = myRevisionItems();
         if (rev.length) { openForm({ prev: rev[0] }); return; }
-        toast('Every SBU you cover is already sent for ' + monthLabel(month) + '.', 'success');
+        toast('Every brand and SKU you cover is already sent for ' + monthLabel(month) + '.', 'success');
         return;
       }
       let draft = {};
       try { draft = JSON.parse(localStorage.getItem(draftKey(month)) || '{}'); } catch (e) { draft = {}; }
-      items = gate === 'pr' ? (draft.items || []).filter(x => !x.sbu || open.indexOf(x.sbu) !== -1)
+      items = gate === 'pr' ? (draft.items || []).filter(x => !x.sbu || prChoices().indexOf(x.sbu) !== -1)
         : open.map(s => (draft.items || []).find(x => x.sbu === s) || { sbu: s, lines: [] });
       if (gate === 'pr') prLink = draft.link || '';
     }
@@ -883,7 +904,7 @@
     }
     const ap = prev ? (cloud.roster.find(e => e.enroll === prev.signoff_enroll) || null) : approverOf(cloud.me.enroll);
     const done = prev ? [] : M.status.filter(x => x.gate === gate && x.covered_by_me && ['pending', 'approved', 'revision'].indexOf(x.status) !== -1);
-    const openAll = prev ? items.map(i => i.sbu) : openSbus();
+    const openAll = prev ? items.map(i => i.sbu) : gate === 'pr' ? prChoices() : openSbus();
     if (gate === 'pr' && prev) prLink = (items[0] || {}).romi_link || '';
     const late = !prev && !inWindow(month) && !lateExempt(month);
     $('#modalRoot').innerHTML = `<div class="modal-overlay" data-modal-overlay><div class="modal lg" role="dialog" aria-modal="true" id="mlrModal" style="width:min(1100px,100%)">
@@ -894,8 +915,8 @@
       <div class="modal-body" style="overflow:auto;max-height:calc(92vh - 150px)">
         ${prev && prev.decision_note ? `<div class="callout warning mb-12">${icon('alert', 18)}<div><b>${esc(soBy(prev))} asked:</b> ${esc(soNote(prev))}</div></div>` : ''}
         ${late ? `<div class="callout warning mb-12">${icon('clock', 18)}<div>It was due by ${esc(deadlineLabel(month))}. You can still send it; it will be marked late.</div></div>` : ''}
-        ${gate === 'offline' ? `<p class="muted small">For each SBU enter the month's <b>total sales</b>, <b>gross profit %</b> and, if you have it, <b>new customers</b>. Your registered campaigns, commissions, trade offers and offers that are valid this month are listed for you: you cannot change them here, only enter what each one cost this month. Digital campaigns belong here too; only PR is reported separately. The MMS works out the Brand Marketing Led Revenue and the ROMI as you type. Your supervisor approves it. Approved figures count in the KPI; figures waiting for the CBDO count at once, marked “Waiting to approve”.</p>` :
-        `<p class="muted small">Add one row for each SBU you report for ${esc(monthLabel(month))}: its Marketing Led Revenue (0 if none) and remarks if you wish. One evidence link covers the whole report.</p>`}
+        ${gate === 'offline' ? `<p class="muted small">For each brand or SKU enter the month's <b>total sales</b>, <b>gross profit %</b> and, if you have it, <b>new customers</b>. Your registered campaigns, commissions, trade offers and offers that are valid this month are listed for you: you cannot change them here, only enter what each one cost this month. Digital campaigns belong here too; only PR is reported separately. The MMS works out the Brand Marketing Led Revenue and the ROMI as you type. Your supervisor approves it. Approved figures count in the KPI; figures waiting for the CBDO count at once, marked “Waiting to approve”.</p>` :
+        `<p class="muted small">Add one row for each brand you report for ${esc(monthLabel(month))}: its Marketing Led Revenue (0 if none) and remarks if you wish.${(M.links || []).length ? ' For a brand with SKUs give one amount for the whole brand, or amounts for its SKUs, not both.' : ''} One evidence link covers the whole report.</p>`}
         ${done.length ? `<p class="small">${icon('check', 14)} Already sent: ${done.map(x => esc(sbuLabel(x.sbu)) + ' (' + esc(x.submitter || '') + ', ' + esc((DECISIONS[x.status] || {}).label || x.status) + ')').join(' · ')}</p>` : ''}
         <div id="mlrSbus">${gate === 'pr' ? prForm(items, prLink, openAll, !!prev) : items.map((it, i) => sbuSection(it, i, gate)).join('')}</div>
       </div>
@@ -991,7 +1012,7 @@
       if (zadd) { const tb = zadd.closest('.mlr-zones').querySelector('tbody'); tb.insertAdjacentHTML('beforeend', zoneRow(emptyZone())); tb.lastElementChild.querySelector('input').focus(); wire(); saveDraft(); return; }
       if (zdel) { const tb = zdel.closest('tbody'); if (tb.children.length > 1) zdel.closest('tr').remove(); else $$('input', zdel.closest('tr')).forEach(x => { if (x.type === 'checkbox') x.checked = false; else x.value = ''; }); wire(); saveDraft(); return; }
       if (e.target.closest('.mlr-pr-add')) {
-        $('.mlr-prrows', box).insertAdjacentHTML('beforeend', prRow({}, openSbus(), false));
+        $('.mlr-prrows', box).insertAdjacentHTML('beforeend', prRow({}, prChoices(), false));
         $('.mlr-prrows', box).lastElementChild.querySelector('select').focus();
         wire(); saveDraft(); return;
       }
@@ -1028,7 +1049,12 @@
       btn.disabled = true;
       const r = await cloud.sb.rpc('mlr_submit', { p_month: month, p_items: items2.map(i => { const o = Object.assign({}, i); delete o.rc_data; delete o.p_bills; delete o.p_leads; delete o.p_camp; return o; }), p_prev: prev ? prev.id : null });
       btn.disabled = false;
-      if (r.error) { toast(errMsg(r.error), 'danger'); return; }
+      if (r.error) {
+        const m = errMsg(r.error);
+        /* another SKU's spend on a shared campaign can be hidden from this person: the database counts it, so ask for the reason here */
+        if (/over its budget/i.test(m)) $$('.mlr-camp', box).forEach(c => { const a = c.querySelector('[data-k=activity]'), o = c.querySelector('.mlr-over'); if (a && o && a.value && m.indexOf(a.value) !== -1) { o.dataset.keep = '1'; o.style.display = ''; } });
+        toast(m, 'danger'); return;
+      }
       try { localStorage.removeItem(draftKey(month)); } catch (e) { /* ignore */ }
       closeModal();
       toast('Sent to ' + (ap ? ap.name : 'your supervisor') + ' for sign-off' + (r.data && r.data.late ? ' (marked late)' : '') + '.', 'success');
@@ -1096,9 +1122,9 @@
         <div class="stat-grid">${f.gate === 'offline' ? (() => {
           const cs = rows.map(x => { const c = calcOffline({ sbu: x.sbu, total_sales: x.total_sales, gp_pct: x.gp_pct, method: x.method, method_value: x.method_value, lines: x.lines || [], zones: x.zones || [], season_idx: x.season_idx }); return { cost: c.cost, profit: num(x.revenue) * c.gp }; });
           const cost = cs.reduce((a, c) => a + c.cost, 0), profit = cs.reduce((a, c) => a + c.profit, 0);
-          return statCard('Brand revenue', fmtBDT(tot) + ' BDT', rows.length + ' SBU(s), calculated') + statCard('Cost this month', fmtBDT(cost) + ' BDT', 'campaign cost spread over the months it works')
+          return statCard('Brand revenue', fmtBDT(tot) + ' BDT', rows.length + ' report' + (rows.length === 1 ? '' : 's') + ', calculated') + statCard('Cost this month', fmtBDT(cost) + ' BDT', 'campaign cost spread over the months it works')
             + statCard('ROMI', cost > 0 ? pctS((profit - cost) / cost * 100) : '—', 'gross profit vs this month\'s cost');
-        })() : statCard('Revenue', fmtBDT(tot) + ' BDT', rows.length + ' SBU(s)') + statCard('Activity spend', fmtBDT(sp) + ' BDT', sp > 0 ? (tot / sp).toFixed(1) + '× revenue per taka' : '')}</div>
+        })() : statCard('Revenue', fmtBDT(tot) + ' BDT', rows.length + ' amount' + (rows.length === 1 ? '' : 's')) + statCard('Activity spend', fmtBDT(sp) + ' BDT', sp > 0 ? (tot / sp).toFixed(1) + '× revenue per taka' : '')}</div>
         ${f.decision_note ? `<p class="small mt-12"><b>Comment:</b> ${esc(f.decision_note)}</p>` : ''}
         ${rows.map(x => `<div class="card mt-12" style="padding:14px"><h3 style="margin:0 0 6px">${esc(sbuLabel(x.sbu))} — ${fmtBDT(x.revenue)} BDT</h3>
           ${x.gate === 'offline' ? offlineView(x) : `
@@ -1138,15 +1164,18 @@
     const month = M.month, gate = myGate();
     const canSeeFigures = M.status.some(x => x.revenue != null || +x.sbu_total > 0);
     const head = pageHead('Performance', 'Marketing Led Revenue',
-      'Each brand\'s marketing-led revenue = Brand (offline and digital together, by the Brand Custodians) + PR, reported per SBU each month (it opens on the 27th and is due by the 28th) and signed off by the supervisor. Every employee\'s Marketing-Led Revenue KPI comes from these figures: approved ones, and those waiting for the CBDO, which count at once and are marked “Waiting to approve”.',
+      'Each brand\'s marketing-led revenue = Brand (offline and digital together, by the Brand Custodians) + PR, reported each month (a brand with SKUs reports each SKU, and its total is their sum; it opens on the 27th and is due by the 28th) and signed off by the supervisor. Every employee\'s Marketing-Led Revenue KPI comes from these figures: approved ones, and those waiting for the CBDO, which count at once and are marked “Waiting to approve”.',
       `<select id="mlrMonth" class="btn">${monthOptions().map(m => `<option value="${m}"${m === month ? ' selected' : ''}>${esc(monthLabel(m))}</option>`).join('')}</select>
        ${gate && openMonths().indexOf(month) !== -1 ? `<button type="button" class="btn primary" data-action="mlr-open">${icon('send', 15)}<span>Submit ${esc(GATES[gate].label)}</span></button>` : ''}
        <a class="btn" href="${ROMI_SHEET}" target="_blank" rel="noopener">${icon('external', 15)}<span>Detailed ROMI sheet</span></a>`);
-    /* SBU × gate grid */
-    const sbus = M.sbus.filter(s => M.status.some(x => x.sbu === s.sbu));
+    /* brand × gate grid; the SKUs of the month stand under their brand, whose total is their sum */
+    const has = s => M.status.some(x => x.sbu === s), brandIn = s => ((M.links || []).find(l => l.sku === s) || {}).brand || '';
+    const skusIn = s => M.sbus.filter(o => brandIn(o.sbu) === s && has(o.sbu));
+    const sbus = [];
+    M.sbus.filter(s => !brandIn(s.sbu) && (has(s.sbu) || skusIn(s.sbu).length)).forEach(s => { sbus.push(s); skusIn(s.sbu).forEach(k => sbus.push(k)); });
     const cell = (s, g) => {
       const x = M.status.find(r => r.sbu === s && r.gate === g);
-      if (!x) return '<td class="muted small">n/a</td>';
+      if (!x) return `<td class="muted small">${skusIn(s).some(k => M.status.some(r => r.sbu === k.sbu && r.gate === g)) ? 'by SKU' : brandIn(s) && g === 'pr' ? 'on the brand' : 'n/a'}</td>`;
       const fig = x.revenue != null ? `<div class="cell-sub">${fmtBDT(x.revenue)} BDT</div>` : '';
       const who = x.submitter ? `<div class="cell-sub">${esc(x.submitter)}${x.late ? ' · late' : ''}</div>` : '';
       const open = x.batch_id && x.revenue != null ? ` data-action="mlr-view" data-id="${esc(x.batch_id)}" style="cursor:pointer"` : '';
@@ -1154,36 +1183,38 @@
     };
     /* the database adds Brand + PR; null = this person may not see the whole total */
     const sbuTotal = s => { const x = M.status.find(r => r.sbu === s); return x && x.sbu_total != null ? +x.sbu_total : null; };
+    /* a brand's own reports and its SKUs'; null when a part is not visible */
+    const brandTotal = s => { const l = (has(s) ? [s] : []).concat(skusIn(s).map(k => k.sbu)).map(sbuTotal); return l.some(t => t == null) ? null : l.reduce((a, t) => a + t, 0); };
     const all = M.status.filter(x => x.status !== 'missing').length, need = M.status.length, appr = M.status.filter(x => x.status === 'approved').length;
     const openSbu = s => M.status.some(x => x.sbu === s && x.status === 'pending' && x.counts);   /* counted, the CBDO has not decided yet */
     const totals = Array.from(new Set(M.status.map(x => x.sbu))).map(sbuTotal);
     const grand = totals.some(t => t == null) ? null : totals.reduce((a, t) => a + t, 0);
     const grid = `<div class="card mt-16"><div class="card-head"><div><h3>Who has reported — ${esc(monthLabel(month))}</h3>
         <p class="card-sub">${all} of ${need} reports sent, ${appr} approved. ${lateExempt(month) ? 'First month: reports are not marked late.' : 'Due ' + esc(deadlineLabel(month)) + '.'} ${canSeeFigures ? 'Click a report to see its activities and evidence.' : 'Figures are shown to the reporting team, approvers, Strategic Planning and management.'}</p></div></div>
-      <div class="table-wrap flat"><table class="data-table"><thead><tr><th>SBU</th><th>Brand (offline + digital)</th><th>PR</th>${canSeeFigures ? '<th class="num">Total</th>' : ''}</tr></thead>
-      <tbody>${sbus.map(s => `<tr><td><b>${esc(s.label)}</b></td>${cell(s.sbu, 'offline')}${cell(s.sbu, 'pr')}${canSeeFigures ? `<td class="num">${sbuTotal(s.sbu) == null ? '—' : fmtBDT(sbuTotal(s.sbu))}${openSbu(s.sbu) ? '<div class="cell-sub">Waiting to approve</div>' : ''}</td>` : ''}</tr>`).join('')}
-      ${canSeeFigures ? `<tr><td><b>All SBUs</b></td><td colspan="2"></td><td class="num"><b>${grand == null ? '—' : fmtBDT(grand)}</b></td></tr>` : ''}</tbody></table></div></div>`;
+      <div class="table-wrap flat"><table class="data-table"><thead><tr><th>Brand</th><th>Brand (offline + digital)</th><th>PR</th>${canSeeFigures ? '<th class="num">Total</th>' : ''}</tr></thead>
+      <tbody>${sbus.map(s => `<tr><td${brandIn(s.sbu) ? ' style="padding-left:28px"' : ''}>${brandIn(s.sbu) ? esc(s.label) + '<div class="cell-sub">SKU</div>' : '<b>' + esc(s.label) + '</b>'}</td>${cell(s.sbu, 'offline')}${cell(s.sbu, 'pr')}${canSeeFigures ? `<td class="num">${brandTotal(s.sbu) == null ? '—' : fmtBDT(brandTotal(s.sbu))}${openSbu(s.sbu) || skusIn(s.sbu).some(k => openSbu(k.sbu)) ? '<div class="cell-sub">Waiting to approve</div>' : ''}</td>` : ''}</tr>`).join('')}
+      ${canSeeFigures ? `<tr><td><b>All brands</b></td><td colspan="2"></td><td class="num"><b>${grand == null ? '—' : fmtBDT(grand)}</b></td></tr>` : ''}</tbody></table></div></div>`;
     /* KPI */
     const mineK = M.kpi.find(k => k.enroll === cloud.me.enroll);
     const kpiRows = M.kpi.map(k => `<tr><td><div class="cell-title">${esc(k.name)}</div><div class="cell-sub">${esc(FN_KEYS[k.function_key] || k.function_key)}</div></td>
-      <td class="small">${esc(k.basis)}<div class="cell-sub">${esc((k.sbus || []).map(sbuLabel).join(', ') || 'No SBU')}</div></td>
+      <td class="small">${esc(basisOf(k))}<div class="cell-sub">${esc((k.sbus || []).map(sbuLabel).join(', ') || 'No brand')}</div></td>
       <td class="num">${fmtBDT(k.actual)}<div class="cell-sub">${fmtCr(k.actual)}</div>${+k.unapproved ? `<div class="cell-sub">${+k.unapproved === +k.actual ? '' : fmtBDT(k.unapproved) + ' '}Waiting to approve</div>` : ''}</td><td class="num">${+k.waiting ? fmtBDT(k.waiting) : '—'}</td>
       <td class="num">${k.target_crore != null ? (+k.target_crore).toFixed(2) + ' Cr' : '—'}</td>
       <td class="num">${k.achievement != null ? badge(k.achievement + '%', k.achievement >= 80 ? 'success' : k.achievement >= 50 ? 'warning' : 'danger') : '—'}</td></tr>`).join('');
     const kpi = `<div class="card mt-16"><div class="card-head"><div><h3>Marketing-Led Revenue KPI — ${esc(monthLabel(month))}</h3>
-        <p class="card-sub">Brand: the full total of their brands (Brand + PR). PR: only the PR revenue of their SBUs. Digital and every other function: the full total of the SBUs they are responsible for. Only Brand and PR have a target of their own; everybody else’s target is the Brand targets of their SBUs added up. A person with no SBU submits their own figure in My KPIs. Approved figures count, and those waiting for the CBDO count at once, marked “Waiting to approve”. The “Waiting” column is sent to another supervisor and not counted yet.</p></div></div>
+        <p class="card-sub">Brand: the full total of their brands (Brand + PR). PR: only the PR revenue of their brands. Digital and every other function: the full total of the brands they are responsible for. The custodian of a SKU gets that SKU, and what PR gave for the whole brand. Only Brand and PR have a target of their own; everybody else’s target is the Brand targets of their brands added up. A person with no brand submits their own figure in My KPIs. Approved figures count, and those waiting for the CBDO count at once, marked “Waiting to approve”. The “Waiting” column is sent to another supervisor and not counted yet.</p></div></div>
       ${M.kpi.length ? `<div class="table-wrap flat"><table class="data-table"><thead><tr><th>Person</th><th>Counts</th><th class="num">Achieved (BDT)</th><th class="num">Waiting</th><th class="num">Target</th><th class="num">Achievement</th></tr></thead><tbody>${kpiRows}</tbody></table></div>`
-        : emptyState('target', 'No KPI to show', 'You have no Marketing-Led Revenue KPI, or no SBU is mapped to you yet.')}</div>`;
+        : emptyState('target', 'No KPI to show', 'You have no Marketing-Led Revenue KPI, or no brand is mapped to you yet.')}</div>`;
     const ext = window.MMSDUE ? window.MMSDUE.notes('mlr').map(t => `<div class="callout mt-16">${icon('calendar', 18)}<div>${esc(t)}</div></div>`).join('') : '';
-    const stats = mineK ? `<div class="stat-grid mt-16">${statCard('My Marketing-Led Revenue', fmtBDT(mineK.actual) + ' BDT', mineK.basis)}${statCard('Target', mineK.target_crore != null ? (+mineK.target_crore).toFixed(2) + ' Cr' : '—', monthLabel(month))}${statCard('Achievement', mineK.achievement != null ? mineK.achievement + '%' : '—', +mineK.unapproved ? 'Waiting to approve: ' + fmtBDT(mineK.unapproved) + ' BDT, already counted' : +mineK.waiting ? fmtBDT(mineK.waiting) + ' BDT waiting for sign-off' : 'approved figures', mineK.achievement >= 80 ? 'success' : mineK.achievement >= 50 ? 'warning' : 'danger')}</div>` : '';
+    const stats = mineK ? `<div class="stat-grid mt-16">${statCard('My Marketing-Led Revenue', fmtBDT(mineK.actual) + ' BDT', basisOf(mineK))}${statCard('Target', mineK.target_crore != null ? (+mineK.target_crore).toFixed(2) + ' Cr' : '—', monthLabel(month))}${statCard('Achievement', mineK.achievement != null ? mineK.achievement + '%' : '—', +mineK.unapproved ? 'Waiting to approve: ' + fmtBDT(mineK.unapproved) + ' BDT, already counted' : +mineK.waiting ? fmtBDT(mineK.waiting) + ' BDT waiting for sign-off' : 'approved figures', mineK.achievement >= 80 ? 'success' : mineK.achievement >= 50 ? 'warning' : 'danger')}</div>` : '';
     /* Brand ROMI (cost spread over the months each campaign keeps working) */
-    const calc = M.calcFor === month ? M.calc : [];
+    const calc = (M.calcFor === month ? M.calc : []).filter(c => c.report_id || +c.cost_month || !(M.links || []).some(l => l.sku === c.sbu || l.brand === c.sbu) || M.status.some(x => x.sbu === c.sbu && x.gate === 'offline'));
     const tone = v => v === 'Profitable' ? 'success' : v === 'Break-even' || v === 'No marketing cost' || v === 'No report yet' ? 'neutral' : 'warning';
     const methodShort = { zones: 'Zone comparison', source: 'Customer source', share: 'Share from SP', baseline: 'Without marketing', traced: 'Traced only', direct: 'Direct entry', patient: 'Patient bills', recruit: 'Recruitment' };
     const romiCard = calc.length ? `<div class="card mt-16"><div class="card-head"><div><h3>Brand ROMI — ${esc(monthLabel(month))}</h3>
         <p class="card-sub">Worked out from the Brand Custodians' inputs: revenue = the larger of the method's estimate and the revenue traced to campaigns; cost = this month's share of every campaign still running (spend + staff effort ÷ months it keeps working); ROMI = (revenue × gross profit % − cost) ÷ cost. “Profitable” needs ${fmtBDT((M.settings || {}).profit_bar_pct == null ? 20 : M.settings.profit_bar_pct)}% or more.</p></div></div>
-      <div class="table-wrap flat"><table class="data-table"><thead><tr><th>SBU</th><th>Method</th><th class="num">Total sales</th><th class="num">Estimate</th><th class="num">Traced</th><th class="num">Brand revenue</th><th class="num">Cost this month</th><th class="num">Gross profit</th><th class="num">ROMI</th><th>Verdict</th><th>ROMI sheet</th></tr></thead><tbody>
-      ${calc.map(c => `<tr${c.report_id ? '' : ' class="muted"'}><td><b>${esc(c.label)}</b><div class="cell-sub">${c.status ? esc((DECISIONS[c.status] || {}).label || c.status) + (c.submitter ? ' · ' + esc(c.submitter) : '') : 'not reported'}</div></td>
+      <div class="table-wrap flat"><table class="data-table"><thead><tr><th>Brand</th><th>Method</th><th class="num">Total sales</th><th class="num">Estimate</th><th class="num">Traced</th><th class="num">Brand revenue</th><th class="num">Cost this month</th><th class="num">Gross profit</th><th class="num">ROMI</th><th>Verdict</th><th>ROMI sheet</th></tr></thead><tbody>
+      ${calc.map(c => `<tr${c.report_id ? '' : ' class="muted"'}><td><b>${esc(sbuLabel(c.sbu))}</b><div class="cell-sub">${c.status ? esc((DECISIONS[c.status] || {}).label || c.status) + (c.submitter ? ' · ' + esc(c.submitter) : '') : 'not reported'}</div></td>
         <td class="small">${esc(methodShort[c.method] || '—')}${c.zone_grade ? ' (' + esc(c.zone_grade) + ')' : ''}</td><td class="num">${fmtBDT(c.total_sales)}</td><td class="num">${fmtBDT(c.est_revenue)}</td><td class="num">${fmtBDT(c.traced_revenue)}</td>
         <td class="num"><b>${fmtBDT(c.revenue)}</b></td><td class="num">${fmtBDT(c.cost_month)}${+c.cost_carried ? `<div class="cell-sub">${fmtBDT(c.cost_carried)} from earlier campaigns</div>` : ''}</td>
         <td class="num">${fmtBDT(c.profit)}</td><td class="num">${c.romi == null ? '—' : esc(c.romi) + '%'}</td><td>${badge(c.verdict, tone(c.verdict))}</td>
@@ -1191,8 +1222,8 @@
       </tbody></table></div></div>` : '';
     /* admin: coverage + export key */
     const admin = myRole() === 'admin' ? `<div class="card mt-16"><div class="card-head"><div><h3>Set-up (System Admin)</h3>
-        <p class="card-sub">Who covers which SBU decides who may submit and what each person's KPI adds up. It was loaded from the KPI sheet's SBU Mapping tab.</p></div>
-        <div style="display:flex;gap:8px"><button type="button" class="btn sm" data-action="mlr-cover">${icon('edit', 14)}<span>Edit coverage</span></button>
+        <p class="card-sub">Who covers which brand or SKU decides who may submit and what each person's KPI adds up. It was loaded from the KPI sheet's mapping tab.</p></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="btn sm" data-action="mlr-cover">${icon('edit', 14)}<span>Edit coverage</span></button>
         <button type="button" class="btn sm" data-action="mlr-settings">${icon('settings', 14)}<span>Calculation settings</span></button>
         <button type="button" class="btn sm" data-action="mlr-key">${icon('shield', 14)}<span>Key for the Google ROMI sheet</span></button></div></div></div>` : '';
     return head + ext + stats + grid + romiCard + kpi + admin;
@@ -1201,9 +1232,9 @@
   async function editCoverage() {
     const people = cloud.roster.filter(e => e.active !== false).sort((a, b) => (a.function_key || '').localeCompare(b.function_key || '') || a.name.localeCompare(b.name));
     openFormModal({
-      title: 'Who covers which SBU', subtitle: 'Pick a person, then tick their SBUs. Tagging a Brand Custodian in the Brand Custodian Gateway ticks theirs. Brand Custodians report only the SBUs ticked here; PR reports every SBU. Everyone else, Digital included, gets the sum of their SBUs.',
+      title: 'Who covers which brand', subtitle: 'Pick a person, then tick their brands. A brand includes all its SKUs; tick a SKU for somebody who works only on that one. Tagging a Brand Custodian in the Brand Custodian Gateway ticks theirs. PR reports every brand. Everyone else, Digital included, gets the sum of their brands.',
       fields: [{ name: 'enroll', label: 'Person', type: 'select', full: true, required: true, options: [{ value: '', label: 'Choose…' }].concat(people.map(e => ({ value: e.enroll, label: e.name + ' — ' + (FN_KEYS[e.function_key] || '') }))) },
-        { name: 'sbus', label: 'SBUs', type: 'checks', full: true, options: M.sbus.map(s => ({ name: s.sbu, label: s.label })) }],
+        { name: 'sbus', label: 'Brands and SKUs', type: 'checks', full: true, options: M.sbus.map(s => ({ name: s.sbu, label: sbuLabel(s.sbu) })) }],
       values: {}, submitLabel: 'Save coverage',
       onSubmit(v) {
         const want = Object.keys(v.sbus || {}).filter(k => v.sbus[k]);

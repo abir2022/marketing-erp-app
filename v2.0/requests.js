@@ -3,9 +3,9 @@
    The System Admin and Strategic Planning ("editors") send one request for a
    month to all of Marketing or chosen teams. The how-to guide is built in
    (and shipped as guides/AR-MMS-submit-guide.pdf for email):
-     * Brand Custodians and PR: 1) Marketing Led Revenue for each SBU, 2) KPIs.
+     * Brand Custodians and PR: 1) Marketing Led Revenue for each brand, 2) KPIs.
      * Everyone else: KPIs only (their Marketing Led Revenue fills in from the
-       Brand and PR reports for their SBUs).
+       Brand and PR reports for their brands).
    Each recipient sees it in the bell and on the dashboard; the sender tracks
    who is done. Done is read from data MMS already has (mlr_status, mlr_cover,
    kpi_approvals). Email goes out from the sender's own mail app, with the
@@ -21,8 +21,8 @@
   /* the how-to steps: the same words as the PDF guide */
   const GUIDE = {
     signin: 'Sign in to AR MMS: press “Continue with Google (company account)” and choose your @akijresource.com account, or type your company email and password. No password yet? Press “First time? Create your password”.',
-    brand: 'Marketing Led Revenue (by the 28th): from the 27th the form opens by itself when you sign in. To open it later, open Marketing Led Revenue in the menu and press “Submit Brand (offline + digital)”. For each SBU you cover, enter the month’s total sales and gross profit %. Open “Zone sales” and enter each zone’s average monthly sales and its sales this month; together the zones must match the total sales. Then enter the expense of each registered campaign or offer for the month (0 if none). No campaign details? Tick “Direct entry” and give the revenue, an evidence link and a note. Press “Submit to” your supervisor.',
-    pr: 'Marketing Led Revenue (by the 28th): from the 27th the form opens by itself when you sign in. To open it later, open Marketing Led Revenue in the menu and press “Submit PR”. For each SBU add a row (“Add SBU”): choose the SBU, type its Marketing Led Revenue (0 if none) and remarks if you wish. Then paste one evidence link at the bottom (required). Press “Submit to” your supervisor.',
+    brand: 'Marketing Led Revenue (by the 28th): from the 27th the form opens by itself when you sign in. To open it later, open Marketing Led Revenue in the menu and press “Submit Brand (offline + digital)”. For each brand you cover, enter the month’s total sales and gross profit %. Open “Zone sales” and enter each zone’s average monthly sales and its sales this month; together the zones must match the total sales. Then enter the expense of each registered campaign or offer for the month (0 if none). No campaign details? Tick “Direct entry” and give the revenue, an evidence link and a note. Press “Submit to” your supervisor.',
+    pr: 'Marketing Led Revenue (by the 28th): from the 27th the form opens by itself when you sign in. To open it later, open Marketing Led Revenue in the menu and press “Submit PR”. For each brand add a row (“Add brand”): choose the brand, type its Marketing Led Revenue (0 if none) and remarks if you wish. Then paste one evidence link at the bottom (required). Press “Submit to” your supervisor.',
     kpi: 'KPIs: open My KPIs → Submit KPIs. The Marketing-Led Revenue KPI is already filled in: do not type it. For each other KPI enter the achievement and add a row for each activity with an evidence link (dates are optional). The plan for the next 3 months is needed only where a month has no target. Press “Submit KPI report”.',
     after: 'Your supervisor signs it off. Marketing Led Revenue counts in the KPI once it is approved; if the CBDO is your supervisor it counts at once and shows “Waiting to approve”. If they ask for a change, the bell tells you: fix it and send it again.'
   };
@@ -55,8 +55,8 @@
   function defaultMessage(label, ym) {
     return 'Dear colleague,\n\n'
       + 'Please submit your ' + label + ' reports in AR MMS.\n\n'
-      + 'Brand Custodians and PR: first your Marketing Led Revenue for each SBU you cover, by ' + mlrBy(ym) + ', then your KPIs' + kpiBy(ym) + '.\n'
-      + 'Everyone else: your KPIs. Your Marketing Led Revenue fills in from the Brand and PR reports for your SBUs.\n\n'
+      + 'Brand Custodians and PR: first your Marketing Led Revenue for each brand you cover, by ' + mlrBy(ym) + ', then your KPIs' + kpiBy(ym) + '.\n'
+      + 'Everyone else: your KPIs. Your Marketing Led Revenue fills in from the Brand and PR reports for your brands.\n\n'
       + 'Thank you.';
   }
   function teams() {
@@ -171,7 +171,7 @@
   function detailHtml(q) {
     const all = senderRows(q), rows = R.adm.filter === 'open' ? all.filter(x => !x.done) : all;
     const left = all.filter(x => !x.done).length;
-    const mlrCell = s => s.mlr === 'na' ? '—' : s.mlr === 'unknown' ? '<span title="Could not load">?</span>' : s.mlr === 'none' ? 'No SBUs' : (s.mlr === 'done' ? yes + ' ' : '') + s.mlrDone + ' of ' + s.mlrAll;
+    const mlrCell = s => s.mlr === 'na' ? '—' : s.mlr === 'unknown' ? '<span title="Could not load">?</span>' : s.mlr === 'none' ? 'No brands' : (s.mlr === 'done' ? yes + ' ' : '') + s.mlrDone + ' of ' + s.mlrAll;
     return `<div class="card" style="padding:14px 18px;margin:12px 0">
       <h3 style="margin:0 0 8px">${esc(monthLabel(q.month))} — ${esc(people(all.length))}, ${all.length - left} done</h3>
       <div class="toolbar" style="gap:8px;flex-wrap:wrap;margin:0 0 10px">
@@ -345,13 +345,13 @@
   }
 
   /* ---------- done: read from what MMS already has ----------
-     MLR (brand: the SBUs they cover, gate offline; pr: every active SBU, gate pr) is done for an SBU
-     when its mlr_status row is not missing or rejected. KPIs are done when any kpi_approvals row
+     MLR is done for a brand or SKU when its mlr_status row is not missing or rejected. mlr_status lists what the month
+     needs: PR owes every row of its gate, a Brand Custodian those of the brands (with their SKUs) and SKUs they cover. KPIs are done when any kpi_approvals row
      exists for the person and month. */
   const GATE = { brand: 'offline', pr: 'pr' };
   const mkey = m => String(m || '').slice(0, 7);
   const mdate = m => mkey(m) + '-01';
-  /* the SBU list and the Brand Custodian cover: read once per load, shared by every month */
+  /* the brand list and the Brand Custodian cover: read once per load, shared by every month */
   async function sbuLists() {
     const [s, c] = await Promise.all([cloud.sb.from('mlr_sbus').select('*'), cloud.sb.from('mlr_cover').select('*')]);
     const bad = r => !r || !!r.error;
@@ -385,9 +385,10 @@
     const p = personOf(enroll), gate = GATE[(p && p.function_key) || ''];
     let mlr = 'na', mlrDone = 0, mlrAll = 0;
     if (gate && (D.stErr || (gate === 'pr' ? D.sbusErr : D.coverErr))) {
-      mlr = 'unknown';   /* a list failed to load: never shown as done or "No SBUs" */
+      mlr = 'unknown';   /* a list failed to load: never shown as done or "No brands" */
     } else if (gate) {
-      const list = gate === 'pr' ? D.sbus.filter(s => s.active !== false).map(s => s.sbu) : D.cover.filter(c => c.enroll === enroll).map(c => c.sbu);
+      const mine = D.cover.filter(c => c.enroll === enroll).map(c => c.sbu), up = s => (D.sbus.find(x => x.sbu === s) || {}).parent;
+      const list = D.st.filter(r => r.gate === gate && (gate === 'pr' || mine.indexOf(r.sbu) !== -1 || mine.indexOf(up(r.sbu)) !== -1)).map(r => r.sbu);
       mlrAll = list.length;
       mlrDone = list.filter(s => { const r = D.st.find(x => x.sbu === s && x.gate === gate); return !!r && r.status !== 'missing' && r.status !== 'rejected'; }).length;
       mlr = !mlrAll ? 'none' : mlrDone === mlrAll ? 'done' : 'todo';
@@ -450,12 +451,12 @@
       h += s.mlr === 'unknown'
         ? `<li ${li}><span>① Marketing Led Revenue — Could not load your Marketing Led Revenue status. Try again later.</span><a class="btn sm" href="#/mlr">Open Marketing Led Revenue</a></li>`
         : s.mlr === 'none'
-        ? `<li ${li}><span>① Marketing Led Revenue — No SBUs assigned to you yet — ask the admin.</span></li>`
-        : `<li ${li}><span>${tick(s.mlr === 'done')}① Marketing Led Revenue — ${s.mlrDone} of ${s.mlrAll} SBUs</span>${s.mlr === 'done' ? '' : '<a class="btn sm" href="#/mlr">Open Marketing Led Revenue</a>'}</li>`;
+        ? `<li ${li}><span>① Marketing Led Revenue — No brands assigned to you yet — ask the admin.</span></li>`
+        : `<li ${li}><span>${tick(s.mlr === 'done')}① Marketing Led Revenue — ${s.mlrDone} of ${s.mlrAll} brands</span>${s.mlr === 'done' ? '' : '<a class="btn sm" href="#/mlr">Open Marketing Led Revenue</a>'}</li>`;
       h += `<li ${li}><span>${tick(s.kpi === 'done')}② KPIs (after ①)</span>${kpiBtn}</li>`;
     } else {
       h += `<li ${li}><span>${tick(s.kpi === 'done')}② KPIs</span>${kpiBtn}</li>`;
-      h += `<li ${li}><span class="muted">Your Marketing Led Revenue fills in from the Brand and PR reports for your SBUs.</span></li>`;
+      h += `<li ${li}><span class="muted">Your Marketing Led Revenue fills in from the Brand and PR reports for your brands.</span></li>`;
     }
     return `<ul style="list-style:none;padding:0;margin:8px 0">${h}</ul>`;
   }

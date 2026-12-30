@@ -58,11 +58,11 @@
     sp: { p: 'Your team logs its reports, market insight and strategic initiatives here, and keeps every finished piece of work in the Work Register.',
       day: 'Log each report, insight or initiative in your workspace and move its status.', week: 'Add finished work to the **Work Register** with its link.',
       ex: ['A monthly sales report', ['**Reports & dashboards** → **Report**: “Monthly sales report, Brand X”, cadence Monthly, audience CBDO, due 10 January.', 'When it is sent, set the status to **Delivered** and write the result.', 'Add it to the **Work Register**, so the team can find it next year.']],
-      ask: ['“Which SBUs have not submitted”', '“Team performance”', '“Brand team progress today”', '“Add a policy”'] },
+      ask: ['“Which brands have not submitted”', '“Team performance”', '“Brand team progress today”', '“Add a policy”'] },
     brand: { p: 'Your team logs its brand activities, POSM and dealer work, and agency follow-ups here. The five brand pages under it each have their own chapter.',
       day: 'Log brand activities, POSM and vendor follow-ups in your workspace and move their status.', week: 'Register every new campaign and offer **before** it starts.',
       ex: ['Dealer signboards for Brand X', ['**POSM & dealer engagement** → **POSM / dealer item**: “Dealer signboards”, area Bogura, quantity 40, status **Requested**.', 'Move it to **In production**, then **Deployed**.', 'When all are up, set **Completed** and write the result: “40 of 40 installed”.']],
-      ask: ['“ROMI of SBU A”', '“Fill my report from this” (with your sales sheet attached)', '“Why did ROMI drop”', '“Is there a holiday this month”'] },
+      ask: ['“ROMI of brand A”', '“Fill my report from this” (with your sales sheet attached)', '“Why did ROMI drop”', '“Is there a holiday this month”'] },
     creative: { p: 'Every design request lives here as one job, from the brief to the delivered file.',
       day: 'Move each job to its real status, and count the revision rounds.', week: 'Look for jobs waiting in **In review** and follow them up.',
       ex: ['A leaflet for Brand X', ['**Creative job**: “Dealer leaflet”, deliverable Brochure / leaflet, requested by Faruk (Brand), due 18 January, status **Brief received**.', 'After the review comes back, set **Revisions** and write 1 under **Revision rounds**.', 'On delivery set **Delivered** and answer **Approved first pass?** with No.']],
@@ -74,7 +74,7 @@
     digital: { p: 'Every digital campaign is logged here, and every site or page whose tracking you check.',
       day: 'Update the status of live campaigns.', week: 'Check that every live campaign has its **UTM / pixel in place**.',
       ex: ['A lead campaign on Meta', ['**Digital campaign**: “Lead form test, Brand X”, platform Meta, objective Leads, UTM / pixel in place **Yes**, status **Live**.', 'When it ends set **Completed**.', 'After the report is sent set **Reported** and write the result: “180 leads”.']],
-      ask: ['“What does UTM mean?”', '“Average cost per lead by SBU” (with your sheet attached)', '“My busiest day”', '“Tasks without evidence”'] },
+      ask: ['“What does UTM mean?”', '“Average cost per lead by brand” (with your sheet attached)', '“My busiest day”', '“Tasks without evidence”'] },
     ooh: { p: 'Every billboard, sign and shop branding is logged here, and every activation in the field.',
       day: 'Move each site and activation to its real status.', week: 'Check which sites are approved but not yet installed, and which are done but not billed.',
       ex: ['A billboard and a dealer roadshow', ['**OOH site**: location Cumilla highway, media type Billboard, vendor name, status **Requisition**. Then **Approved**, **Installed / live**, **Completed**, **Billed**.', '**Activation**: “Dealer roadshow”, location Khulna, status **Planned**.', 'After the day, write the **Reach / contacts** and set **Completed**.', 'For the field visit, also ask for **Movement**.']],
@@ -132,7 +132,7 @@
   add('Your daily work', 'tower', 'Control Tower', any, c => ({
     v: 'dashboard', p: 'Your home page. It shows what is new for you, your scores, your KPIs and what is still to do today.',
     fig: [screen('My work', [{ n: 1, note: 'Good morning, Nila Rahman' }, { n: 2, bar: ['+Update my work (3)', 'Add activity'] }, { n: 3, stats: [['Effectiveness', '34 / 50', 'g'], ['Efficiency', '40 / 50', 'g'], ['Marketing Led Revenue', '62%', 'a']] }, { n: 4, cols: [['Dealer visits', '3 done · 1 planned · 5 needed'], ['Visit 5 dealers', 'Today · Update']] }],
-      ['Your name and the brands or SBUs you have access to.', '**Update my work** opens each activity of today and every late one, one after another.', 'Your scores of this month.', 'How many activities each KPI needs this month.' + (c.boss || c.all ? ' You also have the **Team & department** tab.' : '')]),
+      ['Your name and the brands and SKUs you have access to.', '**Update my work** opens each activity of today and every late one, one after another.', 'Your scores of this month.', 'How many activities each KPI needs this month.' + (c.boss || c.all ? ' You also have the **Team & department** tab.' : '')]),
       screen('Update activity (the pop-up)', [{ n: 1, form: [['Status', 'Done'], ['Hours spent', '2'], ['KPI this supports', 'Dealer visits'], ['Task objective', 'Revenue']] }, { n: 2, form: [['What was done', 'Visited 5 dealers, 2 new orders'], ['Evidence link', 'https://drive…']] }],
       ['Where the work stands and which KPI it supports.', 'Needed when the status is Done.'])],
     steps: ['Answer **New for you** first: tasks, meetings and requests for evidence.', 'Press **Update my work**.', 'Fill in the pop-up and press **Save and next** until the list is empty.', 'If a KPI needs more activities, press **Add activity** beside it.'],
@@ -190,9 +190,9 @@
     know: ['You see only the brands you, or people who report to you, are tagged on.'],
     fix: [['“No brand is linked to you yet”', 'Ask the System Admin to tag you on your brand.']]
   }));
-  add('Your brand', 'b-brands', 'SBUs & Brands', BR, c => ({
-    v: 'brands', p: 'The profile of each of your brands: its custodians, gateway status and Brand Profile.',
-    fig: [screen('SBUs & Brands', [{ n: 1, cols: [['Brand X', 'Gateway: Active', 'Custodian: Nila']] }, { n: 2, table: ['Brand Profile', ''], rows: [['Tagline', 'Sample tagline'], ['Target customers', 'Home builders']] }],
+  add('Your brand', 'b-brands', 'Brands & SKUs', BR, c => ({
+    v: 'brands', p: 'The profile of each of your brands: its custodians, gateway status and Brand Profile. Some brands have SKUs; then each SKU has its own.',
+    fig: [screen('Brands & SKUs', [{ n: 1, cols: [['Brand X', 'Gateway: Active', 'Custodian: Nila']] }, { n: 2, table: ['Brand Profile', ''], rows: [['Tagline', 'Sample tagline'], ['Target customers', 'Home builders']] }],
       ['Who is responsible for the brand, and whether its gateway is active.', 'Facts about the brand. The System Admin fills them in.'])],
     steps: ['Open the page and check that your brands and custodians are right.', 'If something is wrong or missing, tell the System Admin.'], fix: []
   }));
@@ -207,14 +207,14 @@
   add('Your brand', 'b-dem', 'Demarcation Register', BR, c => ({
     v: 'demarc', p: 'Your sales areas, from the highest level down. Revenue is reported and campaigns are budgeted by these zones.',
     fig: [tree([[['Zone: North', 'p']], [['Region: N-1', 'p'], ['Region: N-2', 'p']], [['Area: N-1-A', 'n'], ['Area: N-1-B', 'n']], [['Territory', 'n'], ['Territory', 'n']]], 'Start from the highest level your brand uses. You do not need all four.')],
-    steps: ['Choose your SBU.', 'Press **Add demarcation** for each zone. For a long list, use **CSV template** and then **Import CSV**.', 'Does the brand cover the whole country as one? Press **Single Point of Demarcation** instead.'],
+    steps: ['Choose your brand.', 'Press **Add demarcation** for each zone. For a long list, use **CSV template** and then **Import CSV**.', 'Does the brand cover the whole country as one? Press **Single Point of Demarcation** instead.'],
     know: ['IDs are created by the system.', 'A zone that has a budget on it cannot be deleted. That protects past reports.'],
-    fix: [['The revenue form says to set up the register first', 'This SBU has no zone yet. Add one here.']]
+    fix: [['The revenue form says to set up the register first', 'This brand has no zone yet. Add one here.']]
   }));
   add('Your brand', 'b-camp', 'Campaign Register', BR, c => ({
     v: 'campaigns', p: 'Every campaign and activity of your brand, with its dates and its budget in each zone.',
     fig: [screen('Campaign Register', [{ n: 1, stats: [['Registered', '8'], ['Running today', '3', 'g']] }, { n: 2, table: ['ID', 'Name', 'Type', 'Valid', 'Budget by demarcation (BDT)'], rows: [['XX-MC-26-0001', 'Winter dealer push', 'BTL', '1 Dec – 31 Jan', 'North: 1,00,000']] }],
-      ['Counts for the chosen SBU.', 'The system gives the ID. You give the dates and the budget of each zone.'])],
+      ['Counts for the chosen brand.', 'The system gives the ID. You give the dates and the budget of each zone.'])],
     steps: ['Press **Add campaign / activity**.', 'Fill in the name, the type of activity and the start and end date.', 'Write the budget for each zone it runs in, and save.', 'If it runs longer, change the end date.'],
     ex: ['Why is my campaign not in the revenue form?', ['It was valid from 1 to 31 December.', 'The report is for January, so it does not show.', 'If it really continued, correct its end date here.']],
     fix: [['You cannot delete a campaign', 'Expenses were already reported for it.']]
@@ -229,12 +229,12 @@
   add('Your PR pages', 'p-pipe', 'PR Pipeline', PR, c => ({
     v: 'pipeline', p: 'Every press release, statement and feature as a card that moves to the right.',
     fig: [flow([['Draft', '', 'n'], ['Internal review', '', 'a'], ['Legal + sponsor', 'both must approve', 'p'], ['Approved', '', 'v'], ['Published', 'add the link', 'g'], ['Monitored', '', 'n']])],
-    steps: ['Press **+ Release** and fill in the title, content type, SBU, pillar and target date.', 'Move the card forward with its button.', 'Tick **Legal approved** and **Sponsor approved** when you really have them.', 'After publishing, add the **Published link**.'],
+    steps: ['Press **+ Release** and fill in the title, content type, brand, pillar and target date.', 'Move the card forward with its button.', 'Tick **Legal approved** and **Sponsor approved** when you really have them.', 'After publishing, add the **Published link**.'],
     fix: [['You moved a card by mistake', 'Open it with the pencil and set the stage back.']]
   }));
   add('Your PR pages', 'p-cov', 'Coverage & Sentiment', PR, c => ({
     v: 'coverage', p: 'Every time the media writes about us, with the tone: positive, neutral or negative.',
-    fig: [screen('Coverage Log & Sentiment', [{ n: 1, bar: ['+Coverage'] }, { n: 2, bars: [['Positive', 70, '14 of 20', 'g'], ['Neutral', 20, '4 of 20', 'n'], ['Negative', 10, '2 of 20', 'r']] }], ['Adds one story: outlet, headline, date, SBU, pillar and tone.', 'The share of each tone.'])],
+    fig: [screen('Coverage Log & Sentiment', [{ n: 1, bar: ['+Coverage'] }, { n: 2, bars: [['Positive', 70, '14 of 20', 'g'], ['Neutral', 20, '4 of 20', 'n'], ['Negative', 10, '2 of 20', 'r']] }], ['Adds one story: outlet, headline, date, brand, pillar and tone.', 'The share of each tone.'])],
     steps: ['Press **+ Coverage** for each story.', 'Add the link and choose the tone.', 'Log negative stories too. Without them the numbers mean nothing.'], fix: []
   }));
   add('Your PR pages', 'p-crisis', 'Crisis Center', PR, c => ({
@@ -251,7 +251,7 @@
   add('Your PR pages', 'p-award', 'Awards: registry and tracker', PR, c => ({
     v: 'registry', p: 'The **Award Registry** lists awards we could enter. The **Award Tracker** follows each entry we make.',
     fig: [flow([['Registry', 'add the award', 'n'], ['Legal screening', 'must be Cleared', 'a'], ['Tracker', 'add the submission', 'p'], ['Checklist', 'six points', 'p'], ['Submitted', 'before the deadline', 'v'], ['Won or lost', 'record it', 'g']])],
-    steps: ['Registry → **+ Award**: name, awarding body, sector and SBU.', 'Wait until Legal has cleared it.', 'Tracker → **+ Submission**: set the deadline and tick the six points as they are met.', 'Record the result.'],
+    steps: ['Registry → **+ Award**: name, awarding body, sector and brand.', 'Wait until Legal has cleared it.', 'Tracker → **+ Submission**: set the deadline and tick the six points as they are met.', 'Record the result.'],
     know: ['Never claim an award or certificate that was not received.'], fix: []
   }));
 
@@ -291,30 +291,30 @@
   /* ---- month end ---- */
   const MLR_WHEN = 'It opens on the **27th** and is due by the **28th** of the month. If the System Admin extends a month, the page shows the new last day.';
   add('Month end', 'mlr-b', 'Send your Marketing Led Revenue', BR, c => ({
-    v: 'mlr', p: 'You report what marketing earned for each SBU you cover: offline and digital together. ' + MLR_WHEN,
-    fig: [screen('Submit Brand (offline + digital)', [{ n: 1, form: [['SBU total sales (BDT)', '5,00,00,000'], ['Gross profit %', '18'], ['New customers', '12']] }, { n: 2, table: ['Zone sales', 'Average month', 'This month'], rows: [['North', '2,00,00,000', '2,60,00,000'], ['South', '2,20,00,000', '2,40,00,000']] }, { n: 3, table: ['Campaign or offer', 'Expense this month'], rows: [['Winter dealer push', '1,00,000']] }, { n: 4, bar: ['+Submit to your supervisor'] }],
-      ['For each SBU.', 'The zones together must match the total sales. In this sample: 2.6 + 2.4 = 5 crore.', 'What was valid this month is listed for you. Write 0 if nothing was spent.', 'Sends the whole report.']),
+    v: 'mlr', p: 'You report what marketing earned for each brand or SKU you cover: offline and digital together. ' + MLR_WHEN,
+    fig: [screen('Submit Brand (offline + digital)', [{ n: 1, form: [['Brand total sales (BDT)', '5,00,00,000'], ['Gross profit %', '18'], ['New customers', '12']] }, { n: 2, table: ['Zone sales', 'Average month', 'This month'], rows: [['North', '2,00,00,000', '2,60,00,000'], ['South', '2,20,00,000', '2,40,00,000']] }, { n: 3, table: ['Campaign or offer', 'Expense this month'], rows: [['Winter dealer push', '1,00,000']] }, { n: 4, bar: ['+Submit to your supervisor'] }],
+      ['For each brand.', 'The zones together must match the total sales. In this sample: 2.6 + 2.4 = 5 crore.', 'What was valid this month is listed for you. Write 0 if nothing was spent.', 'Sends the whole report.']),
       flow([['You send', 'by the 28th', 'p'], ['Sign-off', 'by your supervisor', 'a'], ['KPI', 'fills in by itself', 'g']])],
     steps: ['From the 27th the form opens by itself when you sign in. Press **Later** to close it; **Submit Brand (offline + digital)** opens it again.', 'Enter total sales and gross profit %.', 'Open **Zone sales** and fill in each zone, or upload a CSV.', 'Write the expense of each campaign and offer.', 'Press **Submit to** your supervisor.'],
-    ex: ['No campaign details this month', ['Tick **Direct entry** for that SBU.', 'Give the Marketing Led Revenue in BDT, an evidence link and a short note.', 'To report from a customer sales table, tick **Recruitment** instead.']],
+    ex: ['No campaign details this month', ['Tick **Direct entry** for that brand.', 'Give the Marketing Led Revenue in BDT, an evidence link and a short note.', 'To report from a customer sales table, tick **Recruitment** instead.']],
     know: ['If the CBDO is your supervisor, the figure counts at once and shows **Waiting to approve**. With another supervisor it counts after approval.', 'Akij Mediplex, Akij Air and ORCA have a shorter form: Mediplex uploads its sales report files; Akij Air and ORCA give the revenue, a link and a note.'],
     fix: [['The zones do not match', 'Add up the zone sales. They must equal the total sales.'], ['A campaign is missing', 'Its dates do not cover this month. Correct them in the Campaign Register.'], ['It was sent back', 'Open the bell → **My reviews**, read the note, correct it and send it again.']]
   }));
   add('Month end', 'mlr-p', 'Send your Marketing Led Revenue', PR, c => ({
-    v: 'mlr', p: 'You report the revenue that PR brought in for each SBU. ' + MLR_WHEN,
-    fig: [screen('Submit PR', [{ n: 1, table: ['SBU', 'Marketing Led Revenue (BDT)', 'Remarks'], rows: [['SBU A', '5,00,000', 'Two dealers after the feature'], ['SBU B', '0', '']] }, { n: 2, bar: ['+Add SBU'] }, { n: 3, form: [['Evidence link', 'https://drive…']] }, { n: 4, bar: ['+Submit to your supervisor'] }],
-      ['One row for each SBU. Write 0 if there was none.', 'Adds a row.', 'One link for the whole report. It is required.', 'Sends the report.']),
+    v: 'mlr', p: 'You report the revenue that PR brought in for each brand. ' + MLR_WHEN,
+    fig: [screen('Submit PR', [{ n: 1, table: ['Brand', 'Marketing Led Revenue (BDT)', 'Remarks'], rows: [['Brand A', '5,00,000', 'Two dealers after the feature'], ['Brand B', '0', '']] }, { n: 2, bar: ['+Add brand'] }, { n: 3, form: [['Evidence link', 'https://drive…']] }, { n: 4, bar: ['+Submit to your supervisor'] }],
+      ['One row for each brand. Write 0 if there was none. For a brand with SKUs give one amount for the brand, or one for each SKU.', 'Adds a row.', 'One link for the whole report. It is required.', 'Sends the report.']),
       flow([['You send', 'by the 28th', 'p'], ['Sign-off', 'by your supervisor', 'a'], ['KPI', 'your PR revenue fills in', 'g']])],
-    steps: ['From the 27th the form opens by itself when you sign in. Press **Later** to close it; **Submit PR** opens it again.', 'Press **Add SBU** for each SBU and type the revenue.', 'Paste one evidence link.', 'Press **Submit to** your supervisor.'],
+    steps: ['From the 27th the form opens by itself when you sign in. Press **Later** to close it; **Submit PR** opens it again.', 'Press **Add brand** for each brand and type the revenue.', 'Paste one evidence link.', 'Press **Submit to** your supervisor.'],
     know: ['Your own KPI counts only the PR revenue, not the Brand revenue.', 'If the CBDO is your supervisor, the figure counts at once and shows **Waiting to approve**. With another supervisor it counts after approval.'],
     fix: [['It was sent back', 'Open the bell → **My reviews**, read the note, correct it and send it again.']]
   }));
   add('Month end', 'mlr-o', 'Marketing Led Revenue', c => !c.reports, c => ({
-    v: 'mlr', p: 'You do not send this report. The Brand Custodians and PR send it for each SBU, and your figure and your target add up by themselves.',
-    fig: [tree([[['Brand report', 'p'], ['PR report', 'v']], [['SBU total = Brand + PR', 'g']], [['Your figure and target: the sum of your SBUs', 'g']]])],
+    v: 'mlr', p: 'You do not send this report. The Brand Custodians and PR send it for each brand, and your figure and your target add up by themselves.',
+    fig: [tree([[['Brand report', 'p'], ['PR report', 'v']], [['Brand total = Brand + PR', 'g']], [['Your figure and target: the sum of your brands', 'g']]])],
     steps: ['Open the page and choose the month.', 'Compare **My Marketing-Led Revenue** with your target.', 'If it looks too low, see under **Who has reported** which report is still missing.'],
-    know: ['Only the Brand and PR teams submit this and have a target of their own. Yours is the Brand targets of your SBUs added up.', 'No SBU on your name? Then you submit your own figure: type the achievement of the Marketing-Led Revenue KPI in **My KPIs**.', 'A figure marked **Waiting to approve** already counts.'].concat(c.k === 'cbdo' ? ['Your own KPIs fill in from the team: My KPIs → **CBDO & team KPI**. They are final when everyone has reported.', 'Reports of your direct reports come to you in the bell → **Sign-off**. Press **View report** before you decide.'] : []),
-    fix: [['An SBU is missing', 'Ask the System Admin which SBUs should be on your name.']]
+    know: ['Only the Brand and PR teams submit this and have a target of their own. Yours is the Brand targets of your brands added up.', 'No brand on your name? Then you submit your own figure: type the achievement of the Marketing-Led Revenue KPI in **My KPIs**.', 'A figure marked **Waiting to approve** already counts.'].concat(c.k === 'cbdo' ? ['Your own KPIs fill in from the team: My KPIs → **CBDO & team KPI**. They are final when everyone has reported.', 'Reports of your direct reports come to you in the bell → **Sign-off**. Press **View report** before you decide.'] : []),
+    fix: [['A brand is missing', 'Ask the System Admin which brands should be on your name.']]
   }));
 
   add('Month end', 'kpi', 'My KPIs', any, c => ({
@@ -323,7 +323,7 @@
       ['Report, look back at your KPI score, and see your MMS score.', 'One card for each KPI.', 'The work behind the result. Dates are optional.', 'You can send it again until the month is locked.']),
       flow([['Submitted', 'by you', 'p'], ['Approved', 'by your supervisor', 'g'], ['Locked', 'month closed', 'n']], 'If your supervisor asks for a revision, correct it and send it again.'),
       stack([['KPI achievement', 60, 'g'], ['Task delivery', 25, 'p'], ['Supervisor assessment', 15, 'v']], 'Your MMS score. Your KPI score is a separate number, shown beside it.')],
-    steps: [].concat(c.reports ? ['First send your **Marketing Led Revenue**.'] : [], ['Open **My KPIs** and check the month at the top.', '**Marketing-Led Revenue** is filled in for you. Type it only if no SBU is on your name.', 'For each other KPI write the achievement and add a row for each activity with a link.', 'Fill in the plan for the next 3 months where a month has no target.', 'Press **Submit KPI report**.', 'In **Previous KPIs** see your **KPI score** of each month and press **Download my KPIs (Excel)**.']),
+    steps: [].concat(c.reports ? ['First send your **Marketing Led Revenue**.'] : [], ['Open **My KPIs** and check the month at the top.', '**Marketing-Led Revenue** is filled in for you. Type it only if no brand is on your name.', 'For each other KPI write the achievement and add a row for each activity with a link.', 'Fill in the plan for the next 3 months where a month has no target.', 'Press **Submit KPI report**.', 'In **Previous KPIs** see your **KPI score** of each month and press **Download my KPIs (Excel)**.']),
     know: ['KPI score: achievement ÷ target, never above 100%, × weight, added up over your KPIs. A KPI you do not report counts as 0.'],
     fix: [['“No KPIs set for you yet”', 'Ask the System Admin to add them.'], ['Your score is marked provisional', 'One part cannot be measured yet, for example your supervisor has not rated you.']]
   }));
@@ -373,12 +373,12 @@
     return { p: 'Questions that fit what you do.', look: 'Questions to try',
       fig: (t ? [screen('Ask MAYA', [{ bar: t.ask }])] : []).concat(grid(['Try this', 'What you get'], [].concat(
         who ? [['“Team performance”  ·  “who needs attention”', 'How each team and person is doing'], ['“Activities without evidence this week”', 'A list, with **Ask for evidence** beside each']] : [],
-        c.all ? [['“Highest ROMI SBU in November”  ·  “compare SBU A with SBU B”', 'Figures from the monthly reports']] : [],
+        c.all ? [['“Highest ROMI brand in November”  ·  “compare brand A with brand B”', 'Figures from the monthly reports']] : [],
         c.boss ? [['“My sign-offs”  ·  “KPI approvals”', 'What waits for your decision'], ['“Rate Nila 4 4 5 3 4”', 'The five-point rating of a team member']] : [],
         BR(c) ? [['“Fill my report from this”', 'Attach your sales sheet: total sales, gross profit % and new customers go into your draft'], ['“Check this against the reports”', 'Compares your sheet with what was sent']] : [],
         [['“Add this to my calendar”', 'Attach a plan with activities and dates. You see the list before anything is added'], ['“Total by month”  ·  “top 5”', 'Attach an Excel, CSV, Word, PDF or image and ask about it'], ['“My alerts”  ·  “stop the morning brief”', 'Choose which reminders you get in the bell → MAYA']]))),
       steps: ['Press 📎 or drop a file on the chat, then ask your question.', 'For a Google Sheet, share it as “Anyone with the link” and paste the link.'],
-      know: ['A file you attach stays on your computer.', 'General questions are looked up on Wikipedia. Names, SBUs and your work are never sent there.', 'MAYA can be wrong. Check a figure on its page before you use it in a report.'], fix: [] };
+      know: ['A file you attach stays on your computer.', 'General questions are looked up on Wikipedia. Names, brands and your work are never sent there.', 'MAYA can be wrong. Check a figure on its page before you use it in a report.'], fix: [] };
   });
 
   /* ---- the rest ---- */

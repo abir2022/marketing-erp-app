@@ -1,6 +1,7 @@
 /* Brand registers: Demarcation Register, Campaign Register, Commission / Trade Offer / Offer register.
    Everything the Marketing Led Revenue form needs comes from here; the employee only enters expenses there.
-   IDs and "registered by" are written by the database (mock_mlr.js here). A person sees only the SBUs they cover. */
+   IDs and "registered by" are written by the database (mock_mlr.js here). A person sees only the brands they cover.
+   Registers belong to the brand; its SKUs use them. A campaign or offer covers the whole brand, or names one SKU. */
 (function () {
   if (!window.MLR || typeof VIEWS === 'undefined') return;
   const M = window.MLR;
@@ -22,12 +23,20 @@
   /* ---------- which brands this person may use ---------- */
   function mySbus() {
     if (!on()) return [];
-    const list = M.sbus.map(s => s.sbu).filter(canEdit);
+    /* SKUs use their brand's registers; one that was a brand before keeps what it registered itself */
+    const list = M.sbus.filter(s => !s.parent || ownRegs(s.sbu)).map(s => s.sbu).filter(canEdit);
     return list.sort((a, b) => ((M.sbus.find(s => s.sbu === a) || {}).sort || 0) - ((M.sbus.find(s => s.sbu === b) || {}).sort || 0));
   }
   /* who may use a brand's registers: its Brand Custodians, the approver of those custodians, and the System Admin. Nobody else. */
-  const canEdit = sbu => on() && (cloud.me.role === 'admin' || M.cover.some(c => c.sbu === sbu && (c.enroll === cloud.me.enroll || ((M.approverOf(c.enroll) || {}).enroll === cloud.me.enroll))));
-  const sbuName = s => { const x = M.sbus.find(o => o.sbu === s); return x ? x.label : s; };
+  const parentOf = sbu => (M.sbus.find(s => s.sbu === sbu) || {}).parent || '';
+  const skusOf = sbu => M.sbus.filter(s => s.parent === sbu && s.active !== false);
+  const ownRegs = sbu => R.demarc.concat(R.camps, R.offers).some(x => x.sbu === sbu);
+  /* the brand whose demarcation this brand or SKU reports with */
+  const regOf = sbu => { const p = parentOf(sbu); return p && !nodes(sbu).length ? p : sbu; };
+  /* does a campaign or offer belong in the report of this brand or SKU? */
+  const runsFor = (rec, sbu) => (rec.sbu === sbu || (!!parentOf(sbu) && rec.sbu === parentOf(sbu))) && (!rec.sku || rec.sku === sbu);
+  const canEdit = sbu => on() && (cloud.me.role === 'admin' || M.cover.some(c => (c.sbu === sbu || parentOf(c.sbu) === sbu || (!!parentOf(sbu) && c.sbu === parentOf(sbu))) && (c.enroll === cloud.me.enroll || ((M.approverOf(c.enroll) || {}).enroll === cloud.me.enroll))));
+  const sbuName = s => M.labelOf ? M.labelOf(s) : s;
   function curSbu() { const l = mySbus(); if (!l.length) return ''; if (l.indexOf(R.cur) === -1) R.cur = l[0]; return R.cur; }
 
   /* ---------- loading ---------- */
@@ -42,9 +51,10 @@
     R.reports = (rp && rp.data) || [];
     R.loaded = true;
   }
-  function spentBefore(id, month) {
+  /* what was reported on an item before this month; for a report also what the brand's other SKUs reported this month */
+  function spentBefore(id, month, sbu) {
     let t = 0;
-    (R.reports || []).forEach(r => { if (r.status === 'rejected' || (month && r.month >= month)) return; (r.lines || []).forEach(l => { if (l.reg === id) t += num(l.spend); }); });
+    (R.reports || []).forEach(r => { if (r.status === 'rejected' || (month && (r.month > month || (r.month === month && (!sbu || r.sbu === sbu))))) return; (r.lines || []).forEach(l => { if (l.reg === id) t += num(l.spend); }); });
     return t;
   }
   function ensureLoaded(viewName) {
@@ -138,26 +148,29 @@
   function validIn(rec, month) { return rec.status !== 'draft' && rec.status !== 'closed' && rec.start_date && rec.end_date && rec.start_date <= mEnd(month) && rec.end_date >= mStart(month); }
   /* An activity that runs in every zone cannot tell zones apart: its cost counts, but it does not mark any zone as active */
   const zoneKey = rec => { const z = zonesOf(rec); return z.length && z.length >= leaves(rec.sbu).length ? { zones: '', all: true } : { zones: z.join(';'), all: false }; };
-  R.hasDemarc = hasDemarc;
+  R.hasDemarc = sbu => hasDemarc(regOf(sbu));
   /* The unit the form compares: the lowest level of the brand's demarcation (ACCL: territory; a brand with zones: zone) */
   const PLURAL = { zone: 'zones', region: 'regions', area: 'areas', territory: 'territories' };
   R.unit = function (sbu) {
-    const have = {}; (R.demarc || []).forEach(n => { if (n.sbu === sbu) have[n.level] = 1; });
+    const have = {}, base = regOf(sbu); (R.demarc || []).forEach(n => { if (n.sbu === base) have[n.level] = 1; });
     const one = ['territory', 'area', 'region', 'zone'].find(l => have[l]) || 'zone';
     return { one, many: PLURAL[one] };
   };
   R.linesFor = function (sbu, month) {
-    const out = [];
-    R.camps.filter(c => c.sbu === sbu && validIn(c, month)).forEach(c => out.push({ activity: c.name, kind: c.kind || 'Campaign', channel: c.channel || 'Other', spend: '', effort: '', months: '1', revenue: '', how: '', evidence: '',
-      zones: zoneKey(c).zones, ref: c.id, reg: c.id, note: c.id + ' · ' + c.activity_type + ' · ' + c.start_date + ' to ' + c.end_date + (zoneKey(c).all ? ' · runs in every zone (does not separate zones)' : ''), budget: totalOf(c), spentBefore: spentBefore(c.id, month) }));
-    R.offers.filter(c => c.sbu === sbu && validIn(c, month)).forEach(c => out.push({ activity: c.name, kind: 'Trade promotion', channel: 'Trade promotion', spend: '', effort: '', months: '1', revenue: '', how: '', evidence: '',
-      zones: zoneKey(c).zones, ref: c.id, reg: c.id, note: c.id + ' · ' + c.kind + ' · ' + c.start_date + ' to ' + c.end_date + (zoneKey(c).all ? ' · runs in every zone (does not separate zones)' : ''), budget: totalOf(c), spentBefore: spentBefore(c.id, month) }));
+    const out = [], base = regOf(sbu);
+    /* zones only when the item is budgeted on the demarcation this report uses */
+    const zk = c => c.sbu === base ? zoneKey(c) : { zones: '', all: false };
+    const share = c => !c.sku && parentOf(sbu) ? ' · whole brand: enter only the share of ' + (M.sbus.find(s => s.sbu === sbu) || {}).label : '';
+    R.camps.filter(c => runsFor(c, sbu) && validIn(c, month)).forEach(c => out.push({ activity: c.name, kind: c.kind || 'Campaign', channel: c.channel || 'Other', spend: '', effort: '', months: '1', revenue: '', how: '', evidence: '',
+      zones: zk(c).zones, ref: c.id, reg: c.id, note: c.id + ' · ' + c.activity_type + ' · ' + c.start_date + ' to ' + c.end_date + (zk(c).all ? ' · runs in every zone (does not separate zones)' : '') + share(c), budget: totalOf(c), spentBefore: spentBefore(c.id, month, sbu) }));
+    R.offers.filter(c => runsFor(c, sbu) && validIn(c, month)).forEach(c => out.push({ activity: c.name, kind: 'Trade promotion', channel: 'Trade promotion', spend: '', effort: '', months: '1', revenue: '', how: '', evidence: '',
+      zones: zk(c).zones, ref: c.id, reg: c.id, note: c.id + ' · ' + c.kind + ' · ' + c.start_date + ' to ' + c.end_date + (zk(c).all ? ' · runs in every zone (does not separate zones)' : '') + share(c), budget: totalOf(c), spentBefore: spentBefore(c.id, month, sbu) }));
     return out;
   };
   R.zoneRows = function (sbu, month) {
-    const terr = sbu === 'ACCL' && window.ACCL_DATA && window.ACCL_DATA.terr ? window.ACCL_DATA.terr[month] || null : null;
-    return leaves(sbu).map(l => {
-      const nm = leafName(sbu, l), hit = terr ? (terr[l.name] || terr[nm]) : null;
+    const base = regOf(sbu), terr = sbu === 'ACCL' && window.ACCL_DATA && window.ACCL_DATA.terr ? window.ACCL_DATA.terr[month] || null : null;
+    return leaves(base).map(l => {
+      const nm = leafName(base, l), hit = terr ? (terr[l.name] || terr[nm]) : null;
       return { zone: nm, base: hit ? hit[0] : '', actual: hit ? hit[1] : '', active: false };
     });
   };
@@ -165,7 +178,7 @@
   const CODE_PREFIX = sbu => /mediplex/i.test(sbu) ? 'MPX' : String(sbu).replace(/[^A-Za-z]/g, '').slice(0, 4).toUpperCase();
   const codeOf = rec => CODE_PREFIX(rec.sbu) + '-' + String(rec.id).slice(-7);
   const plain = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  R.codes = sbu => R.camps ? R.camps.filter(c => c.sbu === sbu).map(codeOf) : [];
+  R.codes = sbu => R.camps ? R.camps.filter(c => runsFor(c, sbu)).map(codeOf) : [];
   /* campaign name for a code on a bill; '' when the MMS never made that code; null while the register is not loaded */
   R.codeName = code => !R.loaded ? null : ((R.camps.find(c => plain(codeOf(c)) === plain(code)) || {}).name || '');
   R.budgetInfo = function (id, month) {
@@ -273,7 +286,7 @@
       <div style="max-height:260px;overflow:auto;border:1px solid var(--line,#e5e7eb);border-radius:8px"><table class="data-table"><tbody>${rows}</tbody></table></div></div>`;
   }
   function recForm(kind, rec) {
-    const sbu = curSbu(), isCamp = kind === 'camp', o = rec || {};
+    const sbu = curSbu(), isCamp = kind === 'camp', o = rec || {}, skus = skusOf(sbu);
     if (!hasDemarc(sbu)) { toast('Set up the Demarcation Register for this brand first.', 'warning'); return; }
     const f = (label, ctl, full) => `<div class="field"${full ? ' style="grid-column:1/-1"' : ''}><label>${label}</label>${ctl}</div>`;
     const sel = (name, list, cur, ph) => `<select name="${name}"><option value="">${esc(ph)}</option>${list.map(x => `<option value="${esc(x.v)}"${x.v === cur ? ' selected' : ''}>${esc(x.l)}</option>`).join('')}</select>`;
@@ -285,6 +298,7 @@
         <button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon('close', 18)}</button></div>
       <form id="regForm" novalidate><div class="modal-body" style="overflow:auto;max-height:calc(92vh - 150px)"><div class="form-grid">
         ${f('Name *', `<input type="text" name="name" maxlength="140" value="${esc(o.name || '')}">`, true)}
+        ${skus.length || o.sku ? f('For', sel('sku', skus.concat(o.sku && !skus.some(s => s.sbu === o.sku) ? [{ sbu: o.sku, label: o.sku }] : []).map(s => ({ v: s.sbu, l: 'Only ' + s.label })), o.sku || '', 'The whole brand')) : ''}
         ${isCamp ? f('Type of activity *', sel('activity_type', TYPES.map(x => ({ v: x, l: x })), o.activity_type, 'Choose…')) : f('Kind *', sel('kind', OFFER_KINDS.map(x => ({ v: x, l: x })), o.kind, 'Choose…'))}
         ${f('Status', sel('status', statusList, o.status || 'active', ''))}
         ${f('Start date *', `<input type="date" name="start_date" value="${esc(o.start_date || '')}">`)}
@@ -325,6 +339,7 @@
       const row = isCamp ? { name: v('name').trim(), activity_type: v('activity_type'), channel: TYPE_CHANNEL[v('activity_type')] || 'Other', kind: v('activity_type') === 'OOH' ? 'Brand asset / launch' : 'Campaign',
           status: v('status') || 'active', start_date: v('start_date'), end_date: v('end_date'), kpi: v('kpi'), readout: !!form.elements.namedItem('readout').checked, notes: v('notes').trim(), budgets }
         : { name: v('name').trim(), kind: v('kind'), terms: v('terms').trim(), status: v('status') || 'active', start_date: v('start_date'), end_date: v('end_date'), notes: v('notes').trim(), budgets };
+      if (form.elements.namedItem('sku')) row.sku = v('sku') || null;
       const t = isCamp ? 'mlr_campaigns' : 'mlr_offers';
       const res = rec ? await cloud.sb.from(t).update(row).eq('id', rec.id) : await cloud.sb.from(t).insert([Object.assign({ sbu }, row)]);
       if (res.error) { toast(emsg(res.error), 'danger'); return; }
@@ -339,13 +354,13 @@
     const sbu = curSbu(), edit = canEdit(sbu), month = M.reportMonthIso ? M.reportMonthIso() : '';
     const all = (isCamp ? R.camps : R.offers).filter(r => r.sbu === sbu);
     const q = (F(view + '.q') || '').toLowerCase(), f1 = F(view + '.t'), f2 = F(view + '.s');
-    const list = all.filter(r => (!f1 || (isCamp ? r.activity_type : r.kind) === f1) && (!f2 || r.status === f2) && (!q || [r.id, r.name, isCamp ? codeOf(r) : '', r.notes, r.kpi, r.terms].join(' ').toLowerCase().indexOf(q) !== -1))
+    const list = all.filter(r => (!f1 || (isCamp ? r.activity_type : r.kind) === f1) && (!f2 || r.status === f2) && (!q || [r.id, r.name, r.sku || '', isCamp ? codeOf(r) : '', r.notes, r.kpi, r.terms].join(' ').toLowerCase().indexOf(q) !== -1))
       .sort((a, b) => String(b.start_date).localeCompare(String(a.start_date)));
     const today = new Date().toISOString().slice(0, 10);
     const rows = list.map(r => {
       const st = isCamp ? CAMPAIGN_STATUS[r.status] || { label: r.status, tone: 'neutral' } : { label: STATUS_OFFER[r.status] || r.status, tone: r.status === 'active' ? 'success' : 'neutral' };
       const where = (r.budgets || []).filter(b => num(b.amount) > 0).map(b => { const n = byId(sbu, b.demarc_id); return n ? `${esc(n.name)} <span class="muted">${fmt(b.amount)}</span>` : ''; }).join(' · ');
-      return `<tr><td>${idCell(r.id)}</td><td><div class="cell-title">${esc(r.name)}</div>${isCamp ? `<div class="cell-sub"><b>Code: ${esc(codeOf(r))}</b></div>` : ''}${r.notes ? `<div class="cell-sub">${esc(truncate(r.notes, 70))}</div>` : ''}${!isCamp && r.terms ? `<div class="cell-sub">${esc(r.terms)}</div>` : ''}</td>
+      return `<tr><td>${idCell(r.id)}</td><td><div class="cell-title">${esc(r.name)}</div>${isCamp ? `<div class="cell-sub"><b>Code: ${esc(codeOf(r))}</b></div>` : ''}${r.sku ? `<div class="cell-sub">Only for ${esc((M.sbus.find(s => s.sbu === r.sku) || { label: r.sku }).label)}</div>` : skusOf(sbu).length ? '<div class="cell-sub">Whole brand</div>' : ''}${r.notes ? `<div class="cell-sub">${esc(truncate(r.notes, 70))}</div>` : ''}${!isCamp && r.terms ? `<div class="cell-sub">${esc(r.terms)}</div>` : ''}</td>
         <td>${badge(isCamp ? r.activity_type : r.kind, 'info')}</td><td class="small">${where || '—'}</td><td class="right nowrap">${fmt(totalOf(r))}</td>
         <td class="small nowrap">${esc(fmtDate(r.start_date))} → ${esc(fmtDate(r.end_date))}${r.start_date <= today && r.end_date >= today ? ' ' + badge('running', 'success') : ''}</td>
         ${isCamp ? `<td class="small">${esc(r.kpi || '—')}</td>` : ''}<td>${badge(st.label, st.tone)}</td><td>${by(r)}</td>
@@ -405,7 +420,7 @@
   VIEWS.demarc = { title: 'Demarcation Register', render: renderDemarc };
   VIEWS.campaigns = { title: 'Campaign Register', render: () => recPage('camp') };
   VIEWS.offers = { title: 'Commission / Trade Offer / Offer', render: () => recPage('offer') };
-  FN_SECTIONS.brand = [['brands', 'SBUs & Brands', 'building'], ['gateway', 'Brand Custodian Gateway', 'shield'], ['demarc', 'Demarcation Register', 'target'], ['campaigns', 'Campaign Register', 'send'], ['offers', 'Commission / Trade Offer / Offer', 'flag']];
+  FN_SECTIONS.brand = [['brands', 'Brands & SKUs', 'building'], ['gateway', 'Brand Custodian Gateway', 'shield'], ['demarc', 'Demarcation Register', 'target'], ['campaigns', 'Campaign Register', 'send'], ['offers', 'Commission / Trade Offer / Offer', 'flag']];
   if (typeof buildNav === 'function') try { buildNav(); } catch (e) { /* later */ }
 
   document.addEventListener('click', e => {
