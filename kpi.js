@@ -89,10 +89,18 @@
       const r = await cloud.sb.rpc('kpi_revenue_view', { p_month: month + '-01' });
       if (r.error || !r.data) return null;
       const v = r.data, f = x => x == null ? '' : M.fmt(x);
+      v.raw = { ach: v.ach, target: v.target };   /* unrounded, for the score */
       v.uom = uom; v.target = f(v.target); v.ach = f(v.ach); v.waiting = f(v.waiting); v.unapproved = f(v.unapproved); v.note = v.note || '';
       v.parts = (v.parts || []).map(p => Object.assign(p, { target: f(p.target), ach: f(p.ach) }));
       v.review = (v.review || []).map(p => Object.assign(p, { target: f(p.target), ach: f(p.ach) }));
       return v.type === 'own' && !v.review.length ? null : v;
+    },
+    /* CRM's Customer Acquisition: the sum of the Brand team's figures (null: not a CRM person, or not set up yet) */
+    async acq(month) {
+      const r = await cloud.sb.rpc('kpi_acq_view', { p_month: month + '-01' }).then(x => x, () => null), v = r && !r.error ? r.data : null;
+      if (!v) return null;
+      const f = x => x == null ? '' : M.fmt(x);
+      return Object.assign(v, { raw: { ach: v.ach, target: v.target }, target: f(v.target), ach: f(v.ach), parts: (v.parts || []).map(p => Object.assign(p, { target: f(p.target), ach: f(p.ach) })) });
     },
     /* people whose revenue KPI fills in from Marketing Led Revenue, per open month: 'enroll|month' -> crore sent but not approved yet */
     async waits(months) {
@@ -105,12 +113,12 @@
       const me = cloud.me.enroll, defs = await M.defs(me);
       if (!defs.length) throw new Error('No KPIs are set for your Enroll ID (' + me + ') in the KPI list.');
       const revDef = defs.find(d => d.is_revenue);
-      const [tg, saved, rev] = await Promise.all([M.targets(me), M.reports(me, month), revDef ? M.rev(month, revDef.uom) : null]);
+      const [tg, saved, rev, acq] = await Promise.all([M.targets(me), M.reports(me, month), revDef ? M.rev(month, revDef.uom) : null, cloud.me.function_key === 'crm' ? M.acq(month) : null]);
       const next = [1, 2, 3].map(n => { const k = M.add(month, n); return { key: k, label: M.label(k) }; });
       const by = {}; saved.forEach(r => { by[r.code] = r; });
       return { emp: defs[0].emp_name, enroll: me, func: defs[0].wing, month: { key: month, label: M.label(month) }, next,
         kpis: defs.map(d => {
-          const t = tg[me + '|' + d.code] || {}, r = by[d.code], rv = rev && revDef && d.code === revDef.code ? rev : null, auto = rv && (rv.type === 'copy' || rv.type === 'sum');
+          const t = tg[me + '|' + d.code] || {}, r = by[d.code], rv = rev && revDef && d.code === revDef.code ? rev : acq && d.code === acq.code ? acq : null, auto = rv && (rv.type === 'copy' || rv.type === 'sum');
           if (rv) rv.acts = auto && r ? (Array.isArray(r.acts) ? r.acts : []).map(a => ({ act: a.act || '', date: M.dateLabel(a), evid: a.evid || '' })) : [];
           const s = r ? { ach: M.show(r.achievement, d.uom), p: [M.show(r.plan1, d.uom), M.show(r.plan2, d.uom), M.show(r.plan3, d.uom)],
             acts: (Array.isArray(r.acts) ? r.acts : []).map((a, i) => ({ n: i + 1, adate: a.adate || '', edate: a.edate || '', act: a.act || '', evid: a.evid || '' })) } : {};
@@ -724,21 +732,60 @@
       <div class="kpim-meta">UoM: <b>${esc(k.uom || '—')}</b>${k.wt !== '' ? ' · Weight: ' + esc(pctTxt(k.wt)) : ''}</div>
       <div class="kpim-pills"><span class="kpim-pill">Target ${esc(d.month.label)}: <b>${k.target !== '' ? esc(k.target) + u : 'not set'}</b></span>
         <span class="kpim-pill${v.ach !== '' ? ' wt' : ' dim'}">Achievement: <b>${v.ach !== '' ? esc(v.ach) + u + (pct ? ' (' + esc(pct) + ')' : '') : 'nothing to count yet'}</b></span>
-        ${v.unapproved !== '' ? badge('Waiting to approve' + (v.unapproved !== v.ach ? ': ' + v.unapproved + u : ''), 'warning') : ''}
+        ${scorePill(k)}${v.unapproved !== '' ? badge('Waiting to approve' + (v.unapproved !== v.ach ? ': ' + v.unapproved + u : ''), 'warning') : ''}
         ${v.waiting !== '' ? `<span class="kpim-pill">Not counted yet, waiting to approve: <b>${esc(v.waiting) + u}</b></span>` : ''}</div>
       <div class="callout kpim-auto">${icon('sparkle', 16)}<div>This KPI is ${esc(v.desc)}. You do not type it here.${v.unapproved !== '' ? ' It already counts; the CBDO’s approval is still open.' : ''}${v.waiting !== '' ? ' The waiting amount counts as soon as ' + (v.approvers ? '<b>' + esc(v.approvers) + '</b> approves it' : 'it is approved') + '.' : ''}
         <div class="mt-8"><button type="button" class="btn sm" data-action="kpim-open" data-view="mlr">Open Marketing Led Revenue</button></div></div></div>
       <div class="table-wrap flat"><table class="data-table"><thead><tr><th>Brand</th><th>Sent by</th><th>Status</th><th class="num">Counted (${esc(k.uom || '')})</th></tr></thead><tbody>
         ${v.parts.map(p => `<tr><td>${esc(p.sbu)}</td><td>${esc(p.who || '—')}</td><td>${st(p)}</td><td class="num">${p.submitted ? esc(p.ach) : '—'}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
+  /* CRM's Customer Acquisition, added up from the Brand team */
+  function acqCard(k, d) {
+    const v = k.rev, u = unitTxt(k.uom), got = v.parts.filter(p => p.submitted).length;
+    const st = p => !p.submitted ? badge('Not submitted yet', 'neutral') : p.status === 'approved' || p.status === 'locked' ? badge('Approved', 'success') : p.status === 'revision' ? badge('Sent back', 'danger') : badge('Submitted', 'info');
+    return `<div class="card kpim-card" data-code="${esc(k.code)}">
+      <div class="kpim-h"><h3>${esc(k.code)} — ${esc(k.name)}</h3>${badge('Fills in by itself', 'info')}</div>
+      <div class="kpim-meta">UoM: <b>${esc(k.uom || '—')}</b>${k.wt !== '' ? ' · Weight: ' + esc(pctTxt(k.wt)) : ''}</div>
+      <div class="kpim-pills"><span class="kpim-pill">Your target ${esc(d.month.label)}: <b>${k.target !== '' ? esc(k.target) + u : 'not set'}</b></span>
+        <span class="kpim-pill${v.ach !== '' ? ' wt' : ' dim'}">Achievement: <b>${v.ach !== '' ? esc(v.ach) + u : 'nothing submitted yet'}</b></span>${scorePill(k)}</div>
+      <div class="callout kpim-auto">${icon('sparkle', 16)}<div>This KPI is the sum of the Brand team’s Customer Acquisition. You do not type it here: it updates as soon as a brand figure is submitted or corrected. <b>${got} of ${v.parts.length}</b> have submitted.</div></div>
+      <div class="table-wrap flat"><table class="data-table"><thead><tr><th>Brand team member</th><th>Status</th><th class="num">Target</th><th class="num">Achievement</th></tr></thead><tbody>
+        ${v.parts.map(p => `<tr><td>${esc(p.who)}</td><td>${st(p)}</td><td class="num">${p.target === '' ? '—' : esc(p.target)}</td><td class="num">${p.submitted ? esc(p.ach) : '—'}</td></tr>`).join('')}
+        <tr><td colspan="3"><b>Total</b></td><td class="num"><b>${v.ach === '' ? '—' : esc(v.ach)}</b></td></tr></tbody></table></div></div>`;
+  }
+  /* ---------- the score while typing: achievement ÷ target (at most 100%) × weight, as on every score page ---------- */
+  function scoreNow(k, typed) {
+    const v = k.rev, auto = v && (v.type === 'copy' || v.type === 'sum'), wt = +k.wt || 0, target = auto ? (v.raw ? v.raw.target : v.target) : k.tval;
+    const err = [], ach = auto ? (v.raw ? v.raw.ach : v.ach) : M.read(typed, k.uom, '', err), has = !err.length && ach != null && ach !== '';
+    const p = has ? window.KPISCORE.calc.achOf(k.dir, target, ach) : null;
+    return { wt, has, bad: err.length > 0, noTarget: target == null || target === '', p, score: p == null ? 0 : p * wt };
+  }
+  function typedOf(k) { const dr = K.draft && K.draft[k.code], v = k.rev; return dr && !(v && v.type === 'src' && v.locked) ? dr.ach : (k.saved || {}).ach; }
+  function scoreTxt(k) {
+    const s = scoreNow(k, typedOf(k)), of = ' of ' + esc(pctTxt(s.wt));
+    return s.bad ? 'KPI score: <b>enter a number</b>' : !s.has ? 'KPI score: <b>—</b>' + of : s.p == null ? 'KPI score: <b>' + (s.noTarget ? 'no target set' : 'cannot be worked out') + '</b>' : 'KPI score: <b>' + esc(pctTxt(s.score)) + '</b>' + of + ' <small>(' + esc(pctTxt(s.p)) + ' achieved)</small>';
+  }
+  const scorePill = k => k.wt === '' || !window.KPISCORE ? '' : `<span class="kpim-pill kpim-sc" data-kpim-score="${esc(k.code)}">${scoreTxt(k)}</span>`;
+  function totalTxt(d) {
+    if (!window.KPISCORE) return d.kpis.length + ' KPIs for ' + esc(d.month.label);
+    const l = d.kpis.map(k => scoreNow(k, typedOf(k))), sum = f => l.reduce((a, s) => a + f(s), 0), n = l.filter(s => s.has).length;
+    return `<span class="kpim-total">Total KPI score <b>${n ? esc(pctTxt(sum(s => s.score))) : '—'}</b> of ${esc(pctTxt(sum(s => s.wt)))}</span><small>${n} of ${d.kpis.length} KPIs filled in · ${esc(d.month.label)}</small>`;
+  }
+  /* only the figures change, so the cursor stays where it is */
+  function liveScore() {
+    if (!K.data) return;
+    $$('[data-kpim-score]').forEach(el => { const k = K.data.kpis.find(x => x.code === el.dataset.kpimScore); if (k) el.innerHTML = scoreTxt(k); });
+    const t = document.getElementById('kpimTotal'); if (t) t.innerHTML = totalTxt(K.data);
+  }
   function autoCard(k, d, dr) {
+    if (k.rev.acq) return acqCard(k, d);
     if (k.rev.mlr) return mlrCard(k, d);
     const v = k.rev, s = k.saved || {}, auto = v.type !== 'src', u = unitTxt(k.uom);
     let h = `<div class="card kpim-card" data-code="${esc(k.code)}">
       <div class="kpim-h"><h3>${esc(k.code)} — ${esc(k.name)}</h3>${badge(auto ? 'Filled automatically' : 'Locked', auto ? 'info' : 'neutral')}</div>
       <div class="kpim-meta">UoM: <b>${esc(k.uom || '—')}</b>${k.wt !== '' ? ' · Weight: ' + esc(pctTxt(k.wt)) : ''}</div>
       <div class="kpim-pills"><span class="kpim-pill">Target ${esc(d.month.label)}: <b>${k.target !== '' ? esc(k.target) + u : 'not set'}</b></span>
-        <span class="kpim-pill dim">Achievement: <b>${auto ? (v.ach !== '' ? esc(v.ach) + u : 'nothing entered yet') : (s.ach ? esc(s.ach) + u : '—')}</b></span></div>`;
+        <span class="kpim-pill dim">Achievement: <b>${auto ? (v.ach !== '' ? esc(v.ach) + u : 'nothing entered yet') : (s.ach ? esc(s.ach) + u : '—')}</b></span>${scorePill(k)}</div>`;
     if (auto) {
       h += `<div class="callout kpim-auto">${icon('sparkle', 16)}<div>Filled automatically – ${esc(v.desc)}. You do not need to enter this KPI: it updates as soon as the brand figures change.</div></div>
         <div class="table-wrap flat"><table class="data-table kpim-sbt"><thead><tr><th>Brand</th><th>Entered by</th><th class="num">Target</th><th class="num">Achievement</th></tr></thead><tbody>
@@ -770,7 +817,7 @@
         ${k.tdef ? `<p><b>Target:</b> ${esc(k.tdef)}</p>` : ''}${k.desc ? `<p><b>Description:</b> ${esc(k.desc)}</p>` : ''}
         ${k.measure ? `<p><b>How it is measured:</b> ${esc(k.measure)}</p>` : ''}${k.evreq ? `<p><b>Evidence required:</b> ${esc(k.evreq)}</p>` : ''}</details>
       <div class="kpim-sec">Achievement – ${esc(d.month.label)}</div>
-      <div class="kpim-ach"><input class="input" data-f="ach" inputmode="decimal" value="${esc(ach)}"${isPct(k.uom) ? ' placeholder="e.g. 10 or 10% (not 0.1)"' : ''} aria-label="Achievement">${unit}</div>
+      <div class="kpim-line"><div class="kpim-ach"><input class="input" data-f="ach" inputmode="decimal" value="${esc(ach)}"${isPct(k.uom) ? ' placeholder="e.g. 10 or 10% (not 0.1)"' : ''} aria-label="Achievement">${unit}</div>${scorePill(k)}</div>
       <div class="kpim-sec">Activities &amp; evidence – ${esc(d.month.label)}</div>
       <p class="kpim-note">Add a row per activity, each with an evidence link. Dates: start + end for work over several days, start only for one day, both blank when it ran across the whole month. One row with one evidence file can cover a month's result.</p>
       ${actsTable(k.code, rows)}
@@ -857,7 +904,7 @@
         <span class="kpim-muted">Reporting month: <b>${esc(d.month.label)}</b> · ${d.kpis.length} KPIs · fill what applies this month; leave the rest blank.</span></div>
       ${monthClosed(K.month) ? `<div class="callout kpim-err">${icon('alert', 18)}<div><b>${esc(d.month.label)} has ended, so its KPIs are locked.</b> You can read this report but not change it. Ask the System Admin if a figure needs to change.</div></div>` : ''}
       <form id="kpimForm" onsubmit="return false"><fieldset${monthClosed(K.month) ? ' disabled' : ''} style="border:0;padding:0;margin:0;min-width:0">${d.kpis.map((k, i) => kpiCard(k, d, i)).join('')}</fieldset></form>
-      <div class="kpim-bar"><span class="kpim-muted">${d.kpis.length} KPIs for ${esc(d.month.label)}</span>
+      <div class="kpim-bar"><div id="kpimTotal" class="kpim-tot" aria-live="polite">${totalTxt(d)}</div>
         <button type="button" class="btn primary" data-action="kpim-save"${K.saving || monthClosed(K.month) ? ' disabled' : ''}>${icon('send', 15)}<span>${K.saving ? 'Saving…' : 'Submit KPI report'}</span></button></div>`;
   }
   function renum(tb) { $$('tr', tb).forEach((r, i) => { r.cells[0].firstChild.textContent = i + 1; }); }
@@ -1320,6 +1367,7 @@
     .kpim-n{width:52px;text-align:center}.kpim-n span{display:block;font-size:12px;color:var(--text-2)}.kpim-del{border:0;background:none;color:var(--danger);font-size:16px;cursor:pointer;line-height:1}
     .kpim-det{font-size:13px;margin:6px 0 4px}.kpim-det summary{cursor:pointer;font-weight:600;color:var(--primary)}.kpim-det p{margin:6px 0}
     .kpim-auto{margin:8px 0}.kpim-bad{outline:2px solid var(--danger)!important;background:var(--danger-soft)!important}
+    .kpim-line{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.kpim-line .kpim-ach{flex:1 1 220px}.kpim-pill.kpim-sc{background:var(--success-soft)}.kpim-sc small{color:var(--text-2)}.kpim-tot{line-height:1.35}.kpim-tot small{display:block;color:var(--text-2)}.kpim-total b{font-size:18px}@media(max-width:600px){#view .kpim-bar:has(.kpim-tot){flex-wrap:wrap;gap:8px}.kpim-tot{flex:1 1 100%}}
     .kpim-bar{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 104px 12px 16px;margin-top:8px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
     .kpim-who{margin-bottom:14px}.kpim-err,.kpim-ok{margin-bottom:14px}.kpim-err{border-color:var(--danger);background:var(--danger-soft)}.kpim-ok{border-color:var(--success);background:var(--success-soft)}
     .kpim-wait{display:flex;align-items:center;gap:10px;color:var(--text-2)}.kpim-spin{width:16px;height:16px;border:2px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:kpimspin .8s linear infinite}
@@ -1826,13 +1874,13 @@
   document.addEventListener('input', e => {
     if (e.target && e.target.dataset && e.target.dataset.tg) { const x = e.target, p = x.dataset.tg.split('|'), k = K.set.data.list.find(q => q.enroll === p[0] && q.code === p[1]); K.tg.edits[x.dataset.tg] = x.value; x.classList.toggle('changed', !tgSame(x.value, k && k.targets[p[2]])); tgBar(); }
     else if (e.target && e.target.matches && e.target.matches('[data-kpim-search]')) { K.adm.q = e.target.value; applySearch(); }
-    else if (e.target && e.target.closest && e.target.closest('#kpimForm')) captureDraft();   /* keep typing even if the person leaves the page */
+    else if (e.target && e.target.closest && e.target.closest('#kpimForm')) { captureDraft(); liveScore(); }   /* keep typing even if the person leaves the page */
     else if (e.target && e.target.closest && (e.target.closest('#kpimSet') || e.target.id === 'kpimSetSbu' || e.target.id === 'kpimSetWing')) captureSet();
   }, true);
   /* after any redraw of the admin tab, keep the search filter applied */
   const mo = new MutationObserver(() => { if (K.adm.q && $('.kpim-adm')) applySearch(); });
   if (document.getElementById('view')) mo.observe(document.getElementById('view'), { childList: true });
 
-  Object.assign(K, { renderPage, renderAdmin, renderKpiSetup, call, loadAdmin, M, cfgReady, pctTxt, mLabel, loadingBox, errBox, kpiScoreOf, scoreBand, openMonth, monthClosed, today: () => todayDhaka() });
+  Object.assign(K, { renderPage, renderAdmin, renderKpiSetup, call, loadAdmin, M, cfgReady, pctTxt, mLabel, loadingBox, errBox, kpiScoreOf, scoreBand, openMonth, monthClosed, unitTxt, today: () => todayDhaka() });
   if (typeof buildNav === 'function' && document.getElementById('nav') && document.getElementById('nav').children.length) buildNav();
 })();

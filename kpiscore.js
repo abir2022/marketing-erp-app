@@ -160,12 +160,48 @@
         <div class="table-wrap flat"><table class="data-table"><thead><tr><th>Category</th><th>Section</th><th class="num">People complete</th><th class="num">Section score</th><th class="num">Weight in category</th><th class="num">Weighted score</th><th>Status</th></tr></thead><tbody>
         ${t.cats.map(c => c.sections.map((s, i) => `<tr><td>${i ? '' : esc(c.name)}</td><td>${esc(s.label)}</td><td class="num">${s.done} of ${s.people.length}</td><td class="num">${b(s.score)}</td><td class="num">${pctTxt(s.weight)}</td><td class="num">${pctTxt(s.part)}</td><td>${bd(s.score)}</td></tr>`).join('')
           + `<tr class="kpim-pend"><td colspan="3"><b>${esc(c.name)}: ${pctTxt(c.weight)} of the team score</b></td><td class="num">${b(c.score)}</td><td></td><td class="num"><b>${pctTxt(c.part)}</b></td><td>${bd(c.score)}</td></tr>`).join('')}</tbody></table></div></div>
-      <div class="card mt-16"><div class="kpim-h"><h3>KPI score of each person</h3>
+      <div class="card mt-16"><div class="kpim-h"><h3>KPI score of each person</h3><span class="kpim-muted">Click a person to see their submission.</span>
           <select class="input filter-select" data-kpiscore="fn" aria-label="Section"><option value="">All sections</option>${t.sections.map(s => `<option value="${s.fn}"${s.fn === S.fn ? ' selected' : ''}>${esc(s.label)}</option>`).join('')}</select></div>
         <div class="table-wrap flat"><table class="data-table"><thead><tr><th>Person</th><th>Section</th><th class="num">KPIs reported</th><th class="num">KPI score</th><th>Status</th></tr></thead><tbody>
-        ${list.map(p => `<tr><td><b>${esc(p.name)}</b><br><small class="kpim-muted">${esc(p.enroll)}${p.desig ? ' · ' + esc(p.desig) : ''}</small></td><td>${esc((t.sections.find(s => s.fn === p.fn) || {}).label || '')}</td><td class="num">${p.done} of ${p.total}</td><td class="num">${b(p.score)}</td><td>${p.score == null ? badge('Not reported', 'neutral') : bd(p.score)}${p.done && p.done < p.total ? ' ' + badge('Not complete', 'warning') : ''}</td></tr>`).join('')}</tbody></table></div></div>
+        ${list.map(p => `<tr class="ks-row" data-action="kpiscore-person" data-enroll="${esc(p.enroll)}" title="Open the KPI submission"><td><button type="button" class="ks-name" aria-label="Open the KPI submission of ${esc(p.name)}">${esc(p.name)}</button><br><small class="kpim-muted">${esc(p.enroll)}${p.desig ? ' · ' + esc(p.desig) : ''}</small></td><td>${esc((t.sections.find(s => s.fn === p.fn) || {}).label || '')}</td><td class="num">${p.done} of ${p.total}</td><td class="num">${b(p.score)}</td><td>${p.score == null ? badge('Not reported', 'neutral') : bd(p.score)}${p.done && p.done < p.total ? ' ' + badge('Not complete', 'warning') : ''}</td></tr>`).join('')}</tbody></table></div></div>
       ${noTarget.length || t.outside.length || S.left.length ? `<div class="callout mt-16">${icon('alert', 18)}<div>${noTarget.length ? '<b>No target for ' + esc(mLabel(S.month)) + ':</b> ' + esc(noTarget.join(', ')) + '. These count as 0 until the System Admin sets the target.<br>' : ''}${t.outside.length ? '<b>Not in a section:</b> ' + esc(t.outside.map(p => p.name).join(', ')) + '.<br>' : ''}${S.left.length ? '<b>Has KPIs but is not on the team list, so left out:</b> ' + esc(S.left.join(', ')) + '.' : ''}</div></div>` : ''}`;
   }
+  /* ---------- one person's KPI report, read only, in the order and layout of the form they fill in ---------- */
+  function openPerson(enroll) {
+    const e = S.raw && S.raw.people.find(p => p.enroll === enroll); if (!e) return;
+    const month = S.month, p = personOf(e, S.raw, month), show = appr => {
+      const last = p.kpis.map(k => k.r && !k.r.auto ? k.r.submitted_at : '').filter(Boolean).sort().pop();
+      $('#modalRoot').innerHTML = `<div class="modal-overlay" data-modal-overlay><div class="modal lg ks-modal" data-ks="${esc(p.enroll)}" role="dialog" aria-modal="true" aria-labelledby="ksTitle">
+        <div class="modal-head"><div><h2 id="ksTitle">${esc(p.name)}</h2><p>${esc([p.desig, 'Enroll ' + p.enroll, K().mLabel(month)].filter(Boolean).join(' · '))}</p></div>
+          <button type="button" class="icon-btn" data-action="close-modal" aria-label="Close">${icon('close', 18)}</button></div>
+        <div class="modal-body"><div class="kpim-pills ks-sum"><span class="kpim-pill wt">Total KPI score: <b>${K().pctTxt(p.score)}</b></span><span class="kpim-pill">KPIs submitted: <b>${p.done} of ${p.total}</b></span>${last ? `<span class="kpim-pill">Last submitted: <b>${esc(K().M.stamp(last))}</b></span>` : ''}</div>
+          ${p.kpis.map(k => personCard(k, month, appr[k.code])).join('')}</div>
+        <div class="modal-foot"><button type="button" class="btn" data-action="close-modal">Close</button></div></div></div>`;
+      document.body.classList.add('modal-open');
+    };
+    show({}); const b = $('.ks-modal .icon-btn'); if (b) b.focus();
+    cloud.sb.from('kpi_approvals').select('*').eq('enroll', enroll).eq('month', month + '-01').then(r => {
+      const box = $('.ks-modal[data-ks="' + enroll + '"] .modal-body'); if (r.error || !(r.data || []).length || !box) return;   /* closed, or another person opened meanwhile */
+      const y = box.scrollTop, by = {}; r.data.forEach(a => { by[a.kpi_code] = a; }); show(by); $('.ks-modal .modal-body').scrollTop = y;
+    }, () => {});
+  }
+  function personCard(k, month, a) {
+    const { M, pctTxt, unitTxt, mLabel } = K(), r = k.r, d = k.d, val = v => { const t = M.show(v, k.uom); return t === '' ? '—' : esc(t) + unitTxt(k.uom); };
+    const st = { submitted: ['Awaiting approval', 'warning'], revision: ['Revision requested', 'danger'], approved: ['Approved', 'success'], locked: ['Locked', 'neutral'] }[a && a.status];
+    const acts = r && Array.isArray(r.acts) ? r.acts : [], auto = r && r.auto;
+    return `<div class="card kpim-card"><div class="kpim-h"><h3>${esc(k.code)} — ${esc(d.name || '')}</h3>${auto ? badge('Filled automatically', 'info') : k.reported ? badge('Submitted', 'success') : badge('Not submitted', 'neutral')}${st ? badge(st[0], st[1]) : ''}</div>
+      ${a && a.decision_note ? `<div class="callout">${icon('alert', 16)}<div><b>${esc(a.decided_by ? nameOfEnroll(a.decided_by) : 'Supervisor')}:</b> ${esc(a.decision_note)}</div></div>` : ''}
+      <div class="kpim-meta">UoM: <b>${esc(k.uom || '—')}</b>${d.frequency ? ' · Frequency: ' + esc(d.frequency) : ''} · Better when: ${isMin(k.dir) ? 'lower' : 'higher'}</div>
+      <div class="kpim-pills"><span class="kpim-pill">Target ${esc(mLabel(month))}: <b>${k.target == null ? 'not set' : val(k.target)}</b></span><span class="kpim-pill">Weight: <b>${pctTxt(k.weight)}</b></span>
+        <span class="kpim-pill">Achievement: <b>${val(k.ach)}</b></span><span class="kpim-pill wt">KPI score: <b>${k.reported ? pctTxt(k.score) : '—'}</b> of ${pctTxt(k.weight)}${k.p == null ? '' : ' <small>(' + pctTxt(k.p) + ' achieved)</small>'}</span></div>
+      ${d.target_def || d.description || d.how_measured ? `<details class="kpim-det"><summary>Target definition &amp; KPI description</summary>${d.target_def ? `<p><b>Target:</b> ${esc(d.target_def)}</p>` : ''}${d.description ? `<p><b>Description:</b> ${esc(d.description)}</p>` : ''}${d.how_measured ? `<p><b>How it is measured:</b> ${esc(d.how_measured)}</p>` : ''}</details>` : ''}
+      ${!r ? '' : `${r.remarks ? `<p class="kpim-note">${esc(r.remarks)}</p>` : ''}<div class="kpim-sec">Activities &amp; evidence – ${esc(mLabel(month))}</div>
+      ${acts.length ? `<div class="table-wrap flat"><table class="data-table"><thead><tr><th>#</th><th>Date</th><th>Activity done</th><th>Evidence link</th></tr></thead><tbody>${acts.map((x, i) => `<tr><td>${i + 1}</td><td>${auto ? '—' : esc(M.dateLabel(x))}</td><td class="ks-wrap">${esc(x.act || '')}</td><td class="ks-wrap">${x.evid ? linkify(x.evid) : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="kpim-note">No activity was written.</p>'}
+      ${auto ? '' : `<div class="kpim-sec">Planned achievement – next 3 months</div><div class="kpim-pills">${[1, 2, 3].map(n => `<span class="kpim-pill">${esc(M.label(M.add(month, n)))}: <b>${val(r['plan' + n])}</b>${k.next[n - 1] == null ? '' : ' <small>target ' + val(k.next[n - 1]) + '</small>'}</span>`).join('')}</div>`}`}</div>`;
+  }
+  const css = document.createElement('style');
+  css.textContent = `.ks-row{cursor:pointer}.ks-row:hover td{background:var(--surface-2,rgba(37,99,235,.06))}.ks-name{border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--primary);cursor:pointer;text-align:left}.ks-name:hover{text-decoration:underline}.modal.ks-modal{width:min(980px,100%)}.ks-modal .kpim-card{margin-top:14px}.ks-wrap{overflow-wrap:anywhere;white-space:normal}.ks-modal small{color:var(--text-2)}`;
+  document.head.appendChild(css);
   /* the CBDO's KPIs as the employees' reports show them: a comparison on the CBDO's KPI tab */
   function cbdoFromTeam(month) {
     const { errBox, loadingBox, pctTxt } = K();
@@ -432,6 +468,7 @@
     const el = e.target && e.target.closest ? e.target.closest('[data-action^="kpiscore-"]') : null; if (!el) return;
     e.preventDefault(); e.stopPropagation(); const a = el.dataset.action;
     if (a === 'kpiscore-reload') { S.raw = null; load(); }
+    else if (a === 'kpiscore-person' && allowed()) openPerson(el.dataset.enroll);
     else if (a === 'kpiscore-xlsx' && allowed()) make('team', el.dataset.month);
     else if (a === 'kpiscore-own') make('own', el.dataset.month);
   }, true);
