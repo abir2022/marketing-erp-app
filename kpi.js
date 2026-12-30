@@ -746,12 +746,12 @@
     return `<div class="card kpim-card" data-code="${esc(k.code)}">
       <div class="kpim-h"><h3>${esc(k.code)} — ${esc(k.name)}</h3>${badge('Fills in by itself', 'info')}</div>
       <div class="kpim-meta">UoM: <b>${esc(k.uom || '—')}</b>${k.wt !== '' ? ' · Weight: ' + esc(pctTxt(k.wt)) : ''}</div>
-      <div class="kpim-pills"><span class="kpim-pill">Your target ${esc(d.month.label)}: <b>${k.target !== '' ? esc(k.target) + u : 'not set'}</b></span>
+      <div class="kpim-pills"><span class="kpim-pill">Target ${esc(d.month.label)}, sum of the brands: <b>${k.target !== '' ? esc(k.target) + u : 'not set'}</b></span>
         <span class="kpim-pill${v.ach !== '' ? ' wt' : ' dim'}">Achievement: <b>${v.ach !== '' ? esc(v.ach) + u : 'nothing submitted yet'}</b></span>${scorePill(k)}</div>
-      <div class="callout kpim-auto">${icon('sparkle', 16)}<div>This KPI is the sum of the Brand team’s Customer Acquisition. You do not type it here: it updates as soon as a brand figure is submitted or corrected. <b>${got} of ${v.parts.length}</b> have submitted.</div></div>
+      <div class="callout kpim-auto">${icon('sparkle', 16)}<div>This KPI is the sum of the Brand team’s Customer Acquisition: their targets make your target and their achievements make yours. You do not type it here: it updates as soon as a brand figure is submitted or corrected. <b>${got} of ${v.parts.length}</b> have submitted.</div></div>
       <div class="table-wrap flat"><table class="data-table"><thead><tr><th>Brand team member</th><th>Status</th><th class="num">Target</th><th class="num">Achievement</th></tr></thead><tbody>
         ${v.parts.map(p => `<tr><td>${esc(p.who)}</td><td>${st(p)}</td><td class="num">${p.target === '' ? '—' : esc(p.target)}</td><td class="num">${p.submitted ? esc(p.ach) : '—'}</td></tr>`).join('')}
-        <tr><td colspan="3"><b>Total</b></td><td class="num"><b>${v.ach === '' ? '—' : esc(v.ach)}</b></td></tr></tbody></table></div></div>`;
+        <tr><td colspan="2"><b>Total</b></td><td class="num"><b>${v.target === '' ? '—' : esc(v.target)}</b></td><td class="num"><b>${v.ach === '' ? '—' : esc(v.ach)}</b></td></tr></tbody></table></div></div>`;
   }
   /* ---------- the score while typing: achievement ÷ target (at most 100%) × weight, as on every score page ---------- */
   function scoreNow(k, typed) {
@@ -1258,6 +1258,7 @@
     const cell = (k, m) => {
       const id = tgKey(k.enroll, k.code, m), part = k.rev ? (info[k.enroll] || tgPart(k)) : null, v = id in T.edits ? T.edits[id] : k.targets[m];
       if (k.rev && tgAuto(fnOf[k.enroll], k.enroll)) { const s = tgSum(part.sbus, m); return `<td class="num">${s == null ? '—' : esc(Math.round(s * 100) / 100)}<div><small class="kpim-muted">sum of their brands</small></div></td>`; }
+      if (!k.rev && fnOf[k.enroll] === 'crm' && /^customer acquisition$/i.test(String(k.name).trim())) return `<td class="num">${v == null || v === '' ? '—' : esc(v)}<div><small class="kpim-muted">sum of the brand targets</small></div></td>`;
       const hint = part && !part.enter && part.sbus.length ? `<div data-tg-sum="${esc(part.sbus.join(','))}" data-m="${esc(m)}" data-own="${esc(id)}" data-red="${fnOf[k.enroll] === 'brand' ? 1 : ''}"></div>` : '';
       return `<td class="num"><input class="input kpim-tgin${tgSame(v, k.targets[m]) ? '' : ' changed'}" data-tg="${esc(id)}" inputmode="decimal" value="${esc(v == null ? '' : v)}" aria-label="${esc((T.who === 'rev' ? act[k.enroll] : k.name) + ', ' + mLabel(m))}">${hint}</td>`;
     };
