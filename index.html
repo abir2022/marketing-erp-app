@@ -8369,17 +8369,18 @@ async function photoSave(enroll, file) {
   toast(file ? 'Profile picture saved.' : 'Profile picture removed.');
 }
 /* the parts of a profile that live in other sections' tables; row security decides what comes back */
-/* ---- Role Profile and Job Description: optional texts (or links) the System Admin keeps on each profile ---- */
+/* ---- Role Profile and Job Description: optional texts (or links); each person keeps their own, the System Admin everyone's ---- */
 const PF_DETAILS = [['role_profile', 'Role Profile'], ['job_description', 'Job Description']];
 const PF_DETAIL_MAX = 20000;
 const pfDet = { id: '', row: null };
+function pfDetailsMayEdit(enroll) { return myRole() === 'admin' || (!!enroll && !isGuest() && String(enroll) === String(cloud.me.enroll)); }
 function pfDetailsHtml(edit) {
-  const r = pfDet.row || {}, admin = myRole() === 'admin';
+  const r = pfDet.row || {}, may = pfDetailsMayEdit(pfDet.id);
   if (edit) return PF_DETAILS.map(([k, l]) => `<div class="field pf-det-f"><label for="pfd_${k}">${l} <small>(optional)</small></label><textarea id="pfd_${k}" rows="7" maxlength="${PF_DETAIL_MAX}" placeholder="Paste the text, or a link to the file">${esc(r[k] || '')}</textarea></div>`).join('')
     + '<div class="pf-det-btns"><button type="button" class="btn sm primary" data-action="pf-det-save">Save</button><button type="button" class="btn sm" data-action="pf-det-cancel">Cancel</button></div>';
   const any = PF_DETAILS.some(([k]) => r[k]);
-  return PF_DETAILS.map(([k, l]) => r[k] || admin ? `<h4 class="org-pf-h">${l}</h4><p class="org-pf-purpose pf-det">${r[k] ? linkify(r[k]) : 'Not added yet (optional).'}</p>` : '').join('')
-    + (admin ? `<div class="pf-det-btns"><button type="button" class="btn sm" data-action="pf-det-edit">${any ? 'Edit' : 'Add'} Role Profile / Job Description</button></div>` : '');
+  return PF_DETAILS.map(([k, l]) => r[k] || may ? `<h4 class="org-pf-h">${l}</h4><p class="org-pf-purpose pf-det">${r[k] ? linkify(r[k]) : 'Not added yet (optional).'}</p>` : '').join('')
+    + (may ? `<div class="pf-det-btns"><button type="button" class="btn sm" data-action="pf-det-edit">${any ? 'Edit' : 'Add'} Role Profile / Job Description</button></div>` : '');
 }
 function pfDetailsBox(enroll) { const b = $('#pfDetails'); return b && b.dataset.id === String(enroll) ? b : null; }
 async function pfDetailsLoad(enroll) {
@@ -8387,7 +8388,7 @@ async function pfDetailsLoad(enroll) {
   const b = pfDetailsBox(enroll);
   if (!b) return;
   /* not read = no Edit button, so a text that exists is never overwritten by an empty form */
-  if (r.error) { b.innerHTML = myRole() === 'admin' ? `<p class="org-pf-purpose">Role Profile and Job Description could not load: ${esc(r.error.message)}. If this is new, run supabase/profile_details.sql in Supabase.</p>` : ''; return; }
+  if (r.error) { b.innerHTML = pfDetailsMayEdit(enroll) ? `<p class="org-pf-purpose">Role Profile and Job Description could not load: ${esc(r.error.message)}. ${myRole() === 'admin' ? 'If this is new, run supabase/profile_details.sql in Supabase.' : 'Close the profile and open it again.'}</p>` : ''; return; }
   pfDet.id = String(enroll); pfDet.row = (r.data || [])[0] || null;
   b.innerHTML = pfDetailsHtml();
 }
@@ -8405,6 +8406,7 @@ async function pfDetailsSave(btn) {
   const r = await pfDetailsWrite(id, v);
   if (r.error || !(r.data || []).length) { btn.disabled = false; toast('Not saved: ' + (r.error ? r.error.message : 'no permission.'), 'danger'); return; }
   toast('Profile saved.');
+  if (id === String(cloud.me.enroll)) { HOME.det = r.data[0]; if (ui.view === 'dashboard') renderView(); }
   if (pfDetailsBox(id) && pfDet.id === id) { pfDet.row = r.data[0]; pfDetailsBox(id).innerHTML = pfDetailsHtml(); }
 }
 async function profileLinksLoad(enroll) {
