@@ -1,4 +1,6 @@
-# AKIJ Resource — Marketing Management System (MMS)
+# Marketing ERP App
+
+AKIJ Resource — Marketing Management System (MMS).
 
 A single-file web app (PWA) for the AKIJ Resource marketing team: tasks, calendar, KPIs, marketing-led revenue, team chat, and MAYA — an in-app assistant.
 
